@@ -34,7 +34,8 @@ export function BrandDots({ size = 10, gap = 6, style }) {
 const LIGHT_WAVE = 'M0 14C60 6 120 6 190 16S320 30 400 12V44H0Z';
 const MAIN_WAVE = 'M0 24C70 14 130 14 200 24S330 36 400 22V44H0Z';
 
-export function BrandCurve({ color = colors.background, height = 28, wave = true }) {
+export function BrandCurve({ color: colorProp, height = 28, wave = true }) {
+  const color = colorProp || colors.background;
   return <Svg width="100%" height={height + 2} viewBox="0 0 400 44" preserveAspectRatio="none" style={styles.curve} accessible={false}>
     {wave && <Path d={LIGHT_WAVE} fill="#7CC2E8" opacity={0.6} />}
     <Path d={MAIN_WAVE} fill={color} />
@@ -49,7 +50,7 @@ function HeaderAction({ icon, label, onPress, badge }) {
   </TouchableOpacity>;
 }
 
-export default function BrandHeader({ title, subtitle, onBack, actions = [] }) {
+export default function BrandHeader({ title, subtitle, onBack, actions = [], canvas }) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   return <View style={[styles.band, { paddingTop: insets.top + 8 }]}>
@@ -72,7 +73,7 @@ export default function BrandHeader({ title, subtitle, onBack, actions = [] }) {
       </View>
       {actions.map((action) => <HeaderAction key={action.label} {...action} />)}
     </View>
-    <BrandCurve height={26} />
+    <BrandCurve height={26} color={canvas} />
   </View>;
 }
 

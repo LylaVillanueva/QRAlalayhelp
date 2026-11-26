@@ -1,7 +1,8 @@
 import { typography, spacing, colors, font, radius } from "../../constants/theme";
 import React, { useState, useRef, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform, KeyboardAvoidingView, Keyboard, ActivityIndicator } from 'react-native';
-import BrandHeader from '../../components/BrandHeader';
+import { View, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform, KeyboardAvoidingView, Keyboard, ActivityIndicator, Image } from 'react-native';
+import BrandHeader, { BrandDots } from '../../components/BrandHeader';
+import { FontAwesome5 } from '@expo/vector-icons';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -178,7 +179,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title={otpSent ? 'Enter your code' : t('signIn')} onBack={goBack} />
+      <BrandHeader title={otpSent ? 'Enter your code' : t('signIn')} onBack={goBack} canvas={colors.surface} />
       {/* Android is edge-to-edge on SDK 57, so the window no longer resizes for
           the keyboard; padding works on both platforms. */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
@@ -218,7 +219,12 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
             </>
           ) : (
             <>
-              <Text style={styles.intro}>We will email you a 6-digit code. You do not need a password.</Text>
+              <View style={styles.welcomeBlock}>
+                <Image source={require('../../assets/qralalay-heart.png')} style={styles.heart} resizeMode="contain" accessible={false} />
+                <Text style={styles.welcome} accessibilityRole="header">Welcome!</Text>
+                <BrandDots size={9} gap={7} style={styles.welcomeDots} />
+                <Text style={styles.introCentered}>Sign in with the email your barangay registered. We will send you a 6-digit code, so you do not need a password.</Text>
+              </View>
               {PHONE_SIGN_IN_ENABLED && (
                 <View style={styles.methodToggle}>
                   <TouchableOpacity
@@ -241,9 +247,13 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
               )}
               {method === 'email' ? (
                 <>
-                  <Text style={styles.label}>{t('enterEmailAddress')}</Text>
+                  <Text style={styles.label} nativeID="emailLabel">Email address</Text>
+                  <View style={styles.inputWrap}>
+                  <FontAwesome5 name="envelope" size={16} color={colors.primary} />
                   <TextInput
                     style={styles.input}
+                    accessibilityLabelledBy="emailLabel"
+                    accessibilityLabel="Email address"
                     placeholder="name@example.com"
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -254,6 +264,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     value={email}
                     onChangeText={setEmail}
                   />
+                  </View>
                 </>
               ) : (
                 <>
@@ -291,7 +302,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     : t('verify')
                   : loading
                   ? 'Sending code…'
-                  : 'Email me a sign-in code'}
+                  : 'Sign in'}
               </Text>
             </TouchableOpacity>
           )}
@@ -310,7 +321,13 @@ function maskEmail(value) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, backgroundColor: colors.surface },
+  welcomeBlock: { alignItems: 'center', marginBottom: 22 },
+  heart: { width: 112, height: 112 },
+  welcome: { fontFamily: font.bold, fontSize: typography.title, lineHeight: 38, color: colors.navy, letterSpacing: -0.6, marginTop: 6 },
+  welcomeDots: { marginTop: 8, marginBottom: 12 },
+  introCentered: { fontFamily: font.regular, fontSize: typography.detail + 1, lineHeight: 25, color: colors.textSecondary, textAlign: 'center' },
+  inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, paddingHorizontal: 16, minHeight: 58, backgroundColor: colors.surface, marginBottom: 18 },
   flex: { flex: 1 },
   scrollContent: { flexGrow: 1, padding: spacing.screen, paddingBottom: 32, paddingTop: 8 },
   sendingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -344,17 +361,7 @@ const styles = StyleSheet.create({
   methodButtonText: { fontFamily: 'Poppins_500Medium', fontSize: typography.detail, color: colors.textSecondary },
   methodButtonTextActive: { color: colors.primary, fontFamily: 'Poppins_600SemiBold' },
 
-  input: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 8,
-    padding: 16,
-    fontFamily: 'Poppins_400Regular',
-    fontSize: typography.body,
-    marginBottom: 16,
-    minHeight: spacing.control,
-    backgroundColor: colors.surfaceSunken,
-  },
+  input: { flex: 1, fontFamily: font.regular, fontSize: typography.body, color: colors.textPrimary, minHeight: 56, paddingVertical: 0 },
 
   phoneRow: { flexDirection: 'row', marginBottom: 16 },
   countryCode: {
@@ -384,7 +391,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 56,
-    backgroundColor: colors.surfaceSunken,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.sm,
