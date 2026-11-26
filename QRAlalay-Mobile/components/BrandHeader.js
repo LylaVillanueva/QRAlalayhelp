@@ -26,11 +26,18 @@ export function BrandDots({ size = 10, gap = 6, style }) {
   </View>;
 }
 
-// The website curve, plus an optional lighter wave just above it.
+// The one shared Bayanihan wave. Drawn in a phone-proportioned viewBox (so
+// stretching to any width barely distorts it) with smooth cubic Béziers that
+// meet both screen edges almost flat: no sharp corners or cut-offs at the
+// sides. The canvas-coloured fill overhangs 2px below the band so no seam or
+// gap shows between the header and the page.
+const LIGHT_WAVE = 'M0 14C60 6 120 6 190 16S320 30 400 12V44H0Z';
+const MAIN_WAVE = 'M0 24C70 14 130 14 200 24S330 36 400 22V44H0Z';
+
 export function BrandCurve({ color = colors.background, height = 28, wave = true }) {
-  return <Svg width="100%" height={height} viewBox="0 0 1440 80" preserveAspectRatio="none" style={styles.curve} accessible={false}>
-    {wave && <Path d="M0 30C260 0 520 50 760 36S1180 46 1440 8V80H0Z" fill="#5FB3E0" opacity={0.55} />}
-    <Path d="M0 46C240 14 480 60 720 52S1200 70 1440 24V80H0Z" fill={color} />
+  return <Svg width="100%" height={height + 2} viewBox="0 0 400 44" preserveAspectRatio="none" style={styles.curve} accessible={false}>
+    {wave && <Path d={LIGHT_WAVE} fill="#7CC2E8" opacity={0.6} />}
+    <Path d={MAIN_WAVE} fill={color} />
   </Svg>;
 }
 
@@ -53,9 +60,7 @@ export default function BrandHeader({ title, subtitle, onBack, actions = [] }) {
           <FontAwesome5 name="arrow-left" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
       ) : (
-        <View style={styles.logoWrap}>
-          <Image source={require('../assets/logo.png')} style={styles.logo} accessible={false} />
-        </View>
+        <Image source={require('../assets/qralalay-heart.png')} style={styles.logo} resizeMode="contain" accessible={false} />
       )}
       <View style={{ flex: 1 }}>
         {title ? (
@@ -74,8 +79,7 @@ export default function BrandHeader({ title, subtitle, onBack, actions = [] }) {
 const styles = StyleSheet.create({
   band: { backgroundColor: colors.brand, paddingHorizontal: spacing.screen - 6, paddingBottom: 30 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
-  logoWrap: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.onPrimary, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: 32, height: 32 },
+  logo: { width: 50, height: 50, marginLeft: -4 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
   barangay: { color: colors.onPrimary, fontFamily: font.semibold, fontSize: typography.detail },
   title: { color: colors.onPrimary, fontFamily: font.bold, fontSize: typography.body + 2, letterSpacing: -0.3 },
@@ -83,5 +87,5 @@ const styles = StyleSheet.create({
   action: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.onPrimary, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.alertInk, borderWidth: 2, borderColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: colors.onPrimary, fontFamily: font.bold, fontSize: 11, lineHeight: 14 },
-  curve: { position: 'absolute', left: 0, right: 0, bottom: -1 },
+  curve: { position: 'absolute', left: 0, right: 0, bottom: -2 },
 });

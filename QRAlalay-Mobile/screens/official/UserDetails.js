@@ -6,6 +6,7 @@ import { View, TouchableOpacity, StyleSheet, Image, ScrollView, Alert } from 're
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { Dropdown } from 'react-native-element-dropdown';
 import { InfoRow, Divider } from "../../components/ui";
 import { api } from '../../services/api';
@@ -110,9 +111,9 @@ export default function UserDetails({ route, navigation }) {
   if (editing) return <EditView draft={draft} setDraft={setDraft} onSave={saveEdit} onCancel={() => setEditing(false)} saving={saving} />;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Account details" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
         <View style={[styles.residentCard, styles.shadow]}>
           <Avatar uri={user.photoUrl} name={user.name} style={styles.residentPhoto} onChangePress={changeUserPhoto} />
           <View style={{ flex: 1, margin: 0 }}>
@@ -254,11 +255,9 @@ export default function UserDetails({ route, navigation }) {
 
 function EditView({ draft, setDraft, onSave, onCancel, saving }) {
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Edit user" subtitle="Personal information" onBack={onCancel} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={onCancel}>‹ Back</Text>
-        <Text style={styles.editHeading}>EDIT USER</Text>
-        <Text style={styles.subheading}>step 1 : Personal Information</Text>
         
         <View style={styles.progressRow}>
           <View style={[styles.progressBar, styles.progressBarActive]} />

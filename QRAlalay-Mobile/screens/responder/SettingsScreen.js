@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/ResponderTabButtons";
 import InfoModal from "../../components/modals/InfoModal";
@@ -35,11 +36,8 @@ export default function SettingsScreen({ navigation, setSession }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.heading} accessibilityRole="header">{t('settings')}</Text>
-        <View style={styles.divider} />
-      </View>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('settings')} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={[styles.residentCard, styles.shadow]}>
@@ -92,7 +90,7 @@ export default function SettingsScreen({ navigation, setSession }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.screen, paddingTop: 8, paddingBottom: 0 },
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
   profileBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginTop: 10 },

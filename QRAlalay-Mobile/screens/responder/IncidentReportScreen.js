@@ -5,6 +5,7 @@ import { View, TouchableOpacity, StyleSheet, Image, ScrollView, Alert } from 're
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
 
@@ -62,10 +63,9 @@ export default function IncidentReportScreen({ route, navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Assistance report" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>ASSISTANCE REPORT</Text>
         <Text style={styles.subheading}>Describe only what you observed and did</Text>
       </View>
 

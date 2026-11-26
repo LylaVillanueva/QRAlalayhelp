@@ -290,11 +290,9 @@ export default function EnrollNewResident({ navigation, session }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Register resident" subtitle={step === 1 ? 'Step 1 of 2 · Personal information' : 'Step 2 of 2 · Guardian information'} onBack={() => (step === 1 ? navigation.goBack() : setStep(1))} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => (step === 1 ? navigation.goBack() : setStep(1))}>‹ Back</Text>
-        <Text style={styles.heading}>REGISTER RESIDENT</Text>
-        <Text style={styles.subheading}>{step === 1 ? 'step 1 : Personal Information' : 'step 2 : Guardian Information'}</Text>
         <ProgressBar activeCount={step} />
       </View>
 

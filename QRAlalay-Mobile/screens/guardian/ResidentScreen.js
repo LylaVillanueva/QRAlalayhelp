@@ -6,6 +6,7 @@ import { View, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-nat
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import GuardianTabBar from "../../components/tabs/GuardianTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
@@ -44,13 +45,9 @@ export default function ResidentScreen({ navigation }) {
   }, [myWards, searchQuery]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="My residents" subtitle="Residents linked to your account" />
       <View style={styles.content}>
-        <View style={styles.headerRow}>
-          <Text style={styles.heading}>My Residents</Text>
-        </View>
-        <Text style={styles.subheading}>Residents linked to your account</Text>
-        <View style={styles.divider} />
 
         <View style={styles.searchBar}>
           <FontAwesome5 name="search" size={18} color={colors.primary} />

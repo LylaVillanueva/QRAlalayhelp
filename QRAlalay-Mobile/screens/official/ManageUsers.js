@@ -5,6 +5,7 @@ import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from 'react-nat
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import { Dropdown } from 'react-native-element-dropdown';
@@ -42,15 +43,9 @@ export default function ManageUsers({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Manage users" subtitle="All accounts in your barangay" />
       <View style={styles.content}>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.heading}>Manage Users</Text>
-            <Text style={styles.subheading}>All accounts in your barangay</Text>
-          </View>
-        </View>
-        <View style={styles.divider} />
         <View style={styles.searchBar}>
           <FontAwesome5 name="search" size={16} color={colors.primary} />
           <TextInput style={styles.searchInput} placeholder="Search by name or mobile number" placeholderTextColor={colors.textMuted} value={query} onChangeText={setQuery} />

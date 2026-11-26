@@ -5,6 +5,7 @@ import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from 'react-nat
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
@@ -31,12 +32,9 @@ export default function ResidentScreen({ navigation }) {
   }), [residents, searchQuery, activeFilter]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Residents" subtitle="Barangay 206 residents" />
       <View style={styles.content}>
-        <View style={styles.headerRow}>
-          <Text style={styles.heading}>Residents</Text>
-        </View>
-        <View style={styles.divider} />
 
         <View style={styles.searchBar}>
           <FontAwesome5 name="search" size={18} color={colors.primary} />

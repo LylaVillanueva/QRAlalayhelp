@@ -8,6 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import TabBar from "../../components/tabs/ResponderTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { StatusBadge } from "../../components/ui";
@@ -19,9 +20,9 @@ export default function ProfileScreen({ route, navigation }) {
 
   if (loading || error || !resident) return <ScreenState loading={loading} error={error} onBack={() => navigation.goBack()} />;
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Resident information" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
 
         <View style={styles.profileBar}>
           <Avatar uri={resident?.photoUrl} name={resident?.name} style={styles.profilePhoto} />

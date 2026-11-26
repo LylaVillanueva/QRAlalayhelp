@@ -1,6 +1,6 @@
 import { typography, spacing, colors, font, radius } from "../../constants/theme";
-import React, { useState, useEffect } from 'react';
-import { View, Image, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Image, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Keyboard } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from "../../components/AppText";
@@ -30,6 +30,14 @@ export default function StartScreen({ setSession, navigation }) {
   }, []);
 
   const [email, setEmail] = useState('');
+  const scrollRef = useRef(null);
+
+  // The email card sits at the bottom of the page; when the keyboard opens,
+  // scroll so the field and the Magpatuloy button stay above it.
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, []);
 
   // Hands the typed email to the sign-in screen, which sends the code with
   // its existing logic. An empty field just opens the sign-in screen.
@@ -65,8 +73,9 @@ export default function StartScreen({ setSession, navigation }) {
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       {focused && <StatusBar style="light" />}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bounces={false}>
+      {/* Android is edge-to-edge on SDK 57 (no window resize), so pad on both. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" bounces={false}>
           <View style={[styles.topBand, { height: insets.top + 34 }]}>
             <BrandCurve height={30} color="#F4F9FC" />
           </View>

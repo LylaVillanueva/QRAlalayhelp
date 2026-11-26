@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
@@ -62,10 +63,9 @@ export default function AssignResponder({ route, navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={isReassign ? 'Reassign responder' : 'Assign responder'} onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>{isReassign ? 'Reassign Responder' : 'Assign Responder'}</Text>
         <Text style={styles.subheading}>{isReassign ? `Currently assigned: ${alert.responderName || 'a responder'}. Choose a replacement.` : 'Select an available responder for this alert.'}</Text>
       </View>
 

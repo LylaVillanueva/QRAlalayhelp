@@ -1,7 +1,7 @@
-import { typography, spacing, colors, font, radius, tracking } from "../../constants/theme";
+import { typography, spacing, colors, font, radius } from "../../constants/theme";
 import React, { useState, useRef, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform, KeyboardAvoidingView, Image } from 'react-native';
-import { BrandDots } from '../../components/BrandHeader';
+import { View, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform, KeyboardAvoidingView, Keyboard, ActivityIndicator } from 'react-native';
+import BrandHeader from '../../components/BrandHeader';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,17 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
   const [loading, setLoading] = useState(false);
   const otpRefs = useRef([]);
   const preparedOtp = useRef(false);
+  // When the welcome screen already collected the email, never ask for it
+  // again: show a "sending" state, then the code entry. The email form only
+  // appears if sending fails or the user taps "Change email".
+  const [showEmailForm, setShowEmailForm] = useState(!(autoSend && initialEmail));
+  const scrollRef = useRef(null);
+
+  // Keep the focused field and the primary button visible above the keyboard.
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, []);
 
   // -------------------------------------------------------------------------
   // Normalization — always produce a stable identifier string.
@@ -46,6 +57,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
     const id = normalizeIdentifier();
 
     if (!isValidIdentifier(id)) {
+      setShowEmailForm(true);
       Alert.alert(
         method === 'email' ? 'Invalid Email' : 'Invalid Phone Number',
         method === 'email'
@@ -67,6 +79,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
         'If this address has a QRAlalay account, a 6-digit sign-in code was requested. A newly invited user must first open the separate invitation link to confirm the email address. If the invite or code is missing, ask your barangay office to check the account and email delivery.'
       );
     } catch (err) {
+      setShowEmailForm(true);
       Alert.alert('Unable to send code', err?.message || 'Check your internet connection and try again.');
     } finally {
       setLoading(false);
@@ -119,6 +132,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
       }
       if (err.code === 'ACCOUNT_NOT_FOUND') {
         setOtpSent(false);
+        setShowEmailForm(true);
         setOtp(['', '', '', '', '', '']);
         Alert.alert(
           'Not registered',
@@ -147,84 +161,38 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const identifier = normalizeIdentifier();
+  const sending = !otpSent && !showEmailForm;
+
+  function changeEmail() {
+    if (loading) return;
+    setOtpSent(false);
+    setOtp(['', '', '', '', '', '']);
+    preparedOtp.current = false;
+    setShowEmailForm(true);
+  }
+
+  function goBack() {
+    if (loading) return;
+    if (otpSent) changeEmail(); else onBack?.();
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <Text
-            style={styles.back}
-            onPress={() => { if (!loading) { if (!otpSent) onBack?.(); else setOtpSent(false); } }}
-          >
-            {t('back')}
-          </Text>
-          <View style={styles.brandRow}>
-            <Image source={require('../../assets/logo.png')} style={styles.logo} accessible={false} />
-            <BrandDots />
-          </View>
-          <Text style={styles.heading} accessibilityRole="header">{t('signIn')}</Text>
-          <Text style={styles.intro}>{otpSent ? 'Check your email inbox for your QRAlalay sign-in code.' : 'We will email you a 6-digit code. You do not need a password.'}</Text>
-
-          {!otpSent && PHONE_SIGN_IN_ENABLED && (
-            <View style={styles.methodToggle}>
-              <TouchableOpacity
-                style={[styles.methodButton, method === 'email' && styles.methodButtonActive]}
-                onPress={() => switchMethod('email')}
-              >
-                <Text style={[styles.methodButtonText, method === 'email' && styles.methodButtonTextActive]}>
-                  {t('email')}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.methodButton, method === 'phone' && styles.methodButtonActive]}
-                onPress={() => switchMethod('phone')}
-              >
-                <Text style={[styles.methodButtonText, method === 'phone' && styles.methodButtonTextActive]}>
-                  {t('phone')}
-                </Text>
-              </TouchableOpacity>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={otpSent ? 'Enter your code' : t('signIn')} onBack={goBack} />
+      {/* Android is edge-to-edge on SDK 57, so the window no longer resizes for
+          the keyboard; padding works on both platforms. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          {sending ? (
+            <View style={styles.sendingRow} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.intro}>Sending a sign-in code to {maskEmail(identifier)}…</Text>
             </View>
-          )}
-
-          {!otpSent ? (
-            method === 'email' ? (
-              <>
-                <Text style={styles.label}>{t('enterEmailAddress')}</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="name@example.com"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={email}
-                  onChangeText={setEmail}
-                />
-              </>
-            ) : (
-              <>
-                <Text style={styles.label}>{t('enterPhoneNumber')}</Text>
-                <View style={styles.phoneRow}>
-                  <View style={styles.countryCode}>
-                    <Text style={styles.countryCodeText}>+63</Text>
-                  </View>
-                  <TextInput
-                    style={styles.phoneInput}
-                    placeholder="9XX-XXX-XXXX"
-                    keyboardType="number-pad"
-                    maxLength={10}
-                    value={phone}
-                    onChangeText={(value) => setPhone(value.replace(/[^0-9]/g, ''))}
-                  />
-                </View>
-              </>
-            )
-          ) : (
+          ) : otpSent ? (
             <>
-              <Text style={styles.label}>Enter the 6-digit verification code for {identifier}</Text>
+              <Text style={styles.intro}>We sent a 6-digit code to</Text>
+              <Text style={styles.sentTo} accessibilityLabel={`Code sent to ${identifier}`}>{maskEmail(identifier)}</Text>
               <View style={styles.otpRow}>
                 {otp.map((digit, index) => (
                   <TextInput
@@ -237,48 +205,118 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     keyboardType="number-pad"
                     maxLength={1}
                     textAlign="center"
+                    accessibilityLabel={`Digit ${index + 1} of 6`}
+                    returnKeyType={index === 5 ? 'done' : 'next'}
+                    onSubmitEditing={index === 5 ? handleVerifyOtp : undefined}
                   />
                 ))}
               </View>
-              <Text style={styles.resend} onPress={handleContinue}>
-                Request code again
-              </Text>
+              <View style={styles.linkRow}>
+                <Text style={styles.link} onPress={handleContinue} accessibilityRole="button">Resend code</Text>
+                <Text style={styles.link} onPress={changeEmail} accessibilityRole="button">Change email</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.intro}>We will email you a 6-digit code. You do not need a password.</Text>
+              {PHONE_SIGN_IN_ENABLED && (
+                <View style={styles.methodToggle}>
+                  <TouchableOpacity
+                    style={[styles.methodButton, method === 'email' && styles.methodButtonActive]}
+                    onPress={() => switchMethod('email')}
+                  >
+                    <Text style={[styles.methodButtonText, method === 'email' && styles.methodButtonTextActive]}>
+                      {t('email')}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.methodButton, method === 'phone' && styles.methodButtonActive]}
+                    onPress={() => switchMethod('phone')}
+                  >
+                    <Text style={[styles.methodButtonText, method === 'phone' && styles.methodButtonTextActive]}>
+                      {t('phone')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {method === 'email' ? (
+                <>
+                  <Text style={styles.label}>{t('enterEmailAddress')}</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="name@example.com"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="email"
+                    returnKeyType="send"
+                    onSubmitEditing={handleContinue}
+                    value={email}
+                    onChangeText={setEmail}
+                  />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.label}>{t('enterPhoneNumber')}</Text>
+                  <View style={styles.phoneRow}>
+                    <View style={styles.countryCode}>
+                      <Text style={styles.countryCodeText}>+63</Text>
+                    </View>
+                    <TextInput
+                      style={styles.phoneInput}
+                      placeholder="9XX-XXX-XXXX"
+                      keyboardType="number-pad"
+                      maxLength={10}
+                      value={phone}
+                      onChangeText={(value) => setPhone(value.replace(/[^0-9]/g, ''))}
+                    />
+                  </View>
+                </>
+              )}
             </>
           )}
-        </ScrollView>
 
-        <View style={styles.bottomBar}>
-          <TouchableOpacity
-            style={[styles.button, loading && styles.buttonBusy]}
-            accessibilityRole="button"
-            activeOpacity={0.8}
-            onPress={otpSent ? handleVerifyOtp : handleContinue}
-            disabled={loading}
-          >
-            <Text style={styles.buttonText}>
-              {otpSent
-                ? loading
-                  ? t('verifying')
-                  : t('verify')
-                : loading
-                ? 'Sending code…'
-                : 'Email me a sign-in code'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+          {!sending && (
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonBusy]}
+              accessibilityRole="button"
+              activeOpacity={0.8}
+              onPress={otpSent ? handleVerifyOtp : handleContinue}
+              disabled={loading}
+            >
+              <Text style={styles.buttonText}>
+                {otpSent
+                  ? loading
+                    ? t('verifying')
+                    : t('verify')
+                  : loading
+                  ? 'Sending code…'
+                  : 'Email me a sign-in code'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+// "juan.delacruz@gmail.com" -> "ju•••••••••@gmail.com" (a reminder, not an input).
+function maskEmail(value) {
+  const [user, domain] = String(value || '').split('@');
+  if (!domain) return value;
+  const keep = user.slice(0, Math.min(2, user.length));
+  return `${keep}${'•'.repeat(Math.max(3, user.length - keep.length))}@${domain}`;
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  scrollContent: { padding: spacing.screen, paddingBottom: 40, paddingTop: 4 },
-  back: { fontFamily: 'Poppins_400Regular', fontSize: typography.body, color: colors.primary, marginBottom: 4, minHeight: 44, paddingVertical: 4, marginTop: 0 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8, marginBottom: 20 },
-  logo: { width: 56, height: 56, borderRadius: 14 },
-  heading: { fontFamily: font.bold, fontSize: typography.title, letterSpacing: tracking.title, lineHeight: 38, marginBottom: 6 },
+  scrollContent: { flexGrow: 1, padding: spacing.screen, paddingBottom: 32, paddingTop: 8 },
+  sendingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sentTo: { fontFamily: font.semibold, fontSize: typography.body, color: colors.textPrimary, marginTop: -18, marginBottom: 20 },
+  linkRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  link: { fontFamily: font.semibold, color: colors.primary, fontSize: typography.detail, minHeight: 48, paddingVertical: 12 },
   intro: { fontFamily: font.regular, fontSize: typography.body, color: colors.textSecondary, lineHeight: 27, marginBottom: 24 },
   label: { fontFamily: 'Poppins_400Regular', fontSize: typography.body, color: colors.textSecondary, marginBottom: 10 },
 
@@ -355,16 +393,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  resend: { fontFamily: font.medium, marginTop: 8, color: colors.primary, fontSize: typography.detail, minHeight: 48, paddingVertical: 12 },
 
-  bottomBar: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: 12,
-    paddingBottom: 20,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.background,
-  },
   button: {
     borderRadius: radius.lg,
     backgroundColor: colors.primary,

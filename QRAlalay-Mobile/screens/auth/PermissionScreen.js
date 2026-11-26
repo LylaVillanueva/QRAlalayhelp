@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { notificationPermissions } from "../../services/notifications";
 import { registerDeviceForPush } from "../../services/pushRegistration";
 import { PRIVACY_POLICY } from "../../constants/legalContent";
@@ -41,12 +42,9 @@ export default function PermissionScreen({ onAgree, onBack }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('permission')} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.back} onPress={onBack}>
-          {t('back')}
-        </Text>
-        <Text style={styles.heading}>{t('permission')}</Text>
         <Text style={styles.subheading}>{t('requireBeforeContinuing')}</Text>
 
         {PRIVACY_POLICY.filter((section) => SUMMARY.includes(section.heading)).map((section) => (

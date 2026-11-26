@@ -26,7 +26,7 @@ export default function QrCardPanel({ value, qrRef, code, children }) {
     <View style={styles.qrWell} accessible accessibilityRole="image" accessibilityLabel={value ? 'Resident QR card' : undefined}>
       {value
         ? <QRCode value={value} size={QR_SIZE} ecl={QR_ECL} color="#000000" backgroundColor="#FFFFFF" quietZone={12}
-            logo={require('../assets/logo.png')} logoSize={LOGO_SIZE} logoMargin={3} logoBackgroundColor="#FFFFFF" logoBorderRadius={8}
+            logo={require('../assets/qralalay-heart.png')} logoSize={LOGO_SIZE} logoMargin={3} logoBackgroundColor="#FFFFFF" logoBorderRadius={8}
             getRef={(node) => { if (qrRef) qrRef.current = node; }} />
         : children}
     </View>

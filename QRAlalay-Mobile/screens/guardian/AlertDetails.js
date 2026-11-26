@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Linking, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import { Divider } from "../../components/ui";
@@ -16,9 +17,9 @@ export default function AlertDetails({ route, navigation }) {
 
   if (!alert) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+        <BrandHeader title="Request details" onBack={() => navigation.goBack()} />
         <View style={styles.content}>
-          <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
           <Text style={styles.heading1}>Request not found</Text>
           <Text style={styles.subheading}>Return to the Assistance list and refresh.</Text>
         </View>
@@ -30,9 +31,9 @@ export default function AlertDetails({ route, navigation }) {
   const statusStyle = alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Request details" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
         
         <View style={[styles.residentCard, styles.shadow]}>
           <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
   time: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' }, 
   section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 }, 
   card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 , ...alertLayout.card }, 
-  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, smallPhoto: { width: 45, height: 45, borderRadius: 23, backgroundColor: colors.border }, 
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, smallPhoto: { width: 45, height: 45, borderRadius: 8, backgroundColor: colors.border }, 
   cardTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' }, 
   note: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', lineHeight: Math.ceil(typography.caption * 1.5) }, 
   mapButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingVertical: 7, alignItems: 'center', marginTop: 10 }, 

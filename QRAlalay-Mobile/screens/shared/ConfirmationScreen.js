@@ -10,6 +10,7 @@ import React, { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, Image, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
 
@@ -50,7 +51,8 @@ export default function ConfirmationScreen({ route, navigation, role, notSafeBul
   const bullets = isSafe ? SAFE_BULLETS : notSafeBullets;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Report observation" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
         <Text style={styles.heading1}>Report your observation: is this resident {isSafe ? 'safe' : 'not safe'}?</Text>
 

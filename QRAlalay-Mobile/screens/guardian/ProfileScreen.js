@@ -11,6 +11,7 @@ import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 're
 import Text from "../../components/AppText";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { useAppData } from "../../contexts/AppDataContext";
 import TabBar from "../../components/tabs/GuardianTabButtons";
 import { Divider } from "../../components/ui";
@@ -37,9 +38,9 @@ export default function ProfileScreen({ route, navigation }) {
   });
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title="Resident profile" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
 
         <View style={[styles.residentCard, styles.shadow]}>
           <Avatar uri={resident.photoUrl} name={resident.name} style={styles.residentPhoto} onChangePress={changeResidentPhoto} />
