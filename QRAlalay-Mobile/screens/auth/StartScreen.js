@@ -60,7 +60,7 @@ export default function StartScreen({ setSession }) {
       <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.content} bounces={false}>
           <View style={[styles.topBand, { height: insets.top + 34 }]}>
-            <BrandCurve height={30} color="#F4F9FC" />
+            <BrandCurve color="#F4F9FC" />
           </View>
 
           <View style={{ flex: 0.6 }} />

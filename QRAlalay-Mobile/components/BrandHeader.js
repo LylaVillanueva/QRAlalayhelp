@@ -34,7 +34,11 @@ export function BrandDots({ size = 10, gap = 6, style }) {
 const LIGHT_WAVE = 'M0 14C60 6 120 6 190 16S320 30 400 12V44H0Z';
 const MAIN_WAVE = 'M0 24C70 14 130 14 200 24S330 36 400 22V44H0Z';
 
-export function BrandCurve({ color: colorProp, height = 28, wave = true }) {
+// One wave height everywhere (welcome screen and every page header), so the
+// curve and its light-blue strip look identical and never get squashed.
+export const WAVE_HEIGHT = 30;
+
+export function BrandCurve({ color: colorProp, height = WAVE_HEIGHT, wave = true }) {
   const color = colorProp || colors.background;
   return <Svg width="100%" height={height + 2} viewBox="0 0 400 44" preserveAspectRatio="none" style={styles.curve} accessible={false}>
     {wave && <Path d={LIGHT_WAVE} fill="#7CC2E8" opacity={0.6} />}
@@ -73,12 +77,12 @@ export default function BrandHeader({ title, subtitle, onBack, actions = [], can
       </View>
       {actions.map((action) => <HeaderAction key={action.label} {...action} />)}
     </View>
-    <BrandCurve height={26} color={canvas} />
+    <BrandCurve color={canvas} />
   </View>;
 }
 
 const styles = StyleSheet.create({
-  band: { backgroundColor: colors.brand, paddingHorizontal: spacing.screen - 6, paddingBottom: 30 },
+  band: { backgroundColor: colors.brand, paddingHorizontal: spacing.screen - 6, paddingBottom: 34 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   logo: { width: 50, height: 50, marginLeft: -4 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
