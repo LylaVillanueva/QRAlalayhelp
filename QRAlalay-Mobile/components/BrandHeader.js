@@ -40,10 +40,15 @@ export const WAVE_HEIGHT = 30;
 
 export function BrandCurve({ color: colorProp, height = WAVE_HEIGHT, wave = true }) {
   const color = colorProp || colors.background;
-  return <Svg width="100%" height={height + 2} viewBox="0 0 400 44" preserveAspectRatio="none" style={styles.curve} accessible={false}>
-    {wave && <Path d={LIGHT_WAVE} fill="#7CC2E8" opacity={0.6} />}
-    <Path d={MAIN_WAVE} fill={color} />
-  </Svg>;
+  // The Svg sits in a full-width wrapper with no padding: on Android a bare
+  // width="100%" resolved against the header's padded width, which left the
+  // wave short of the right edge (a blue notch showed at the top right).
+  return <View style={[styles.curve, { height: height + 2 }]} pointerEvents="none" accessible={false}>
+    <Svg width="100%" height="100%" viewBox="0 0 400 44" preserveAspectRatio="none">
+      {wave && <Path d={LIGHT_WAVE} fill="#7CC2E8" opacity={0.6} />}
+      <Path d={MAIN_WAVE} fill={color} />
+    </Svg>
+  </View>;
 }
 
 function HeaderAction({ icon, label, onPress, badge }) {
