@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   hello: { fontFamily: font.bold, fontSize: typography.section, color: colors.textPrimary, letterSpacing: -0.3, lineHeight: 30 },
   role: { fontFamily: font.regular, fontSize: typography.caption + 1, color: colors.textSecondary, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 6 },
-  stat: { flexGrow: 1, flexBasis: '30%', minWidth: 96, minHeight: 112, borderRadius: radius.lg, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
+  stat: { flexGrow: 1, flexBasis: '30%', minWidth: 96, minHeight: 112, borderRadius: radius.lg, borderWidth: 0, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
     shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   count: { fontFamily: font.bold, fontSize: 28, lineHeight: 36, color: colors.textPrimary, fontVariant: ['tabular-nums'], marginTop: 4 },
   label: { fontFamily: font.medium, fontSize: typography.caption, lineHeight: 18, color: colors.textPrimary, textAlign: 'center' },

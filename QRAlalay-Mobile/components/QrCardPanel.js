@@ -10,12 +10,12 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import { colors, font, typography, radius } from '../constants/theme';
 
-// High error correction (H, ~30% recoverable) because the logo covers the
-// centre. The logo plus its white margin covers about 6% of the symbol, well
-// inside that budget, and the finder patterns in the corners stay clear.
+// High error correction (H, ~30% recoverable) because the heart sits directly
+// on the centre of the pattern (no white box). It covers under 5% of the
+// symbol, well inside that budget; the corner finder squares stay clear.
 export const QR_ECL = 'H';
 const QR_SIZE = 220;
-const LOGO_SIZE = Math.round(QR_SIZE * 0.2);
+const LOGO_SIZE = Math.round(QR_SIZE * 0.22);
 
 export default function QrCardPanel({ value, qrRef, code, children }) {
   return <View style={styles.panel}>
@@ -26,7 +26,7 @@ export default function QrCardPanel({ value, qrRef, code, children }) {
     <View style={styles.qrWell} accessible accessibilityRole="image" accessibilityLabel={value ? 'Resident QR card' : undefined}>
       {value
         ? <QRCode value={value} size={QR_SIZE} ecl={QR_ECL} color="#000000" backgroundColor="#FFFFFF" quietZone={12}
-            logo={require('../assets/qralalay-heart.png')} logoSize={LOGO_SIZE} logoMargin={3} logoBackgroundColor="#FFFFFF" logoBorderRadius={8}
+            logo={require('../assets/qralalay-heart.png')} logoSize={LOGO_SIZE} logoMargin={0} logoBackgroundColor="transparent"
             getRef={(node) => { if (qrRef) qrRef.current = node; }} />
         : children}
     </View>
@@ -68,18 +68,18 @@ export function QrAction({ variant = 'save', label, onPress, disabled, half }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: radius.xl, padding: 18, alignItems: 'center' },
+  panel: { backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: radius.xl, padding: 18, alignItems: 'center' },
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginBottom: 14 },
   heading: { fontFamily: font.bold, fontSize: typography.body, color: colors.textPrimary },
-  qrWell: { backgroundColor: '#FFFFFF', borderRadius: radius.lg, padding: 12, borderWidth: 1, borderColor: colors.border, minWidth: 244, minHeight: 244, alignItems: 'center', justifyContent: 'center' },
+  qrWell: { backgroundColor: '#FFFFFF', borderRadius: radius.lg, padding: 12, borderWidth: 0, borderColor: colors.border, minWidth: 244, minHeight: 244, alignItems: 'center', justifyContent: 'center' },
   code: { fontFamily: font.regular, fontSize: typography.caption + 1, color: colors.textSecondary, marginTop: 12 },
   codeValue: { fontFamily: font.semibold, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  owner: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: 14, marginBottom: 12,
+  owner: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderWidth: 0, borderColor: colors.border, borderRadius: radius.xl, padding: 14, marginBottom: 12,
     shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   name: { fontFamily: font.bold, fontSize: typography.body + 2, color: colors.textPrimary, letterSpacing: -0.3, lineHeight: 26 },
   category: { alignSelf: 'flex-start', fontFamily: font.semibold, fontSize: typography.caption, color: colors.primaryDark, backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4, marginTop: 6, overflow: 'hidden' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
-  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: 12, flexBasis: '100%', flexGrow: 1 },
+  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: radius.lg, borderWidth: 0, paddingHorizontal: 12, flexBasis: '100%', flexGrow: 1, backgroundColor: colors.primarySoft },
   half: { flexBasis: '45%' },
   actionText: { fontFamily: font.semibold, fontSize: typography.detail },
 });

@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginTop: -8 }, 
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10 },
 
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   status: { borderRadius: 10, paddingVertical: 4, paddingHorizontal: 13, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' },
   closed: { color: colors.successInk, backgroundColor: colors.successSoft },
@@ -77,10 +77,10 @@ const styles = StyleSheet.create({
   time: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary },
   name: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
   type: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.primary, marginTop: 2, marginBottom: 9 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 9, padding: 10, marginBottom: 9 },
+  locationRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: 9, padding: 10, marginBottom: 9 },
   location: { flex: 1, fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textPrimary, marginLeft: 9 },
   reportText: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 12 },
-  detailsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.primary, paddingVertical: 7, paddingHorizontal: 14, backgroundColor: colors.primarySoft },
+  detailsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderRadius: 10, borderWidth: 0, borderColor: colors.primary, paddingVertical: 7, paddingHorizontal: 14, backgroundColor: colors.primarySoft },
   details: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.primary },
   
   emptyWrap: { alignItems: 'center', paddingVertical: 65 },

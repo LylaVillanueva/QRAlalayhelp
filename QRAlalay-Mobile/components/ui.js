@@ -100,7 +100,7 @@ export function StatusBadge({ status, label }) {
 
 const styles = StyleSheet.create({
   back: { marginTop: 0, marginBottom: 4, paddingVertical: 4, minHeight: 44, fontSize: typography.body, fontFamily: font.regular, color: colors.primary },
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
   sectionTitle: { fontSize: typography.section, fontFamily: font.semibold, color: colors.ink, marginTop: spacing.section, marginBottom: 12 },
   compactSectionTitle: { marginTop: 14, marginBottom: 6 },
   compactCard: { paddingHorizontal: 8, paddingVertical: 4 },

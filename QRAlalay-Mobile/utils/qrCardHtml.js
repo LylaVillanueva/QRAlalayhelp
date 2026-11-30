@@ -6,7 +6,8 @@
 // request so responders can match the card to the person); there is no name,
 // address, birth date, category, medical, guardian or database detail. Every
 // resident category gets the same design. Without a photo a neutral
-// placeholder is shown.
+// placeholder is shown. The photo is part of the ID row (beside the card
+// title, rising into the header wave), not pasted on top.
 //
 // The logo and a Latin subset of Poppins are embedded so the PDF renders
 // offline, and the module has no imports (the tests load it directly).
@@ -48,34 +49,37 @@ export function buildQrCardHtml(imageDataUrl, { photoDataUrl } = {}) {
       .mv { width: 0.2mm; height: 5mm; }
       .note { position: absolute; top: 116mm; left: 40mm; width: 130mm; text-align: center; font-size: 8pt; line-height: 1.5; color: #53616A; }
 
-      .card { position: absolute; inset: 0; width: 54mm; height: 85.6mm; border-radius: 3.2mm; overflow: hidden; background: #fff; border: 0.2mm solid #DCE5EA; display: flex; flex-direction: column; }
+      .card { position: absolute; inset: 0; width: 54mm; height: 85.6mm; border-radius: 3.2mm; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
       /* The band is drawn entirely by the SVG (blue shape with a wavy lower edge), so no
          white overlay edge can leave a seam in printed PDFs. Same curves as the app header. */
-      .band { position: relative; flex: none; height: 15.6mm; color: #fff; padding: 2mm 3.4mm 0; }
-      .brand { position: relative; z-index: 1; }
-      .brand { display: flex; align-items: center; gap: 1.8mm; }
-      .brand { padding-right: 14mm; }
-      .brand img { width: 8.4mm; height: auto; display: block; flex: none; }
-      .brand b { display: block; font-weight: 700; font-size: 9.4pt; line-height: 1.05; letter-spacing: -0.02em; }
-      .brand span { display: block; font-size: 4.8pt; line-height: 1.3; }
-      /* 1:1 photo with slightly rounded corners, framed in white over the wave. */
-      .photo { position: absolute; z-index: 2; top: 2mm; right: 3mm; width: 12.5mm; height: 12.5mm; border-radius: 1.8mm; border: 0.5mm solid #fff; overflow: hidden; background: #E7EEF2; }
-      .photo img, .photo svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .band { position: relative; flex: none; height: 14mm; color: #fff; padding: 1.9mm 3.2mm 0; }
       .band svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+      .brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 1.6mm; }
+      .brand img { width: 8mm; height: auto; display: block; flex: none; }
+      .brand b { display: block; font-weight: 700; font-size: 9.2pt; line-height: 1.05; letter-spacing: -0.02em; }
+      .brand span { display: block; font-size: 4.9pt; line-height: 1.3; }
 
-      .body { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0.2mm 3.2mm 1.2mm; text-align: center; }
-      h1 { margin: 0; font-size: 6.6pt; font-weight: 700; letter-spacing: 0.01em; }
-      .qr-card { margin-top: 1mm; background: #E7F3FA; border: 0.2mm solid #B8DAEC; border-radius: 2.6mm; padding: 1.6mm; }
+      /* ID row: the card title on the left under the logo, the holder photo on the
+         right rising into the wave (white frame, no shadow: shadows print as grey boxes). */
+      .id { position: relative; z-index: 2; flex: none; display: flex; align-items: flex-end; gap: 2.4mm; margin-top: -5mm; padding: 0 3.2mm; }
+      .photo { flex: none; order: 2; width: 17.5mm; height: 17.5mm; padding: 0.7mm; background: #fff; border-radius: 2.4mm; }
+      .photo img, .photo svg { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1.8mm; }
+      .title { flex: 1; order: 1; text-align: left; padding-bottom: 0.4mm; }
+      .title b { display: block; font-size: 6.6pt; font-weight: 700; line-height: 1.12; letter-spacing: 0.02em; text-transform: uppercase; }
+      .title span { display: block; margin-top: 0.6mm; font-size: 4.8pt; line-height: 1.3; color: #53616A; }
+      .dots { display: flex; gap: 0.9mm; margin-top: 1mm; }
+      .dots i { width: 1.4mm; height: 1.4mm; border-radius: 50%; }
+
+      .body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 3.2mm 1mm; text-align: center; }
+      .qr-card { margin-top: 2mm; background: #E7F3FA; border-radius: 2.6mm; padding: 1.6mm; }
       /* White padding tops up the image's own margin to a 4+ module quiet zone. */
       .qr-well { background: #fff; border-radius: 1.6mm; padding: 1.7mm; }
-      .qr-well img { display: block; width: 34mm; height: 34mm; image-rendering: pixelated; }
-      .scan { margin: 1.5mm 0 0; font-size: 7.4pt; font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; }
+      .qr-well img { display: block; width: 33mm; height: 33mm; image-rendering: pixelated; }
+      .scan { margin: 1.6mm 0 0; font-size: 7.4pt; font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; }
       .fil { margin: 0.4mm 0 0; font-size: 5.6pt; line-height: 1.3; color: #103B66; }
       .noapp { margin: 0.3mm 0 0; font-size: 5.2pt; line-height: 1.3; color: #53616A; }
-      .dots { margin-top: auto; padding-top: 0.8mm; display: flex; gap: 1mm; justify-content: center; }
-      .dots span { width: 1.5mm; height: 1.5mm; border-radius: 50%; }
 
-      footer { flex: none; background: #103B66; color: #fff; text-align: center; font-size: 4.9pt; line-height: 1.38; padding: 1.4mm 2mm 1.5mm; }
+      footer { flex: none; background: #103B66; color: #fff; text-align: center; font-size: 4.9pt; line-height: 1.4; padding: 1.5mm 2mm 1.6mm; }
       footer b { font-weight: 600; }
     </style>
   </head>
@@ -88,27 +92,32 @@ export function buildQrCardHtml(imageDataUrl, { photoDataUrl } = {}) {
 
       <div class="card">
         <div class="band">
-          <div class="photo">${photo}</div>
-          <div class="brand">
-            <img src="${LOGO}" alt="" />
-            <div><b>QRAlalay</b><span lang="fil">Teknolohiya na may malasakit.</span></div>
-          </div>
           <svg viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 0H400V98C330 112 270 110 200 100C130 90 70 90 0 100Z" fill="#4EA6D5" />
             <path d="M0 0H400V88C320 106 260 102 190 92C120 82 60 82 0 90Z" fill="#087DB8" />
           </svg>
+          <div class="brand">
+            <img src="${LOGO}" alt="" />
+            <div><b>QRAlalay</b><span lang="fil">Teknolohiya na may malasakit.</span></div>
+          </div>
+        </div>
+        <div class="id">
+          <div class="photo">${photo}</div>
+          <div class="title">
+            <b>Community<br />Assistance Card</b>
+            <span>Barangay 206 · Tondo, Manila</span>
+            <div class="dots"><i style="background:#F45C59"></i><i style="background:#FFBE28"></i><i style="background:#79C957"></i><i style="background:#087DB8"></i></div>
+          </div>
         </div>
         <div class="body">
-          <h1>Community Assistance Card</h1>
           <div class="qr-card"><div class="qr-well">
             <img src="${imageDataUrl}" alt="QRAlalay assistance QR code" />
           </div></div>
           <p class="scan">SCAN TO ASSIST</p>
           <p class="fil" lang="fil">I-scan upang makapagbigay ng tulong.</p>
           <p class="noapp">No app or account required.</p>
-          <div class="dots"><span style="background:#F45C59"></span><span style="background:#FFBE28"></span><span style="background:#79C957"></span><span style="background:#087DB8"></span></div>
         </div>
-        <footer><b>Barangay 206 · Tondo, Manila</b><br />www.qralalay.app<br />Capstone System Prototype</footer>
+        <footer><b>www.qralalay.app</b><br />Capstone System Prototype</footer>
       </div>
     </div>
     <p class="note">Print at 100% (Actual size), not "Fit to page". Cut along the corner marks.<br />Card size: 54 × 85.6 mm (standard wallet card, portrait).<br />Community assistance card for a capstone prototype; not a government-issued ID.</p>

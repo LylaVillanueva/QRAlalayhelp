@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   safeBg: { backgroundColor: colors.successSoft },
   notSafeBg: { backgroundColor: colors.alertSoft },
   label: { flex: 1, fontFamily: font.semibold, fontSize: typography.detail },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primaryBorder },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 0, borderColor: colors.primaryBorder },
   changeText: { fontFamily: font.semibold, fontSize: typography.caption, color: colors.primary },
   keep: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginTop: 4 },
   keepText: { fontFamily: font.medium, fontSize: typography.caption + 1, color: colors.textSecondary },

@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 12, fontFamily: font.medium, color: colors.textSecondary, marginTop: 2, textAlign: 'center' },
   tabLabelActive: { color: colors.primary, fontFamily: font.semibold },
   scanButton: {
-    width: 58, height: 58, borderRadius: 29, borderWidth: 4, borderColor: colors.background,
+    width: 58, height: 58, borderRadius: 29, borderWidth: 0, borderColor: colors.background,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginTop: -24, marginHorizontal: 4,
   },
 });
