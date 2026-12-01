@@ -97,6 +97,27 @@ export const api = {
     };
   },
 
+  startLocationShare: (locationToken) => invoke('location-share', { action: 'start', locationToken }),
+  checkLocationShare: (locationToken) => invoke('location-share', { action: 'status', locationToken }),
+  updateLocationShare: (locationToken, position) => invoke('location-share', {
+    action: 'update', locationToken, latitude: position.latitude, longitude: position.longitude,
+    accuracyMeters: Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
+  }),
+  stopLocationShare: (locationToken) => invoke('location-share', { action: 'stop', locationToken }),
+  async renewLocationShare(token, requestToken) {
+    const capabilities = capabilitiesFor(token);
+    if (capabilities.requestToken !== requestToken) throw new Error('This request session is unavailable.');
+    const locationToken = randomCapability();
+    const result = await invoke('location-share', { action: 'renew', requestToken, locationToken });
+    if (result?.sharing) {
+      const next = { ...capabilities, locationToken };
+      if (capabilities.storageKey) {
+        try { sessionStorage.setItem(capabilities.storageKey, JSON.stringify(next)); } catch { /* In-memory session remains valid. */ }
+      }
+    }
+    return { ...result, locationToken: result?.sharing ? locationToken : null };
+  },
+
   async cancelScan(cancelToken) {
     const result = await invoke('cancel-assistance-request', { requestToken: cancelToken });
     if (result?.cancelled) clearCapabilitiesForRequest(cancelToken);

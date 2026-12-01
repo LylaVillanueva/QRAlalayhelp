@@ -89,7 +89,12 @@ export default function AssignResponder({ route, navigation }) {
         </View>
 
         <Text style={styles.section}>Responders</Text>
-        {responders.map((responder) => {
+        {responders.length === 0 ? (
+          <View style={styles.contextCard}>
+            <Text style={styles.cardTitle}>No responders found</Text>
+            <Text style={styles.small}>Add and activate a Barangay Responder account in Manage Users before assigning requests.</Text>
+          </View>
+        ) : responders.map((responder) => {
           const available = responder.selectable;
           const isSelected = selected?.id === responder.id;
           return (
@@ -149,25 +154,25 @@ const styles = StyleSheet.create({
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginTop: -8, marginBottom: 0 }, 
   subheading: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.textSecondary }, 
   
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   photo: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.border, marginRight: 11 },
   cardTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
-  contextCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, backgroundColor: colors.surface },
+  contextCard: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 14, backgroundColor: colors.surface },
   contextTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
   contextText: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginBottom: 9, marginTop: 3, marginLeft: 10 },
   section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 },
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
 
-  responderCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, marginBottom: 9, backgroundColor: colors.surface },
+  responderCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 12, marginBottom: 9, backgroundColor: colors.surface },
   selectedCard: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   disabledCard: { backgroundColor: colors.border, opacity: 0.7 },
   availability: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', marginTop: 3 },
   available: { color: colors.successInk },
   unavailable: { color: colors.primary },
   
-  assignButton: { borderWidth: 1, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, alignItems: 'center', marginBottom: 8 },
+  assignButton: { borderWidth: 0, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, alignItems: 'center', marginBottom: 8 },
   assignButtonText: { color: colors.primary, fontSize: typography.detail, fontFamily: 'Poppins_500Medium' },  
   assignDisabled: { opacity: 0.5 },
 
@@ -175,13 +180,13 @@ const styles = StyleSheet.create({
   successIcon: { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.successInk, alignSelf: 'center', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
   successTitle: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', textAlign: 'center', marginTop: 15 },
   successText: { fontSize: typography.detail, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', textAlign: 'center', marginTop: 3, marginBottom: 15 },
-  successCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 13 },
-  notice: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 10, padding: 12, marginTop: 12 },
+  successCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 13 },
+  notice: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 10, padding: 12, marginTop: 12 },
   noticeText: { flex: 1, fontSize: typography.caption, color: colors.primary, fontFamily: 'Poppins_400Regular', marginLeft: 8 },
   
   primaryButton: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 20, minHeight: spacing.control, justifyContent: 'center' },
   primaryText: { color: colors.onPrimary, fontFamily: 'Poppins_600SemiBold' },
-  secondaryButton: { borderWidth: 1, borderColor: colors.primary, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 9, minHeight: spacing.control, justifyContent: 'center' },
+  secondaryButton: { borderWidth: 0, borderColor: colors.primary, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 9, minHeight: spacing.control, justifyContent: 'center', backgroundColor: colors.primarySoft },
   secondaryText: { color: colors.primary, fontFamily: 'Poppins_500Medium' },
 });
 

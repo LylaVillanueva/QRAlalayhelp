@@ -48,6 +48,10 @@ export default function UserDetails({ route, navigation }) {
   const [emailStatus, setEmailStatus] = useState(null); // null = unknown (backend update pending)
 
   useEffect(() => {
+    if (user && !editing && !changingRole) setDraft(user);
+  }, [user, editing, changingRole]);
+
+  useEffect(() => {
     let active = true;
     if (!user?.id || typeof api.listAccountStatus !== 'function') return undefined;
     api.listAccountStatus().then((map) => { if (active) setEmailStatus(map?.get(user.id) || null); }).catch(() => {});
@@ -66,11 +70,55 @@ export default function UserDetails({ route, navigation }) {
     finally { setSaving(false); }
   }
 
-  async function saveEdit() { await run(async () => { await updateUser(draft); setEditing(false); }); }
+  async function saveEdit() {
+    const trimmedName = draft?.name?.trim() || '';
+    if (!trimmedName) {
+      Alert.alert('Missing information', 'Full name is required.');
+      return;
+    }
+    const digits = localPhone(draft?.phone);
+    if (digits && !/^9\d{9}$/.test(digits)) {
+      Alert.alert('Invalid phone number', 'Enter 10 digits starting with 9, or leave it blank.');
+      return;
+    }
+    const nextDraft = {
+      ...draft,
+      name: trimmedName,
+      phone: digits ? `+63${digits}` : '',
+      address: draft?.address?.trim() || '',
+      position: draft?.role === 'Barangay Official' ? (draft.position || POSITIONS[1].value) : '',
+    };
+    await run(async () => { await updateUser(nextDraft); setEditing(false); });
+  }
   // The server refuses role changes that would orphan verified guardian links,
   // active responder cases or the last active official; a reason is recorded.
   async function saveRole(reason) {
-    await run(async () => { await changeUserRole(user.id, draft.role, draft.position, reason); setRolePrompt(false); setChangingRole(false); });
+    const nextPosition = draft?.role === 'Barangay Official' ? (draft.position || POSITIONS[1].value) : '';
+    await run(async () => {
+      await changeUserRole(user.id, draft.role, nextPosition, reason);
+      if (draft.role === 'Barangay Official' && nextPosition !== (user.position || '')) {
+        await updateUser({ ...user, role: draft.role, position: nextPosition });
+      }
+      setRolePrompt(false);
+      setChangingRole(false);
+    });
+  }
+
+  async function handleRoleAction() {
+    if (!draft) return;
+    const nextPosition = draft.role === 'Barangay Official' ? (draft.position || POSITIONS[1].value) : '';
+    if (draft.role === user.role) {
+      if (draft.role === 'Barangay Official' && nextPosition !== (user.position || '')) {
+        await run(async () => {
+          await updateUser({ ...user, position: nextPosition });
+          setChangingRole(false);
+        });
+      } else {
+        setChangingRole(false);
+      }
+      return;
+    }
+    setRolePrompt(true);
   }
 
   async function resendGuardianInvitation() {
@@ -188,13 +236,17 @@ export default function UserDetails({ route, navigation }) {
                 labelField="label"
                 valueField="value"
                 placeholder="Kindly select role"
-                value={draft.role}
-                onChange={(item) => setDraft((p) => ({ ...p, role: item.value }))}
+                value={draft?.role}
+                onChange={(item) => setDraft((p) => ({
+                  ...p,
+                  role: item.value,
+                  position: item.value === 'Barangay Official' ? (p?.position || POSITIONS[1].value) : '',
+                }))}
                 iconColor={colors.textSecondary}
               />
             </View>
 
-            {draft.role === 'Barangay Official' && (
+            {draft?.role === 'Barangay Official' && (
               <View style={styles.fieldWrap}>
                 <Text style={styles.fieldLabel}>Position</Text>
                 <Dropdown
@@ -214,26 +266,26 @@ export default function UserDetails({ route, navigation }) {
               </View>
             )}
 
-            <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={() => (draft.role === user.role ? setChangingRole(false) : setRolePrompt(true))} disabled={saving}>
+            <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={handleRoleAction} disabled={saving}>
               <Text style={[styles.actionText, styles.dangerText]}>{saving ? 'Saving...' : 'Change Role'}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionButton, styles.plainButton]} onPress={() => setChangingRole(false)} disabled={saving}>
-              <Text style={[styles.actionText, styles.dangerText]}>Cancel</Text>
+              <Text style={styles.actionText}>Cancel</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             <Text style={styles.section}>Account Actions</Text>
-            <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft(user); setEditing(true); }}>
+            <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft({ ...user, position: user.position || (user.role === 'Barangay Official' ? POSITIONS[1].value : '') }); setEditing(true); }}>
               <FontAwesome5 name="user-edit" size={14} color={colors.primary} style={{ marginTop: -4 }} />
               <Text style={styles.actionText}> Edit User</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft(user); setChangingRole(true); }}>
+            <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft({ ...user, position: user.position || (user.role === 'Barangay Official' ? POSITIONS[1].value : '') }); setChangingRole(true); }}>
               <FontAwesome5 name="user-cog" size={14} color={colors.primary} style={{ marginTop: -4 }} />
               <Text style={styles.actionText}> Change Role</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={toggleStatus} disabled={saving}>
-              <FontAwesome5 name="user-lock" size={14} color={colors.primary} style={{ marginTop: -4 }} />
+              <FontAwesome5 name="user-lock" size={14} color={colors.alertInk} style={{ marginTop: -4 }} />
               <Text style={styles.dangerText}> {user.status === 'Active' ? 'Deactivate Account' : 'Activate Account'}</Text>
             </TouchableOpacity>
             {user.role === 'Guardian' && user.status !== 'Active' && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed && (user.wardIds || []).length > 0 && (
@@ -245,7 +297,7 @@ export default function UserDetails({ route, navigation }) {
           </>
         )}
       </ScrollView>
-      <ReasonPromptModal visible={rolePrompt} title={`Why change ${user.name}'s role to ${draft.role}?`}
+      <ReasonPromptModal visible={rolePrompt} title={`Why change ${user.name}'s role to ${draft?.role || ''}?`}
         placeholder="Record the reason for this role change" confirmLabel="Change Role" submitting={saving}
         onCancel={() => setRolePrompt(false)} onSubmit={saveRole} />
       <TabBar />
@@ -277,10 +329,15 @@ function EditView({ draft, setDraft, onSave, onCancel, saving }) {
               keyboardType="number-pad"
               maxLength={10}
               value={localPhone(draft.phone)}
-              onChangeText={(v) => setDraft((p) => ({ ...p, phone: `+63${v.replace(/[^0-9]/g, '')}` }))}
+              onChangeText={(v) => {
+                const digits = v.replace(/[^0-9]/g, '');
+                setDraft((p) => ({ ...p, phone: digits ? `+63${digits}` : '' }));
+              }}
             />
           </View>
         </View>
+
+        <Field label="Home Address" value={draft.address} onChangeText={(v) => setDraft((p) => ({ ...p, address: v }))} placeholder="Home address" />
 
         <View style={styles.fieldWrap}>
           <Text style={styles.fieldLabel}>Sign-in Email</Text>
@@ -338,6 +395,7 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, autoCapi
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.screen, paddingBottom: 0, paddingTop: 4 },
+  scrollView: { flex: 1 },
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
   editScroll: { padding: spacing.screen, paddingTop: 0, paddingBottom: 20 },
   back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4 },
@@ -349,14 +407,14 @@ const styles = StyleSheet.create({
   progressBar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, marginRight: 6 },
   progressBarActive: { backgroundColor: colors.primary },
 
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
   contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 },
   
   statusHeader: { flexWrap: 'wrap', gap: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, ...alertLayout.headerRow },
-  statusPill: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' },
+  statusPill: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4 },
   statusLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' },
   active: { backgroundColor: colors.successSoft },
   inactive: { backgroundColor: colors.border },
@@ -366,14 +424,14 @@ const styles = StyleSheet.create({
   
   section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 },
   sectionSmall: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginBottom: 8 },
-  infoCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 6, marginBottom: 18, backgroundColor: colors.surface },
+  infoCard: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 6, marginBottom: 18, backgroundColor: colors.surface },
   
-  actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, marginBottom: 8 },
+  actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, marginBottom: 8 },
   actionText: { color: colors.primary, fontSize: typography.detail, fontFamily: 'Poppins_500Medium' },
   dangerButton: { borderColor: colors.alertInk, backgroundColor: colors.alertSoft },
   dangerText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold', fontSize: typography.detail },
-  plainButton: { borderColor: colors.primary, backgroundColor: colors.surface },
-  roleCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, marginTop: 8 },
+  plainButton: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  roleCard: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 14, marginTop: 8, backgroundColor: colors.surface },
   warning: { fontSize: typography.caption, color: colors.warningInk, backgroundColor: colors.warningSoft, borderRadius: 8, padding: 9, fontFamily: 'Poppins_400Regular', marginBottom: 10 },
   
   fieldWrap: { marginBottom: spacing.field },
@@ -394,7 +452,7 @@ const styles = StyleSheet.create({
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   button: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
   buttonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
-  cancelBtnFull: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 16, alignItems: 'center', minHeight: spacing.control, justifyContent: 'center' },
+  cancelBtnFull: { borderWidth: 0, borderColor: colors.border, backgroundColor: colors.primarySoft, borderRadius: 10, paddingVertical: 16, alignItems: 'center', minHeight: spacing.control, justifyContent: 'center' },
   cancelTextFull: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_400Regular' },
   pageLabel: { textAlign: 'center', color: colors.textMuted, marginTop: 8, fontSize: typography.caption, fontFamily: 'Poppins_400Regular' },
 });

@@ -69,34 +69,32 @@ export default function AlertScreen({ navigation }) {
                 <Text style={[styles.statusText, alert.responderStatus === 'Not Safe' ? styles.notSafe : alert.responderStatus === 'Safe' ? styles.safe : styles.waiting]}>Responder: {'\n'}{alert.responderStatus !== 'Waiting' ? alert.responderStatus: alert.responderName ? 'Assigned': 'Waiting'}</Text>
               </View>
 
-            {alert.status !== 'closed' && alert.assignment_status === 'pending_acceptance' && (
-              <TouchableOpacity style={styles.detailsButton} onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })}>
-                <Text style={styles.detailsText}>New assignment · Accept or Decline</Text>
-                <FontAwesome5 name="caret-right" size={18} color={colors.primary} />
-              </TouchableOpacity>
-            )}
             {/* Safety observations are accepted only from the responder who accepted the assignment. */}
-            {alert.status !== 'closed' && alert.assignment_status === 'accepted' && alert.responderStatus !== 'Safe' && alert.responderStatus !== 'Not Safe' && (
+            {alert.status !== 'closed' && alert.assignment_status === 'accepted' && (
               <View style={styles.buttonWrap}>
                 <TouchableOpacity
                   style={[styles.button, styles.buttonSafe, alert.responderStatus === 'Safe' && styles.buttonDisabled]}
                   disabled={alert.responderStatus === 'Safe'}
                   onPress={() => navigation.navigate('ConfirmationScreen', { status: 'Safe', alertId: alert.id, resident: { name: alert.residentName, id: alert.residentId } })}
                 >
-                  <Text style={[styles.buttonText, styles.safeText]}>Report Safe</Text>
+                  <Text style={[styles.buttonText, styles.safeText]}>{alert.responderStatus === 'Safe' ? 'Safe recorded' : 'Report Safe'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.button, styles.buttonNotSafe, alert.responderStatus === 'Not Safe' && styles.buttonDisabled]}
                   disabled={alert.responderStatus === 'Not Safe'}
                   onPress={() => navigation.navigate('ConfirmationScreen', { status: 'Not Safe', alertId: alert.id, resident: { name: alert.residentName, id: alert.residentId } })}
                 >
-                  <Text style={[styles.buttonText, styles.notSafeText]}>Report Not Safe</Text>
+                  <Text style={[styles.buttonText, styles.notSafeText]}>{alert.responderStatus === 'Not Safe' ? 'Not Safe recorded' : 'Report Not Safe'}</Text>
                 </TouchableOpacity>
               </View>
             )}
 
             <TouchableOpacity style={styles.detailsButton} onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })}>
-              <Text style={styles.detailsText}>View Assistance Details</Text>
+              <Text style={styles.detailsText}>
+                {alert.status !== 'closed' && alert.assignment_status === 'pending_acceptance'
+                  ? 'New assignment · Accept or Decline'
+                  : 'View Assistance Details'}
+              </Text>
               <FontAwesome5 name="caret-right" size={18} color={colors.primary} />
             </TouchableOpacity>
           </View>
@@ -113,11 +111,6 @@ function statusStyle(status) {
   if (status === 'pending') return styles.alertPending;
   return styles.alertOpen;
 }
-function confirmationStyle(status) {
-  if (status === 'Safe') return styles.statusClosed;
-  if (status === 'Not Safe') return styles.statusEscalated;
-  return styles.statusPending;
-}
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background }, 
@@ -130,7 +123,7 @@ const styles = StyleSheet.create({
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginTop: -8 }, 
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10 },
 
-  auditButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, minHeight: 40 },
+  auditButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, minHeight: 40 },
   auditText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginLeft: 5 },
   filterRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, marginBottom: 2, gap: 10 },
   filterSelect: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: colors.surface, minHeight: 42 },
@@ -139,7 +132,7 @@ const styles = StyleSheet.create({
   filterLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium' },
   filterHint: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginTop: 6, marginBottom: 6 },
 
-  alertCard: { flexDirection: 'column', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface,  ...alertLayout.card },
+  alertCard: { flexDirection: 'column', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface,  ...alertLayout.card },
   alertCardEscalated: { borderColor: colors.alertBorder },
   alertCardTextWrap: { flexWrap: 'wrap', gap: 6, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, ...alertLayout.headerRow },
   alertCardTitle: { borderRadius: 10, paddingVertical: 4, paddingHorizontal: 16, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },  alertOpen: { color: colors.alertInk, backgroundColor: colors.alertSoft },
@@ -150,23 +143,23 @@ const styles = StyleSheet.create({
   alertSubtitle: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', marginBottom: 9 },
   time: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', paddingVertical: 4, color: colors.textSecondary },
   typeText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.primary, marginLeft: 0, marginBottom: 4},
-  locationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 10, padding: 10, marginBottom: 8, ...alertLayout.location },
+  locationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: 10, padding: 10, marginBottom: 8, ...alertLayout.location },
   locationLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginLeft: 10 },
   locationText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textPrimary, marginLeft: 10, marginTop: 1 },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, marginBottom: 8},
-  statusText: { flex: 1, textAlign: 'center', fontSize: typography.caption, fontFamily: 'Poppins_500Medium', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 4, borderWidth: 1 },
+  statusText: { flex: 1, textAlign: 'center', fontSize: typography.caption, fontFamily: 'Poppins_500Medium', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 4, borderWidth: 0 },
   waiting: { color: colors.warningInk, borderColor: colors.warningInk, backgroundColor: colors.warningSoft }, 
   safe: { color: colors.successInk, borderColor: colors.successInk, backgroundColor: colors.successSoft }, 
   notSafe: { color: colors.alertInk, borderColor: colors.alertInk, backgroundColor: colors.alertSoft },
   buttonWrap: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  button: { flex: 1, alignItems: 'center', borderRadius: 10, borderWidth: 1, paddingVertical: 10 , minHeight: spacing.control, justifyContent: 'center' },
+  button: { flex: 1, alignItems: 'center', borderRadius: 10, borderWidth: 0, paddingVertical: 10 , minHeight: spacing.control, justifyContent: 'center', backgroundColor: colors.primarySoft },
   buttonSafe: { borderColor: colors.successInk, backgroundColor: colors.successSoft, marginRight: 6 },
   buttonNotSafe: { borderColor: colors.alertInk, backgroundColor: colors.alertSoft, marginLeft: 6 },
   buttonDisabled: { opacity: 0.7 },
   buttonText: { fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
   safeText: { color: colors.successInk },
   notSafeText: { color: colors.alertInk },
-  detailsButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.primary, paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.primarySoft , minHeight: spacing.control , ...alertLayout.details },
+  detailsButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 0, borderColor: colors.primary, paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.primarySoft , minHeight: spacing.control , ...alertLayout.details },
   detailsText: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.primary },
 
   emptyWrap: { alignItems: 'center', paddingVertical: 65 },

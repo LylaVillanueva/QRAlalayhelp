@@ -33,7 +33,7 @@ export const PRIVACY_POLICY = [
       'resident is a senior citizen or person with disability — this last category is treated as sensitive personal ' +
       'information under the Data Privacy Act and is only entered by barangay staff, never by the public. Guardian records ' +
       'also include guardian relationship and contact details. Public scans show only the card status, issuing barangay, and information the barangay has approved for public disclosure, plus confirmed barangay contact numbers. ' +
-      'When someone requests assistance, the request may include a note, landmark, and device location if the scanner chooses to share it. The service also processes technical request data to prevent abuse and keep an audit trail.',
+      'When someone requests assistance, the request may include a note, landmark, and the scanner’s device location if they explicitly consent. Temporary live updates are sent only while the app is active, the session is valid, and sharing has not been stopped. Precise live coordinates are cleared when sharing stops, the case closes, eligible independent safety observations are recorded, or the 30-minute session ends; one-time scan coordinates become eligible for erasure after 30 minutes and are cleared on the next cleanup-worker run. Manual landmarks and case audit records follow the case record retention period, which remains under review. The service also processes technical request data to prevent abuse and keep an audit trail.',
   },
   {
     heading: 'How it’s used',
@@ -45,7 +45,7 @@ export const PRIVACY_POLICY = [
   {
     heading: 'Who we share it with',
     body:
-      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. Opening a map sends the selected coordinates to the external map service.',
+      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. Opening the case map sends its viewport location to the map provider. Reverse geocoding uses the device platform service when available; the resulting address is displayed locally and is not stored by QRAlalay.',
   },
   {
     heading: 'What an anonymous scanner sees',

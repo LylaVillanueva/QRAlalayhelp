@@ -1,4 +1,4 @@
-import { enforceIpQuota, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc, sha256Hex } from "../_shared/http.ts";
+import { corsHeaders, enforceIpQuota, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc, sha256Hex } from "../_shared/http.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return preflight(request);
@@ -16,7 +16,7 @@ Deno.serve(async (request) => {
       createdAt: row.case_created_at,
       cancellableUntil: row.cancellable_until,
       cancelled: row.cancelled,
-    } });
+    } }, 200, corsHeaders(request.headers.get("origin")));
   } catch (error) {
     return safeError(error, request);
   }

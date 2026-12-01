@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from '@react-navigation/native';
 import { BrandCurve } from '../../components/BrandHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearSession } from '../../services/api';
 import LoginPortal from './LogIn';
 import PermissionScreen, { PERMISSIONS_ACCEPTED_KEY } from './PermissionScreen';
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
@@ -23,9 +24,11 @@ export default function StartScreen({ setSession }) {
   const [pendingSession, setPendingSession] = useState(null);
 
   useEffect(() => {
-    AsyncStorage.getItem(PERMISSIONS_ACCEPTED_KEY).then((value) => {
-      setPermissionsAccepted(value === 'true');
-    });
+    let active = true;
+    AsyncStorage.getItem(PERMISSIONS_ACCEPTED_KEY)
+      .then((value) => { if (active) setPermissionsAccepted(value === 'true'); })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
 
@@ -46,7 +49,16 @@ export default function StartScreen({ setSession }) {
   }
 
   if (view === 'permission') {
-    return <PermissionScreen onAgree={handlePermissionsAgreed} onBack={() => setView('login')} />;
+    return (
+      <PermissionScreen
+        onAgree={handlePermissionsAgreed}
+        onBack={() => {
+          setPendingSession(null);
+          clearSession().catch(() => {});
+          setView('login');
+        }}
+      />
+    );
   }
 
   if (view === 'login') {

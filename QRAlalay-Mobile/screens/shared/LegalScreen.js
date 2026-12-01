@@ -1,6 +1,6 @@
 import { typography, spacing, colors } from "../../constants/theme";
 import React from 'react';
-import { View, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, StyleSheet, ScrollView, Linking, Alert } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PRIVACY_POLICY, TERMS_OF_SERVICE, EFFECTIVE_DATE, ABOUT_QRALALAY } from "../../constants/legalContent";
@@ -30,7 +30,7 @@ export default function LegalScreen({ route, navigation }) {
               <Text
                 accessibilityRole="link"
                 style={styles.sectionLink}
-                onPress={() => Linking.openURL(`mailto:${section.email}`)}
+                onPress={() => Linking.openURL(`mailto:${section.email}`).catch(() => Alert.alert('Unable to open email', section.email))}
               >
                 {section.email}
               </Text>
@@ -39,7 +39,7 @@ export default function LegalScreen({ route, navigation }) {
               <Text
                 accessibilityRole="link"
                 style={styles.sectionLink}
-                onPress={() => Linking.openURL(section.website)}
+                onPress={() => Linking.openURL(section.website).catch(() => Alert.alert('Unable to open link', section.website))}
               >
                 {section.website}
               </Text>

@@ -2,7 +2,7 @@
 // official/responder needs to record why they're marking a party
 // unreachable. Alert.prompt isn't available on Android, so this is a
 // minimal cross-platform stand-in.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity } from 'react-native';
 import Text from '../AppText';
 import AppTextInput from '../AppTextInput';
@@ -11,6 +11,10 @@ import { colors, typography, spacing, radius, font } from '../../constants/theme
 export default function ReasonPromptModal({ visible, title, placeholder, confirmLabel = 'Submit', submitting, onCancel, onSubmit }) {
   const [reason, setReason] = useState('');
   const canSubmit = reason.trim().length >= 3 && !submitting;
+
+  useEffect(() => {
+    if (!visible) setReason('');
+  }, [visible]);
 
   const handleClose = () => {
     setReason('');
@@ -38,7 +42,7 @@ export default function ReasonPromptModal({ visible, title, placeholder, confirm
             <TouchableOpacity
               style={[styles.btn, styles.confirmBtn, !canSubmit && styles.disabled]}
               disabled={!canSubmit}
-              onPress={() => { const value = reason.trim(); setReason(''); onSubmit(value); }}
+              onPress={() => onSubmit(reason.trim())}
             >
               <Text style={styles.confirmText}>{submitting ? 'Submitting…' : confirmLabel}</Text>
             </TouchableOpacity>

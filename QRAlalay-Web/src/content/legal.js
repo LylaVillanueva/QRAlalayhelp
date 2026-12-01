@@ -66,11 +66,15 @@ export const LEGAL_PAGES = {
       },
       {
         heading: 'What we collect when you request assistance',
-        body: 'The note and landmark you type; your device’s location, once, only if you choose to share it and your browser allows it; the time of the request; and a protected (hashed) form of your network address used to limit misuse. You do not create an account and the form does not ask for your name.',
+        body: 'The note and landmark you type; your device’s location only if you explicitly consent and your browser allows it; the time of the request; and a protected (hashed) form of your network address used to limit misuse. Temporary live updates are sent only while this page is visible and the sharing session is active. You can stop sharing at any time. Sharing also ends when the case closes, eligible independent safety observations are recorded, the request is cancelled, or the 30-minute session expires. Precise live coordinates are cleared when sharing ends; one-time scan coordinates become eligible for erasure after 30 minutes and are cleared on the next cleanup-worker run. Notes, landmarks, and case audit records follow the case retention period, which remains under review. You do not create an account and the form does not ask for your name.',
       },
       {
         heading: 'Who can see it',
         body: 'Access is restricted by the backend to authorized accounts and the responder assigned to a request, according to their role and the system’s authorization rules. Information is not used for advertising or sold.',
+      },
+      {
+        heading: 'Map and address services',
+        body: 'The mobile app’s case map sends the displayed map area and selected coordinates to Google Maps on Android. The device platform’s reverse-geocoding service may receive coordinates to return a nearby address; QRAlalay displays that result locally and does not store it. A map pin may be approximate and does not establish the resident’s exact location.',
       },
       {
         heading: 'Your browser',

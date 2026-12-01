@@ -66,7 +66,7 @@ export default function ProfileScreen({ route, navigation }) {
   useFocusEffect(useCallback(() => { loadExtras(); }, [loadExtras]));
 
   if (loading || error || !resident) {
-    return <ScreenState loading={loading} error={error || (!resident ? 'Resident not found' : null)} onBack={() => navigation.goBack()} />;
+    return <ScreenState loading={loading} error={error || (!resident ? 'Resident not found' : null)} onRetry={refresh} onBack={() => navigation.goBack()} />;
   }
 
   const notice = (title, message) => setModal({ title, message });
@@ -169,7 +169,7 @@ export default function ProfileScreen({ route, navigation }) {
   async function saveQrCard() {
     if (!qrData?.publicScanUrl || qrBusy) return;
     setQrBusy(true);
-    try { await exportQrCard(qrRef); }
+    try { await exportQrCard(qrRef, { photoUrl: resident?.photoUrl }); }
     catch (err) { notice('Could not save QR card', err.message); }
     finally { setQrBusy(false); }
   }
@@ -184,9 +184,17 @@ export default function ProfileScreen({ route, navigation }) {
         api.listResidentGuardianLinks(resident.id),
         api.listAccountStatus().catch(() => null),
       ]);
-      if (!currentLinks.unavailable) setLinks(currentLinks);
       const statusMap = accountStatuses instanceof Map ? accountStatuses : new Map();
       setGuardianAccountStatuses(statusMap);
+      if (!currentLinks.unavailable) {
+        setLinks({
+          ...currentLinks,
+          links: currentLinks.links.map((link) => {
+            const accountStatus = statusMap.get(link.guardianId);
+            return accountStatus ? { ...link, ...accountStatus } : link;
+          }),
+        });
+      }
       const linkedIds = new Set(currentLinks.links.filter((link) => ['pending', 'verified'].includes(link.status)).map((link) => link.guardianId));
       setGuardians(all.filter((guardian) => (statusMap.has(guardian.id)
         ? statusMap.get(guardian.id)?.hasAuthUser === true
@@ -395,7 +403,7 @@ export default function ProfileScreen({ route, navigation }) {
               >
                 <View style={styles.historyTextWrap}>
                   <View style={styles.historyTopRow}>
-                    <Text style={[styles.statusPill, alert.status === 'closed' ? styles.closed : styles.danger]}>
+                    <Text style={[styles.statusPill, alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger]}>
                       {alertStageLabel(alert.status)}
                     </Text>
                     <Text style={styles.historyTime}>{alert.scannedAt}</Text>
@@ -507,22 +515,22 @@ const styles = StyleSheet.create({
   back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4 },
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginBottom: 8 },
 
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface, padding: spacing.card, marginBottom: 12, ...shadow.card },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface, padding: spacing.card, marginBottom: 12, ...shadow.card },
   residentPhoto: { width: 88, height: 104, borderRadius: 14, backgroundColor: colors.primarySoft, marginRight: 14 },
   contextTitle: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', color: colors.textPrimary, letterSpacing: -0.3, lineHeight: 28 },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 },
 
   actionRow: { flexDirection: 'row', gap: 8, marginBottom: 4 },
-  editButton: { flex: 1, backgroundColor: colors.surface, borderColor: colors.primaryBorder, borderWidth: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
+  editButton: { flex: 1, backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 0, borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
   editButtonText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.detail },
-  qrButton: { flex: 1, backgroundColor: colors.primary, borderColor: colors.primary, borderWidth: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
+  qrButton: { flex: 1, backgroundColor: colors.primary, borderColor: colors.primary, borderWidth: 0, borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
   qrButtonText: { color: colors.onPrimary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.detail },
 
   section: { fontSize: typography.body, fontFamily: 'Poppins_700Bold', color: colors.textPrimary, marginTop: 20, marginBottom: 8 },
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   linkAction: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption, paddingVertical: 8, marginBottom: 4 },
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: spacing.card, paddingVertical: 4, backgroundColor: colors.surface, ...shadow.card },
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: 16, padding: spacing.card, paddingVertical: 4, backgroundColor: colors.surface, ...shadow.card },
 
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, alignSelf: 'stretch' },
   infoLabel: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary },
@@ -536,17 +544,17 @@ const styles = StyleSheet.create({
 
   linkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 10 },
   linkName: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold', color: colors.textPrimary },
-  reviewButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, minHeight: 42, justifyContent: 'center' },
+  reviewButton: { borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, minHeight: 42, justifyContent: 'center' },
   reviewText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption },
   linkActions: { alignItems: 'stretch', gap: 6 },
-  smallAction: { alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7, minHeight: 40, justifyContent: 'center' },
+  smallAction: { alignSelf: 'flex-start', marginTop: 8, borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7, minHeight: 40, justifyContent: 'center', backgroundColor: colors.primarySoft },
   smallActionText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' },
-  unlinkButton: { borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12, minHeight: 42, justifyContent: 'center' },
+  unlinkButton: { borderWidth: 0, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12, minHeight: 42, justifyContent: 'center' },
   unlinkButtonText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption },
-  selectedGuardianCard: { borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 14, backgroundColor: colors.primarySoft, padding: spacing.card, marginTop: 10 },
+  selectedGuardianCard: { borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: 14, backgroundColor: colors.primarySoft, padding: spacing.card, marginTop: 10 },
   selectedGuardianLabel: { color: colors.textSecondary, fontSize: typography.caption, fontFamily: 'Poppins_500Medium', marginBottom: 4 },
-  approvalRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface, padding: spacing.card, marginTop: 12, minHeight: spacing.control },
-  approvalBox: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: colors.border, marginRight: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  approvalRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface, padding: spacing.card, marginTop: 12, minHeight: spacing.control },
+  approvalBox: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: colors.borderStrong, marginRight: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   approvalBoxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   approvalMark: { color: colors.onPrimary, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
   approvalText: { flex: 1, fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.textPrimary, lineHeight: Math.ceil(typography.detail * 1.45) },
@@ -562,20 +570,20 @@ const styles = StyleSheet.create({
   emptyText: { textAlign: 'center', fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textMuted, padding: 14 },
 
   modalText: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textPrimary },
-  choice: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, marginTop: 8 },
+  choice: { borderWidth: 0, borderColor: colors.border, borderRadius: 10, padding: 10, marginTop: 8, backgroundColor: colors.surfaceSunken },
   choiceActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   choiceText: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.textPrimary },
   choiceTextActive: { color: colors.primary, fontFamily: 'Poppins_600SemiBold' },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 },
+  chip: { borderWidth: 0, borderColor: colors.border, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.surfaceSunken },
   busy: { position: 'absolute', top: '45%', alignSelf: 'center' },
 
   qrPhoto: { width: 72, height: 84, borderRadius: 14, backgroundColor: colors.primarySoft },
   qrScroll: { padding: spacing.screen, paddingTop: 4, paddingBottom: spacing.screen + 16 },
-  qrBox: { margin: 20, marginTop: 10, borderWidth: 1, borderColor: colors.primary, borderRadius: 14, padding: 20, paddingTop: 30, paddingBottom: 10, alignItems: 'center', backgroundColor: colors.primarySoft },
+  qrBox: { margin: 20, marginTop: 10, borderWidth: 0, borderColor: colors.primary, borderRadius: 14, padding: 20, paddingTop: 30, paddingBottom: 10, alignItems: 'center', backgroundColor: colors.primarySoft },
   qrName: { fontSize: typography.section, fontFamily: 'Poppins_600SemiBold', color: colors.primary, marginTop: 20 },
   primaryButton: { marginTop: 18, backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginHorizontal: 20, minHeight: spacing.control, justifyContent: 'center' },
   primaryButtonText: { color: colors.onPrimary, fontFamily: 'Poppins_600SemiBold' },
-  revokeButton: { borderColor: colors.alertInk, borderWidth: 1, borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginHorizontal: 20, marginTop: 10, minHeight: 44, justifyContent: 'center' },
+  revokeButton: { borderColor: colors.alertInk, borderWidth: 0, borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginHorizontal: 20, marginTop: 10, minHeight: 44, justifyContent: 'center', backgroundColor: colors.primarySoft },
   revokeButtonText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold' },
 
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },

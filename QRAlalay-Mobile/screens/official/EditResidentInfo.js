@@ -6,23 +6,43 @@ import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../services/api';
 
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 export default function EditResidentScreen({ route, navigation }) {
-  const { resident } = route.params;
+  const resident = route.params?.resident;
 
   const [draft, setDraft] = useState({
-    name: resident.name || '',
-    birthDate: resident.birthDate || '',
-    address: resident.address || '',
+    name: resident?.name || '',
+    birthDate: resident?.birthDate || '',
+    address: resident?.address || '',
   });
   const [saving, setSaving] = useState(false);
+
+  if (!resident) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.content}>
+          <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
+          <Text style={styles.heading}>Resident not found</Text>
+          <Text style={styles.subheading}>Return to the resident profile and try again.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
 
   async function handleSave() {
     if (saving) return;
     if (!draft.name?.trim()) { Alert.alert('Full name required'); return; }
-    if (draft.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(draft.birthDate)) {
-      Alert.alert('Invalid date', 'Use YYYY-MM-DD for the date of birth.'); return;
+    const trimmedBirthDate = draft.birthDate.trim();
+    if (trimmedBirthDate && !isValidIsoDate(trimmedBirthDate)) {
+      Alert.alert('Invalid date', 'Use a valid YYYY-MM-DD date for the date of birth.'); return;
     }
     
     setSaving(true);
@@ -30,7 +50,7 @@ export default function EditResidentScreen({ route, navigation }) {
       await api.updateResident(resident.id, {
         fullName: draft.name.trim(),
         homeAddress: draft.address,
-        ...(draft.birthDate ? { dateOfBirth: draft.birthDate } : {}),
+        ...(trimmedBirthDate !== (resident.birthDate || '') ? { dateOfBirth: trimmedBirthDate || null } : {}),
       });
       // ProfileScreen reloads from the backend when it regains focus.
       Alert.alert('Resident updated', 'The resident information has been saved.');
@@ -117,7 +137,7 @@ const styles = StyleSheet.create({
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   button: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
   buttonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
-  cancelButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 16, alignItems: 'center', minHeight: spacing.control, justifyContent: 'center' },
+  cancelButton: { borderWidth: 0, borderColor: colors.border, backgroundColor: colors.primarySoft, borderRadius: 10, paddingVertical: 16, alignItems: 'center', minHeight: spacing.control, justifyContent: 'center' },
   cancelText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_400Regular' },
   pageLabel: { textAlign: 'center', color: colors.textMuted, marginTop: 8, fontSize: typography.caption, fontFamily: 'Poppins_400Regular' },
 });

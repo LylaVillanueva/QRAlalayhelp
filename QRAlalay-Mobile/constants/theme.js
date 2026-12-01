@@ -136,5 +136,5 @@ export const alertLayout = {
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 0, borderRadius: radius.lg, padding: 16, ...shadow.card },
   location: { backgroundColor: colors.surfaceSunken, borderColor: colors.border, borderWidth: 0, borderRadius: 8, padding: 12, marginBottom: 12 },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  details: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 0, borderRadius: 8, minHeight: 48, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  details: { backgroundColor: colors.primarySoft, borderColor: colors.border, borderWidth: 0, borderRadius: 8, minHeight: 48, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 };

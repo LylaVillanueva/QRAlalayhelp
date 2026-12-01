@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
@@ -21,8 +21,12 @@ async function pick(source) {
   if (result.canceled || !result.assets?.[0]) return null;
 
   const { uri, width, height } = result.assets[0];
-  const resize = width >= height ? { width: Math.min(width, MAX_SIDE), height: null } : { width: null, height: Math.min(height, MAX_SIDE) };
-  const rendered = await ImageManipulator.manipulate(uri).resize(resize).renderAsync();
+  let manipulator = ImageManipulator.manipulate(uri);
+  if (width > 0 && height > 0) {
+    const resize = width >= height ? { width: Math.min(width, MAX_SIDE), height: null } : { width: null, height: Math.min(height, MAX_SIDE) };
+    manipulator = manipulator.resize(resize);
+  }
+  const rendered = await manipulator.renderAsync();
   const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
   return saved.base64;
 }
@@ -41,10 +45,16 @@ export function changePhoto({ title = 'Profile photo', hasPhoto, save }) {
       Alert.alert('Photo not saved', err.message || 'Please try again.');
     }
   };
-  Alert.alert(title, undefined, [
+  if (Platform.OS === 'web') {
+    run('library');
+    return;
+  }
+  // Android's native AlertDialog supports at most 3 buttons; rely on tap-outside/back to cancel when Remove is present.
+  const buttons = [
     { text: 'Take photo', onPress: () => run('camera') },
     { text: 'Choose from library', onPress: () => run('library') },
     ...(hasPhoto ? [{ text: 'Remove photo', style: 'destructive', onPress: () => run('remove') }] : []),
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+    ...(!hasPhoto || Platform.OS !== 'android' ? [{ text: 'Cancel', style: 'cancel' }] : []),
+  ];
+  Alert.alert(title, undefined, buttons, { cancelable: true });
 }

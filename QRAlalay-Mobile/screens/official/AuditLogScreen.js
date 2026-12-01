@@ -21,6 +21,7 @@ const filters = [
   { label: 'Alert Closed', value: 'alertClosed' },
   { label: 'Resident Update', value: 'resident' },
   { label: 'User Update', value: 'user' },
+  { label: 'System', value: 'system' },
 ];
 
 export default function AuditLogScreen({ navigation }) {
@@ -110,7 +111,7 @@ export default function AuditLogScreen({ navigation }) {
                     <Text style={styles.detailText}>{log.detail}</Text>
                     <View style={styles.actorRow}>
                       <FontAwesome5 name="user" size={11} color={colors.textSecondary} />
-                      <Text style={styles.actorText}>{log.actor} • {log.actorRole}</Text>
+                      <Text style={styles.actorText}>{log.actor}{log.actorRole ? ` • ${log.actorRole}` : ''}</Text>
                       <FontAwesome5 name="chevron-right" size={12} color={colors.textSecondary} style={styles.chevron} />
                     </View>
                   </TouchableOpacity>
@@ -161,7 +162,7 @@ const styles = StyleSheet.create({
 
   dateGroup: { marginBottom: 4 },
   dateHeading: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold', color: colors.textSecondary, marginBottom: 9, marginLeft: 2 },
-  logCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 15, marginBottom: 13, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
+  logCard: { backgroundColor: colors.surface, borderWidth: 0, borderColor: colors.border, borderRadius: 16, padding: 15, marginBottom: 13, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 },
   categoryBadge: { flexDirection: 'row', alignItems: 'center', borderRadius: 11, paddingVertical: 6, paddingHorizontal: 12, maxWidth: '78%' },
   badgeIcon: { marginRight: 7 },
@@ -178,6 +179,6 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', color: colors.textSecondary, marginTop: 14 },
   emptyText: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, textAlign: 'center', marginTop: 8, lineHeight: Math.ceil(typography.detail * 1.5) },
 
-  exportButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.warningInk, borderRadius: 10, backgroundColor: colors.warningSoft, paddingVertical: 14, alignItems: 'center', marginBottom: 8 },
+  exportButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 0, borderColor: colors.warningInk, borderRadius: 10, backgroundColor: colors.warningSoft, paddingVertical: 14, marginBottom: 8 },
   exportButtonText: { color: colors.warningInk, fontSize: typography.detail, fontFamily: 'Poppins_500Medium' },
 });

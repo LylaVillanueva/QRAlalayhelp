@@ -59,7 +59,8 @@ export async function applyTokens({ accessToken: at, refreshToken: rt }) {
 
 export async function clearSession() {
   if (USE_SUPABASE_BACKEND) {
-    const { supabase } = await import('./supabase');
+    const [{ supabase }, { supabaseApi }] = await Promise.all([import('./supabase'), import('./supabaseApi')]);
+    supabaseApi.resetCache?.();
     await supabase.auth.signOut().catch(() => {});
     return;
   }
@@ -103,10 +104,11 @@ async function refreshSession() {
       }
     })();
   }
+  const task = refreshInFlight;
   try {
-    return await refreshInFlight;
+    return await task;
   } finally {
-    refreshInFlight = null;
+    if (refreshInFlight === task) refreshInFlight = null;
   }
 }
 
@@ -212,6 +214,7 @@ export const api = USE_SUPABASE_BACKEND
   ? new Proxy(legacyApi, {
     get(target, property) {
       if (typeof property !== 'string') return target[property];
+      if (property === 'then' || property === 'catch' || property === 'finally') return undefined;
       return async (...args) => {
         const { supabaseApi } = await import('./supabaseApi');
         const handler = supabaseApi[property];

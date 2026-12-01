@@ -56,7 +56,7 @@ export default function IncidentReportScreen({ route, navigation }) {
     try {
       await addIncidentReport(alertId, report);
       Alert.alert('Assistance report submitted', 'A barangay official will review it before closing the case.');
-      navigation.navigate('AlertDetails', { alertId });
+      navigation.replace('AlertDetails', { alertId });
     }
     catch (err) { Alert.alert('Could not submit report', err.message); }
     finally { setSubmitting(false); }
@@ -87,7 +87,8 @@ export default function IncidentReportScreen({ route, navigation }) {
           {EMERGENCY_OPTIONS.map((opt) => (
             <TouchableOpacity
               key={opt}
-              style={[styles.chip, natureOfEmergency === opt && styles.chipActive]}
+              disabled={readOnly}
+              style={[styles.chip, natureOfEmergency === opt && styles.chipActive, readOnly && styles.chipReadOnly]}
               onPress={() => setNatureOfEmergency(opt)}
             >
               <Text style={[styles.chipLabel, natureOfEmergency === opt && styles.chipLabelActive]}>{opt}</Text>
@@ -97,6 +98,7 @@ export default function IncidentReportScreen({ route, navigation }) {
         {natureOfEmergency === 'Other' && (
           <TextInput
             style={[styles.input, { marginTop: 8 }]}
+            editable={!readOnly}
             placeholder="Describe the situation"
             placeholderTextColor={colors.textMuted}
             value={natureOtherText}
@@ -107,6 +109,7 @@ export default function IncidentReportScreen({ route, navigation }) {
         <Text style={styles.fieldLabel}>Actions Taken <Text style={styles.required}>*</Text></Text>
         <TextInput
           style={[styles.input, styles.textArea]}
+          editable={!readOnly}
           placeholder="Describe what you did on-site"
           placeholderTextColor={colors.textMuted}
           value={actionsTaken}
@@ -120,7 +123,8 @@ export default function IncidentReportScreen({ route, navigation }) {
           {CONDITION_OPTIONS.map((opt) => (
             <TouchableOpacity
               key={opt}
-              style={[styles.chip, residentCondition === opt && styles.chipActive]}
+              disabled={readOnly}
+              style={[styles.chip, residentCondition === opt && styles.chipActive, readOnly && styles.chipReadOnly]}
               onPress={() => setResidentCondition(opt)}
             >
               <Text style={[styles.chipLabel, residentCondition === opt && styles.chipLabelActive]}>{opt}</Text>
@@ -130,6 +134,7 @@ export default function IncidentReportScreen({ route, navigation }) {
         {residentCondition === 'Other' && (
           <TextInput
             style={[styles.input, { marginTop: 8 }]}
+            editable={!readOnly}
             placeholder="Describe the resident's condition"
             placeholderTextColor={colors.textMuted}
             value={conditionOtherText}
@@ -140,14 +145,14 @@ export default function IncidentReportScreen({ route, navigation }) {
         <Text style={styles.fieldLabel}>Assistance Outcome <Text style={styles.required}>*</Text></Text>
         <View style={styles.chipWrap}>
           {OUTCOME_OPTIONS.map(([value, label]) => (
-            <TouchableOpacity key={value} style={[styles.chip, outcome === value && styles.chipActive]} onPress={() => setOutcome(value)}>
+            <TouchableOpacity key={value} disabled={readOnly} style={[styles.chip, outcome === value && styles.chipActive, readOnly && styles.chipReadOnly]} onPress={() => setOutcome(value)}>
               <Text style={[styles.chipLabel, outcome === value && styles.chipLabelActive]}>{label}</Text>
             </TouchableOpacity>
           ))}
         </View>
         {needsHandover && <>
           <Text style={styles.fieldLabel}>Handover Details <Text style={styles.required}>*</Text></Text>
-          <TextInput style={[styles.input, styles.textArea]} placeholder="Who received the resident or referral, and when?"
+          <TextInput style={[styles.input, styles.textArea]} editable={!readOnly} placeholder="Who received the resident or referral, and when?"
             placeholderTextColor={colors.textMuted} value={handoverDetails} onChangeText={setHandoverDetails} multiline numberOfLines={3} />
         </>}
       </ScrollView>
@@ -179,7 +184,7 @@ const styles = StyleSheet.create({
   progressBar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, marginRight: 6 },
   progressBarActive: { backgroundColor: colors.primary },
 
-  residentCard: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, marginBottom: -16, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
+  residentCard: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   residentPhoto: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.textMuted, marginRight: 14 },
   residentTextWrap: { flex: 1 },
   residentName: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', marginBottom: 2 },
@@ -208,15 +213,16 @@ const styles = StyleSheet.create({
   },
 
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -2, marginBottom: 8 },
-  chip: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, marginRight: 8, marginBottom: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
+  chip: { backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, marginRight: 8, marginBottom: 8, borderRadius: 10, borderWidth: 0, borderColor: colors.border },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  chipReadOnly: { opacity: 0.6 },
   chipLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textSecondary },
   chipLabelActive: { color: colors.primary, fontFamily: 'Poppins_700Bold' },
 
   bottomBar: { paddingHorizontal: spacing.screen, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
-  submitButton: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
-  buttonDisabled: { backgroundColor: colors.primarySoft },
+  submitButton: { borderRadius: 10, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
+  buttonDisabled: { opacity: 0.45 },
   submitButtonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
   pageLabel: { textAlign: 'center', color: colors.textMuted, marginTop: 8, fontSize: typography.caption, fontFamily: 'Poppins_400Regular' },
 
@@ -225,7 +231,7 @@ const styles = StyleSheet.create({
   resultHeading: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', textAlign: 'center', marginBottom: 4 },
   resultSubheading: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, textAlign: 'center', marginBottom: 24, marginTop: 6 },
     
-  button: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 16, alignItems: 'center', width: '100%', shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0, minHeight: spacing.control, justifyContent: 'center' },
+  button: { borderWidth: 0, borderColor: colors.borderStrong, backgroundColor: colors.primarySoft, borderRadius: 10, paddingVertical: 16, alignItems: 'center', width: '100%', shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0, minHeight: spacing.control, justifyContent: 'center' },
   blueButton: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   backButtonText: { color: colors.textPrimary, fontFamily: 'Poppins_500Medium', fontSize: typography.body },
   blueText: { color: colors.primary },

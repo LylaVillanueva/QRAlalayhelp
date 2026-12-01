@@ -1,7 +1,8 @@
 import { typography, spacing, colors } from '../../constants/theme';
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert, TextInput } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import Text from "../../components/AppText";
+import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Dropdown } from 'react-native-element-dropdown';
 import { useAppData } from "../../contexts/AppDataContext";
@@ -60,9 +61,12 @@ export default function AddUser({ route, navigation }) {
         status: 'Active',
       });
 
+      const inviteMessage = created?.invitationSent === false
+        ? `The pending profile for ${fullName} was created, but the invitation was not sent yet. Check account status before activating it.`
+        : `Supabase Auth accepted the invitation request for ${form.email.trim()}; this does not confirm inbox delivery. Ask ${fullName} to check inbox and spam and open the separate invitation link. The account stays inactive until the email is confirmed and an official activates it.`;
       Alert.alert(
         'User created',
-        `Supabase Auth accepted the invitation request for ${form.email.trim()}; this does not confirm inbox delivery. Ask ${fullName} to check inbox and spam and open the separate invitation link. The account stays inactive until the email is confirmed and an official activates it.${form.role === 'Guardian' ? ' Link wards from each resident\'s profile.' : ''}`,
+        `${inviteMessage}${form.role === 'Guardian' ? ' Link wards from each resident\'s profile.' : ''}`,
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
@@ -142,7 +146,7 @@ export default function AddUser({ route, navigation }) {
         <TouchableOpacity style={[styles.button, styles.shadow]} disabled={submitting} onPress={handleCreate}>
           <Text style={styles.buttonText}>{submitting ? 'Creating...' : 'Create User'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.cancelButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => navigation.goBack()}>
           <Text style={styles.cancelText}>Cancel</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -175,6 +179,6 @@ const styles = StyleSheet.create({
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   button: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginTop: 10, marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
   buttonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
-  cancelButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 10, minHeight: spacing.control, justifyContent: 'center' },
+  cancelButton: { borderWidth: 0, borderColor: colors.border, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 10, minHeight: spacing.control, justifyContent: 'center', backgroundColor: colors.primarySoft },
   cancelText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
 });

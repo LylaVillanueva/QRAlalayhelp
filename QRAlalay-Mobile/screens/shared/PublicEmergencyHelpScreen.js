@@ -9,8 +9,9 @@ import { readLastVerifiedContacts } from '../../services/barangayContactCache';
 
 async function callNumber(phone, label) {
   try {
-    const url = `tel:${phone}`;
-    if (await Linking.canOpenURL(url)) await Linking.openURL(url);
+    const clean = String(phone || '').replace(/[^+\d]/g, '');
+    const url = `tel:${clean}`;
+    if (clean && await Linking.canOpenURL(url)) await Linking.openURL(url);
     else Alert.alert('Unable to Call', `This device cannot place a call to ${label}.`);
   } catch { Alert.alert('Unable to Call', 'Please dial the number using your phone.'); }
 }
@@ -28,9 +29,11 @@ export default function PublicEmergencyHelpScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" style={styles.back}>
-          <Text style={styles.backText}>‹ Back</Text>
-        </TouchableOpacity>
+        {navigation?.canGoBack() && (
+          <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" style={styles.back}>
+            <Text style={styles.backText}>‹ Back</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.heading}>Emergency Help</Text>
         <Text style={styles.subheading}>Call local assistance or the national emergency number. You can use this page without signing in.</Text>
 
@@ -73,8 +76,8 @@ const styles = StyleSheet.create({
   backText: { color: colors.primary, fontSize: typography.body },
   heading: { color: colors.text, fontSize: typography.title, fontFamily: font.semibold, marginTop: 6 },
   subheading: { color: colors.textSecondary, fontSize: typography.detail, lineHeight: Math.ceil(typography.detail * 1.5), marginTop: 6, marginBottom: 22 },
-  barangayCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 1, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
-  nationalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 1, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
+  barangayCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 0, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
+  nationalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 0, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
   cardBody: { flex: 1, marginHorizontal: 12 },
   cardTitle: { color: colors.text, fontSize: typography.body, fontFamily: font.semibold },
   cardSubtitle: { color: colors.textSecondary, fontSize: typography.caption, marginTop: 3 },

@@ -162,13 +162,14 @@ test('urgent alerts precede newer closed alerts without changing shared data', a
 
 test('no-guardian review stays active and requires the assigned responder report', async () => {
   const { mapIncident } = await models;
-  const row = { status: 'assigned', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
+  const row = { status: 'assigned', assignment_status: 'accepted', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
   assert.equal(mapIncident(row).guardianStatus, 'Not registered');
   assert.equal(mapIncident(row).status, 'pending');
   assert.equal(mapIncident(row).readyForReview, false);
   const reported = { ...row, report_submitted_by: 'r1', report_submitted_at: '2026-09-17', final_action_summary: 'Assessed and safe' };
   assert.equal(mapIncident(reported).readyForReview, true);
   assert.equal(mapIncident({ ...reported, responder_decision: 'not_safe' }).readyForReview, false);
+  assert.equal(mapIncident({ ...reported, assignment_status: 'completed' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, assigned_responder_id: 'r2' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true }).officialReviewRequired, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true, guardian_decision: 'safe' }).readyForReview, true);

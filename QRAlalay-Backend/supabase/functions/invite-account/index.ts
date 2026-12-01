@@ -1,4 +1,4 @@
-import { authenticatedRpc, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
+import { authenticatedRpc, corsHeaders, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return preflight(request);
@@ -22,7 +22,7 @@ Deno.serve(async (request) => {
       throw new HttpError(400, "INVALID_INPUT", "Invalid account details.");
     }
     const wardIds = body.wardIds === undefined ? [] : body.wardIds;
-    const relationship = body.relationship === undefined ? null : requireString(body.relationship, "relationship").trim();
+    const relationship = body.relationship === undefined || body.relationship === null ? null : requireString(body.relationship, "relationship").trim();
     const relationshipApproved = body.relationshipApproved === undefined ? false : body.relationshipApproved;
     if (typeof relationshipApproved !== "boolean") throw new HttpError(400, "INVALID_INPUT", "Invalid relationship approval.");
     if (!Array.isArray(wardIds) || wardIds.length > 25 || wardIds.some((id) => typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
@@ -75,7 +75,7 @@ Deno.serve(async (request) => {
           throw new HttpError(response.status === 429 ? 429 : 502, "PHONE_ACCOUNT_SETUP_FAILED", "The phone account could not be prepared. The profile remains inactive.");
         }
       }
-      return jsonResponse({ data: { profileId, invitationSent: false, phoneVerificationRequired: true } }, 201);
+      return jsonResponse({ data: { profileId, invitationSent: false, phoneVerificationRequired: true } }, 201, corsHeaders(request.headers.get("origin")));
     }
 
     const redirectTo = Deno.env.get("AUTH_INVITE_REDIRECT_URL");
@@ -95,7 +95,7 @@ Deno.serve(async (request) => {
     await serviceRpc("link_invited_auth_user", {
       p_profile_id: profileId, p_auth_user_id: authUser.id, p_email: authUser.email,
     });
-    return jsonResponse({ data: { profileId, invitationSent: true } }, 201);
+    return jsonResponse({ data: { profileId, invitationSent: true } }, 201, corsHeaders(request.headers.get("origin")));
   } catch (error) {
     return safeError(error, request);
   }

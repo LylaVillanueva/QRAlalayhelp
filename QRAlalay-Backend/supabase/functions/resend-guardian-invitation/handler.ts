@@ -1,4 +1,4 @@
-import { authenticatedRpc, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
+import { authenticatedRpc, corsHeaders, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
 
 export async function handleResendGuardianInvitation(request: Request) {
   if (request.method === "OPTIONS") return preflight(request);
@@ -49,7 +49,7 @@ export async function handleResendGuardianInvitation(request: Request) {
     await serviceRpc("complete_guardian_invitation_resend", {
       p_request_id: requestId, p_profile_id: profileId, p_auth_user_id: authUserId, p_result: "auth_accepted",
     });
-    return jsonResponse({ data: { resent: true } }, 200);
+    return jsonResponse({ data: { resent: true } }, 200, corsHeaders(request.headers.get("origin")));
   } catch (error) {
     return safeError(error, request);
   }

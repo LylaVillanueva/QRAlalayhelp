@@ -135,9 +135,9 @@ select is((select count(*)::int from qralalay.case_request_credentials where ide
 set local role service_role;
 select lives_ok($test$select public.cancel_public_assistance_request(repeat('b',64))$test$,'a requester can withdraw their own capability');
 reset role;
-select is((select c.status from qralalay.assistance_cases c join qralalay.case_request_credentials r on r.case_id=c.id
-  where r.idempotency_key='87000000-0000-4000-8000-000000000001'),'new',
-  'request cancellation does not automatically close an assistance case');
+select is((select c.status||'|'||c.outcome from qralalay.assistance_cases c join qralalay.case_request_credentials r on r.case_id=c.id
+  where r.idempotency_key='87000000-0000-4000-8000-000000000001'),'closed|cancelled',
+  'the final requester cancellation uses the existing closed case status and cancelled outcome');
 
 reset role;
 insert into qralalay.assistance_cases(id,barangay_id,resident_id,status)

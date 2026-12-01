@@ -12,7 +12,7 @@ export function mapResident(row) {
 // resident the server returned, because the server only returns their
 // verified wards (guardian_id names only the most recently verified one).
 export function mapUser(row, role, residents, barangay, wardIds = null) {
-  return { id: row.id, name: row.fullName || row.full_name, phone: row.phoneNumber || row.phone_number || '',
+  return { id: row.id, name: row.fullName || row.full_name, phone: row.phoneNumber || row.phone_number || row.phone || '',
     role: ROLE_LABELS[role] || role, position: row.position || '', email: row.email || '', barangay: row.barangay_name || row.barangayName || barangay || 'Not available',
     address: row.home_address || row.homeAddress || '', photoUrl: row.photo_url || row.photoUrl || null,
     status: row.is_active === false ? 'Inactive' : row.is_active === true ? 'Active' : 'Not available',
@@ -102,7 +102,8 @@ export function mapIncident(row, residents = [], users = []) {
     residentPhotoUrl: row.resident_photo_url || resident?.photoUrl || null,
     responderPhotoUrl: row.assigned_responder_photo_url || responder?.photoUrl || null,
     officialReviewRequired: row.guardian_required === false || !!row.guardian_unreachable_at,
-    readyForReview: (row.guardian_required === false || !!row.guardian_unreachable_at || row.guardian_decision === 'safe')
+    readyForReview: row.assignment_status === 'accepted'
+      && (row.guardian_required === false || !!row.guardian_unreachable_at || row.guardian_decision === 'safe')
       && row.responder_decision === 'safe' && row.guardian_decision !== 'not_safe'
       && !!row.report_submitted_at && !!row.final_action_summary?.trim() && row.report_submitted_by === row.assigned_responder_id,
     guardianStatus: row.guardian_unreachable_at ? 'Unreachable' : row.guardian_required === false ? 'Not registered' : decisionLabel(row.guardian_decision),

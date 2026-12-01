@@ -44,21 +44,28 @@ export function AccessibilitySettingsProvider({ children }) {
     let active = true;
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        if (!active) return;
-        if (raw) setSettings((prev) => ({ ...prev, ...JSON.parse(raw) }));
+        if (!active || !raw) return;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') setSettings((prev) => ({ ...prev, ...parsed }));
+        } catch { /* Ignore malformed saved preferences and keep defaults. */ }
       })
+      .catch(() => {})
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
 
-  const persist = useCallback((next) => {
-    setSettings(next);
-    AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+  const updateSetting = useCallback((patch) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
   }, []);
 
-  const setFontScaleKey = useCallback((fontScaleKey) => persist({ ...settings, fontScaleKey }), [settings, persist]);
-  const setFontFamilyKey = useCallback((fontFamilyKey) => persist({ ...settings, fontFamilyKey }), [settings, persist]);
-  const setLanguageKey = useCallback((languageKey) => persist({ ...settings, languageKey }), [settings, persist]);
+  const setFontScaleKey = useCallback((fontScaleKey) => updateSetting({ fontScaleKey }), [updateSetting]);
+  const setFontFamilyKey = useCallback((fontFamilyKey) => updateSetting({ fontFamilyKey }), [updateSetting]);
+  const setLanguageKey = useCallback((languageKey) => updateSetting({ languageKey }), [updateSetting]);
 
   const fontScale = FONT_SCALES.find((s) => s.key === settings.fontScaleKey)?.value ?? 1;
   const t = useCallback((key) => translate(settings.languageKey, key), [settings.languageKey]);

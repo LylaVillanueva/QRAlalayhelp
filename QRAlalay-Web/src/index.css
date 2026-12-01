@@ -75,7 +75,7 @@ main:focus { outline: none; }
   background: rgb(255 255 255 / 18%); color: var(--on-action); font-weight: 600; font-size: var(--text-small);
   cursor: pointer;
 }
-.language-toggle:hover { background: rgb(255 255 255 / 12%); }
+.language-toggle:hover { background: rgb(255 255 255 / 26%); }
 
 /* Home hero lives inside the blue header. */
 .site-header--hero { padding-bottom: calc(var(--space-7) + 8px); }
@@ -281,5 +281,5 @@ main:focus { outline: none; }
 }
 
 @media (forced-colors: active) {
-  .button, .notice, .card, .stage, .badge { border: 2px solid CanvasText; }
+  .button, .language-toggle, .notice, .card, .stage, .badge { border: 2px solid CanvasText; }
 }

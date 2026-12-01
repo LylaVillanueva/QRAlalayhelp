@@ -32,6 +32,7 @@ import ResponderIncidentScreen from '../screens/responder/IncidentScreen';
 import ResponderIncidentReportScreen from '../screens/responder/IncidentReportScreen';
 import LegalScreen from "../screens/shared/LegalScreen";
 import AccessibilityOptionsScreen from "../screens/shared/AccessibilityOptionsScreen";
+import QrScanResultScreen from '../screens/shared/QrScanResultScreen';
 
 export const roleScreens = {
   barangay_official: {
@@ -40,6 +41,7 @@ export const roleScreens = {
   AlertScreen: AdminAlertScreen,
   SettingsScreen: AdminSettingsScreen,
   ScannerScreen: AdminScannerScreen,
+  QrScanResult: QrScanResultScreen,
   EnrollNewResident: AdminEnrollNewResident,
   EditResidentInfo: AdminEditResidentInfo,
   ProfileScreen: AdminProfileScreen,
@@ -58,6 +60,7 @@ export const roleScreens = {
   AlertScreen: GuardianAlertScreen,
   SettingsScreen: GuardianSettingsScreen,
   ScannerScreen: GuardianScannerScreen,
+  QrScanResult: QrScanResultScreen,
   ProfileScreen: GuardianProfileScreen,
   ConfirmationScreen: GuardianConfirmationScreen,
   AlertDetails: GuardianAlertDetails,
@@ -70,6 +73,7 @@ export const roleScreens = {
   AlertScreen: ResponderAlertScreen,
   SettingsScreen: ResponderSettingsScreen,
   ScannerScreen: ResponderScannerScreen,
+  QrScanResult: QrScanResultScreen,
   ProfileScreen: ResponderProfileScreen,
   ConfirmationScreen: ResponderConfirmationScreen,
   AlertDetails: ResponderAlertDetails,

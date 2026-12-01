@@ -1,6 +1,6 @@
 import { statusAccent, alertLayout, colors, typography, spacing, radius, tracking } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
-import { alertStageLabel } from '../../utils/models';
+import { alertStageLabel, sortAlertsByPriority } from '../../utils/models';
 import React, { useMemo } from 'react';
 import { View, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
 import Text from "../../components/AppText";
@@ -11,6 +11,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { typeStyles } from "../../constants/auditTypes";
+import ActivePublicRequestBanner from '../../components/ActivePublicRequestBanner';
 
 function getStatusLabel(alert) {
   return alertStageLabel(alert.status);
@@ -21,6 +22,7 @@ function getStatusMessage(alert) {
   if (alert.status === 'escalated') return alert.escalationReason || 'Further response required';
   if (alert.status === 'closed') return 'Closed by a barangay official';
   if (alert.status === 'pending') {
+    if (alert.guardianStatus === 'Safe' && alert.responderStatus === 'Safe') return alert.readyForReview ? 'Awaiting official review' : 'Both reported Safe • Waiting for responder report';
     if (alert.guardianStatus === 'Safe') return 'Guardian reported Safe • Waiting for responder';
     if (alert.responderStatus === 'Safe') return 'Responder reported Safe • Waiting for guardian';
     return 'Waiting for confirmation';
@@ -38,7 +40,7 @@ export default function HomeScreen({ navigation }) {
     users: users.length,
   }), [alerts, residents, users]);
 
-  const attentionAlerts = alerts.filter((a) => a.status !== 'closed').slice(0, 3);
+  const attentionAlerts = sortAlertsByPriority(alerts.filter((a) => a.status !== 'closed')).slice(0, 3);
   const recentActivity = auditLogs.filter((log) => ['alert', 'assignment', 'alertEscalated', 'alertClosed'].includes(log.category)).slice(0, 3);
 
   const openAlerts = () => navigation.navigate('AlertScreen', { filter: 'active' });
@@ -58,6 +60,7 @@ export default function HomeScreen({ navigation }) {
       ]} />
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+        <ActivePublicRequestBanner navigation={navigation} ownerId={account.id} />
         <Greeting name={account.fullName} role="Barangay Official" />
         <StatGrid items={cards} />
 
@@ -129,7 +132,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, paddingTop: 8, paddingBottom: 0 }, 
   scrollView: { flex: 1 }, scrollContent: { padding: spacing.screen, paddingTop: 4 },
   profileBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, marginTop: 10 },
-  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 1.8, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
+  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginTop: 4, marginBottom: 0 }, 
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary }, 
   roleLine: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.primary, marginBottom: 4 },
@@ -139,14 +142,14 @@ const styles = StyleSheet.create({
   overviewTitle: { marginTop: 10, marginBottom: 10 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   
-  statPanel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, marginBottom: 8 },
+  statPanel: { backgroundColor: colors.surface, borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg, marginBottom: 8 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10 },
   statDivider: { borderTopWidth: 1, borderTopColor: colors.borderSoft },
   statIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   statLabel: { flex: 1, fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.textPrimary },
   statCount: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', color: colors.textPrimary, fontVariant: ['tabular-nums'], minWidth: 32, textAlign: 'right' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }, 
-  gridCard: { width: '49%', minHeight: 88, borderWidth: 1, borderColor: colors.border, borderRadius: 12, flexDirection: 'column', alignItems: 'center', padding: 10, marginBottom: 10, backgroundColor: colors.surface }, 
+  gridCard: { width: '49%', minHeight: 88, borderWidth: 0, borderColor: colors.border, borderRadius: 12, flexDirection: 'column', alignItems: 'center', padding: 10, marginBottom: 10, backgroundColor: colors.surface }, 
   gridTextWrap: { flex: 1, marginRight: 6 }, 
   gridCount: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', textAlign: 'center' }, 
   gridLabel: { fontSize: typography.caption, lineHeight: 21, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, textAlign: 'center', marginTop: 4, marginBottom: 12 }, 
@@ -154,7 +157,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' , flexWrap: 'wrap', columnGap: 12, rowGap: 8 }, 
   viewAll: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.detail, paddingVertical: 12, minHeight: 48 }, 
   
-  headCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 10, backgroundColor: colors.surface , ...alertLayout.card }, 
+  headCard: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 10, backgroundColor: colors.surface , ...alertLayout.card }, 
   escalatedCard: { borderColor: colors.alertBorder },
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' , flexWrap: 'wrap', gap: 8 , ...alertLayout.headerRow }, 
   statusPill: { borderRadius: 10, paddingHorizontal: 11, paddingVertical: 3, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
   cardLocation: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', flex: 1 }, 
   cardSubtitle: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 5 }, 
   
-  emptyCard: { alignItems: 'flex-start', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 20, backgroundColor: colors.surface }, 
+  emptyCard: { alignItems: 'flex-start', gap: 4, borderWidth: 0, borderColor: colors.border, borderRadius: 16, padding: 20, backgroundColor: colors.surface }, 
   emptyTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold', marginTop: 7 }, 
   emptyText: { fontSize: typography.body, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 }, 
   

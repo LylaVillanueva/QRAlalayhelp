@@ -13,6 +13,12 @@ Deno.serve(async (request) => {
     });
     return jsonResponse({ data: { cancelled: cancelled === true } }, 200, corsHeaders(request));
   } catch (error) {
+    if (error instanceof HttpError && error.code === "42501") {
+      return safeError(new HttpError(409, "CANCELLATION_WINDOW_EXPIRED", "The cancellation period has expired. Assistance may already be underway."), request);
+    }
+    if (error instanceof HttpError && error.code === "23514") {
+      return safeError(new HttpError(409, "CANCELLATION_NOT_ALLOWED_PROGRESS", "Assistance has progressed, so this request can no longer be cancelled."), request);
+    }
     return safeError(error, request);
   }
 });

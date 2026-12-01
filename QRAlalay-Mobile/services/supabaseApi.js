@@ -225,7 +225,8 @@ function randomUuid() {
   return Crypto.randomUUID();
 }
 
-function requestKey(token) { return `qralalay.public-request.${token}`; }
+function requestKey(token) { return `qralalay.public-request.${String(token).replace(/[^a-zA-Z0-9._-]/g, '_')}`; }
+function requestOwnerKey(token) { return `qralalay.public-request-owner.${String(token).replace(/[^a-zA-Z0-9_-]/g, '_')}`; }
 
 async function publicCapabilities(token) {
   const key = requestKey(token);
@@ -249,6 +250,14 @@ export const supabaseApi = {
     return data?.data;
   },
 
+  async resolveResidentQr(token) {
+    const { data, error } = await supabase.functions.invoke('resolve-resident-qr', { body: { token } });
+    await functionFailure(error);
+    const residentId = data?.data?.residentId;
+    if (typeof residentId !== 'string') throw new Error('This QR code is not available to this account.');
+    return { residentId };
+  },
+
   async getPublicAssistanceStatus(requestToken) {
     const { data, error } = await supabase.functions.invoke('public-assistance-status', { body: { requestToken } });
     await functionFailure(error);
@@ -258,6 +267,7 @@ export const supabaseApi = {
   async recordQrScan(token, body = {}) {
     const capability = await publicCapabilities(token);
     qrTokenByRequestToken.set(capability.requestToken, token);
+    await sessionStorage.setItem(requestOwnerKey(capability.requestToken), token);
     const { data, error } = await supabase.functions.invoke('submit-assistance-request', {
       body: {
         token,
@@ -282,13 +292,58 @@ export const supabaseApi = {
     };
   },
 
+  async startLocationShare(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'start', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async checkLocationShare(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'status', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async updateLocationShare(locationToken, position) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'update', locationToken, latitude: position.latitude, longitude: position.longitude,
+      accuracyMeters: typeof position.accuracy === 'number' && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async stopLocationShare(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'stop', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async renewLocationShare(qrToken, requestToken) {
+    const key = requestKey(qrToken);
+    let capability;
+    try { capability = JSON.parse(await sessionStorage.getItem(key) || 'null'); } catch { /* create no replacement without proving request ownership */ }
+    if (!capability?.requestToken || capability.requestToken !== requestToken) throw new Error('This request session is unavailable.');
+    const locationToken = await randomCapability();
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'renew', requestToken, locationToken } });
+    await functionFailure(error);
+    if (data?.data?.sharing) await sessionStorage.setItem(key, JSON.stringify({ ...capability, locationToken }));
+    return { ...data?.data, locationToken: data?.data?.sharing ? locationToken : null };
+  },
+
   async cancelQrScan(cancelToken) {
     const { data, error } = await supabase.functions.invoke('cancel-assistance-request', { body: { requestToken: cancelToken } });
     await functionFailure(error);
-    const token = qrTokenByRequestToken.get(cancelToken);
-    if (data?.data?.cancelled && token) await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+    const token = qrTokenByRequestToken.get(cancelToken) || await sessionStorage.getItem(requestOwnerKey(cancelToken));
+    if (data?.data?.cancelled && token) {
+      await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+      await sessionStorage.removeItem(requestOwnerKey(cancelToken)).catch(() => {});
+    }
     qrTokenByRequestToken.delete(cancelToken);
     return data?.data;
+  },
+
+  async forgetPublicRequest(requestToken) {
+    const token = qrTokenByRequestToken.get(requestToken) || await sessionStorage.getItem(requestOwnerKey(requestToken));
+    if (token) await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+    await sessionStorage.removeItem(requestOwnerKey(requestToken)).catch(() => {});
+    qrTokenByRequestToken.delete(requestToken);
   },
   async sendOtp({ channel, identifier }) {
     const credentials = channel === 'email' ? { email: identifier } : channel === 'phone' ? { phone: identifier } : null;
@@ -423,6 +478,20 @@ export const supabaseApi = {
     return mapCase({ ...row, ...detail, assigned_responder_photo_url: row?.assigned_responder_photo_url || detail.assigned_responder_photo_url });
   },
 
+  async getCaseLiveLocation(caseId) {
+    const result = await rpc('get_case_live_location', { p_case_id: caseId });
+    const row = rows(result)[0];
+    if (!row) return null;
+    return {
+      state: row.share_state,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracyMeters: row.accuracy_meters,
+      lastSharedAt: row.last_shared_at,
+      expiresAt: row.expires_at,
+    };
+  },
+
   async listAuditLogs() {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
   },
@@ -450,7 +519,7 @@ export const supabaseApi = {
 
   async submitIncidentConfirmation(caseId, body) {
     const profile = profileCache || await getMyProfile();
-    if (!['guardian', 'barangay_responder', 'official'].includes(profile.role)) throw new Error('This account cannot record a safety observation.');
+    if (!['guardian', 'barangay_responder', 'barangay_official'].includes(profile.role)) throw new Error('This account cannot record a safety observation.');
     return rpc('record_safety_observation', {
       p_case_id: caseId,
       p_observation: body.decision,
@@ -474,6 +543,7 @@ export const supabaseApi = {
   async closeIncident(caseId, reason) {
     if (!reason || !reason.trim()) throw new Error('A closure reason is required.');
     const current = await this.getIncident(caseId);
+    if (!current) throw new Error('Case not found.');
     return rpc('close_assistance_case', {
       p_case_id: caseId,
       p_closure_reason: reason.trim(),
@@ -491,6 +561,7 @@ export const supabaseApi = {
 
   async reopenIncident(caseId, reason) {
     const current = await this.getIncident(caseId);
+    if (!current) throw new Error('Case not found.');
     return rpc('reopen_assistance_case', { p_case_id: caseId, p_reason: reason, p_expected_version: current.version });
   },
 
@@ -719,7 +790,7 @@ export const supabaseApi = {
         phone,
         role,
         wardIds: input.residentIds || input.wardIds || [],
-        relationship: input.relationship || null,
+        ...(input.relationship ? { relationship: input.relationship } : {}),
         position: input.position || null,
         homeAddress: input.homeAddress || null,
       },
@@ -811,5 +882,8 @@ export const supabaseApi = {
   },
   async setResidentPhoto(residentId, image) {
     return savePhoto('residents', residentId, image, 'set_resident_photo_path');
+  },
+  resetCache() {
+    profileCache = null;
   },
 };

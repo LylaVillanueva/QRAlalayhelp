@@ -31,7 +31,7 @@ export default function ManageUsers({ navigation }) {
   const [statusFilter, setStatusFilter] = useState('All Status');
 
   const filteredUsers = useMemo(() => users.filter((user) => {
-    const matchesQuery = `${user.name} ${user.phone}`.toLowerCase().includes(query.toLowerCase());
+    const matchesQuery = `${user.name} ${user.phone} ${user.email || ''}`.toLowerCase().includes(query.toLowerCase());
     const matchesRole = roleFilter === 'All Roles' || user.role === roleFilter;
     const matchesStatus = statusFilter === 'All Status' || user.status === statusFilter;
     return matchesQuery && matchesRole && matchesStatus;
@@ -44,11 +44,11 @@ export default function ManageUsers({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title="Manage users" subtitle="All accounts in your barangay" />
+      <BrandHeader title="Manage users" subtitle="All accounts in your barangay" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
         <View style={styles.searchBar}>
           <FontAwesome5 name="search" size={16} color={colors.primary} />
-          <TextInput style={styles.searchInput} placeholder="Search by name or mobile number" placeholderTextColor={colors.textMuted} value={query} onChangeText={setQuery} />
+          <TextInput style={styles.searchInput} placeholder="Search by name, email, or phone" placeholderTextColor={colors.textMuted} value={query} onChangeText={setQuery} />
         </View>
         <View style={styles.filterRow}>
           <Dropdown
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   filterMenu: { borderRadius: 10, borderColor: colors.border, backgroundColor: colors.surface },
   filterText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, flexShrink: 1 }, 
   
-  userCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
+  userCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
   photo: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.textMuted, marginRight: 14 },
   userText: { flex: 1, marginRight: 6 }, name: { fontSize: typography.body, fontFamily: 'Poppins_500Medium' }, 
   role: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginTop: 1 }, 
@@ -140,6 +140,6 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', color: colors.textSecondary, marginTop: 14 },
   emptyText: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, textAlign: 'center', marginTop: 8, lineHeight: Math.ceil(typography.detail * 1.5) },
 
-  addButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, alignItems: 'center', marginBottom: 8 },
+  addButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 14, marginBottom: 8 },
   addButtonText: { color: colors.primary, fontSize: typography.detail, fontFamily: 'Poppins_500Medium' },
 });

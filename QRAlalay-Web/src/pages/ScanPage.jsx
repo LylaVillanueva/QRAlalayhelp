@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
-import { getCurrentPosition } from '../services/geolocation';
+import { getCurrentPosition, watchCurrentPosition } from '../services/geolocation';
+import { friendlyRequestError } from '../services/requestErrors';
 import { useI18n } from '../i18n.jsx';
 import PageLayout from '../components/PageLayout.jsx';
 import CallActions from '../components/CallActions.jsx';
@@ -26,9 +27,10 @@ export default function ScanPage({ token }) {
   const [card, setCard] = useState(null);
   const [landmark, setLandmark] = useState('');
   const [note, setNote] = useState('');
-  const [shareLocation, setShareLocation] = useState(true);
+  const [shareLocation, setShareLocation] = useState(false);
   const [submitStep, setSubmitStep] = useState(null); // null | locating | sending
   const [submitError, setSubmitError] = useState(null);
+  const [locationAttempt, setLocationAttempt] = useState(null);
   const [result, setResult] = useState(null);
   const [location, setLocation] = useState(null); // { shared, accuracy } | { shared: false, denied }
   const [status, setStatus] = useState(null);
@@ -37,6 +39,136 @@ export default function ScanPage({ token }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [cancelMessage, setCancelMessage] = useState(null);
+  const checkingRef = useRef(false);
+  const requestForm = useRef(null);
+  const [locationShareState, setLocationShareState] = useState('off'); // off | active | paused | stale | stopped | unavailable
+  const locationWatcher = useRef(null);
+  const lastLocationUpdate = useRef(0);
+  const locationHeartbeat = useRef(null);
+  const locationShareStateRef = useRef('off');
+  const locationTokenRef = useRef(null);
+
+  locationShareStateRef.current = locationShareState;
+  locationTokenRef.current = result?.locationShareToken || null;
+
+  function clearLocationWatcher() {
+    locationWatcher.current?.();
+    locationWatcher.current = null;
+    if (locationHeartbeat.current) clearInterval(locationHeartbeat.current);
+    locationHeartbeat.current = null;
+    lastLocationUpdate.current = 0;
+  }
+
+  function startHeartbeat(locationToken) {
+    if (!locationToken) return;
+    if (locationHeartbeat.current) clearInterval(locationHeartbeat.current);
+    locationHeartbeat.current = setInterval(async () => {
+      if (lastLocationUpdate.current && Date.now() - lastLocationUpdate.current > 120000) setLocationShareState('stale');
+      try {
+        const latest = await api.checkLocationShare(locationToken);
+        if (!latest?.sharing) {
+          clearLocationWatcher(); setLocationShareState('stopped');
+          setCancelMessage('Location sharing has ended. QRAlalay is no longer receiving your location updates.');
+        }
+      } catch { setLocationShareState('stale'); }
+    }, 20000);
+  }
+
+  function watchLocation(locationToken) {
+    if (!locationToken || locationWatcher.current) return;
+    locationWatcher.current = watchCurrentPosition(async (position) => {
+      const now = Date.now();
+      if (now - lastLocationUpdate.current < 15000) return;
+      lastLocationUpdate.current = now;
+      try {
+        const updated = await api.updateLocationShare(locationToken, position);
+        if (!updated?.sharing) {
+          clearLocationWatcher();
+          setLocationShareState('stopped');
+          setCancelMessage('Location sharing has ended. QRAlalay is no longer receiving your location updates.');
+          return;
+        }
+        setLocation({ shared: true, accuracy: Number.isFinite(position.accuracy) ? Math.round(position.accuracy) : null, updatedAt: new Date() });
+        setLocationShareState('active');
+      } catch { setLocationShareState('stale'); }
+    }, (error) => {
+      clearLocationWatcher();
+      if (error?.code === 1) {
+        void api.stopLocationShare(locationToken).catch(() => {});
+        setLocationShareState('unavailable');
+      } else {
+        setLocationShareState(document.hidden ? 'paused' : 'stale');
+      }
+    });
+  }
+
+  async function startLocationSharing({ request = result, initialPosition = null, renewed = false } = {}) {
+    if (!request?.locationShareToken || !request?.cancelToken) return;
+    if (locationWatcher.current && locationShareStateRef.current !== 'stale' && locationShareStateRef.current !== 'unavailable') return;
+    if (locationWatcher.current) clearLocationWatcher();
+    setCancelMessage(null);
+    try {
+      let locationToken = request.locationShareToken;
+      let didRenew = false;
+      if (renewed || locationShareStateRef.current === 'stopped') {
+        const rotated = await api.renewLocationShare(token, request.cancelToken);
+        if (!rotated?.sharing || !rotated.locationToken) { setLocationShareState('stopped'); return; }
+        locationToken = rotated.locationToken;
+        didRenew = true;
+        setResult((current) => (current ? { ...current, locationShareToken: locationToken } : current));
+      }
+      let started = await api.startLocationShare(locationToken);
+      if (!started?.sharing && !didRenew) {
+        const rotated = await api.renewLocationShare(token, request.cancelToken);
+        if (!rotated?.sharing || !rotated.locationToken) { setLocationShareState('stopped'); return; }
+        locationToken = rotated.locationToken;
+        setResult((current) => (current ? { ...current, locationShareToken: locationToken } : current));
+        started = await api.startLocationShare(locationToken);
+      }
+      if (!started?.sharing) { setLocationShareState('stopped'); return; }
+      setLocationShareState('active');
+      startHeartbeat(locationToken);
+      if (initialPosition?.shared && initialPosition.latitude != null && initialPosition.longitude != null) {
+        const update = await api.updateLocationShare(locationToken, initialPosition);
+        if (!update?.sharing) { clearLocationWatcher(); setLocationShareState('stopped'); return; }
+        lastLocationUpdate.current = Date.now();
+        setLocation({ shared: true, accuracy: Number.isFinite(initialPosition.accuracy) ? Math.round(initialPosition.accuracy) : null, updatedAt: new Date() });
+      }
+      watchLocation(locationToken);
+    } catch {
+      clearLocationWatcher();
+      setLocationShareState('unavailable');
+    }
+  }
+
+  async function stopLocationSharing() {
+    const locationToken = locationTokenRef.current || result?.locationShareToken;
+    clearLocationWatcher();
+    try {
+      if (locationToken) await api.stopLocationShare(locationToken);
+      setLocationShareState('stopped');
+    } catch {
+      setLocationShareState('stale');
+      setCancelMessage('Stop was not confirmed. Updates may continue until the 30-minute session expires; check your connection and try again.');
+    }
+  }
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && ['active', 'stale'].includes(locationShareStateRef.current)) {
+        clearLocationWatcher();
+        setLocationShareState('paused');
+      } else if (!document.hidden && locationShareStateRef.current === 'paused') {
+        const activeToken = locationTokenRef.current;
+        if (!activeToken) { setLocationShareState('stopped'); return; }
+        setLocationShareState('active');
+        startHeartbeat(activeToken);
+        watchLocation(activeToken);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); clearLocationWatcher(); };
+  }, []);
 
   const load = useCallback(() => {
     let active = true;
@@ -64,47 +196,86 @@ export default function ScanPage({ token }) {
   }, [phase, result]);
 
   const checkStatus = useCallback(async (requestToken) => {
-    if (!requestToken) return;
+    if (!requestToken || checkingRef.current) return;
+    checkingRef.current = true;
     setChecking(true);
     setStatusError(null);
     try {
       const latest = await api.getRequestStatus(requestToken);
       setStatus({ ...latest, checkedAt: new Date() });
+      if (latest?.cancelled || latest?.status === 'closed') {
+        clearLocationWatcher();
+        setLocationShareState('stopped');
+        api.clearPublicRequest(token);
+      }
     } catch (error) {
-      setStatusError(error.status ? error.message : t('networkBody'));
+      setStatusError(friendlyRequestError(error, t));
     } finally {
+      checkingRef.current = false;
       setChecking(false);
     }
-  }, [t]);
+  }, [t, token]);
 
-  async function submit(event) {
-    event.preventDefault();
-    if (submitStep) return;
+  useEffect(() => {
+    if (phase !== 'sent' || !result?.cancelToken || status?.cancelled || status?.status === 'closed') return undefined;
+    const refreshStatus = () => { if (!document.hidden) void checkStatus(result.cancelToken); };
+    refreshStatus();
+    const timer = setInterval(refreshStatus, 20000);
+    document.addEventListener('visibilitychange', refreshStatus);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refreshStatus); };
+  }, [phase, result?.cancelToken, status?.cancelled, status?.status, checkStatus]);
+
+  async function sendRequest(position, sharingConsent) {
     setSubmitError(null);
-    let position = null;
-    if (shareLocation) {
-      setSubmitStep('locating');
-      position = await getCurrentPosition();
-    }
     setSubmitStep('sending');
     try {
+      const safeAccuracy = position && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? Math.round(position.accuracy) : undefined;
       const sent = await api.recordScanEvent(token, {
         bystanderNotes: note.trim() || undefined,
         locationDescription: landmark.trim() || undefined,
         latitude: position?.latitude,
         longitude: position?.longitude,
-        accuracyMeters: position ? Math.round(position.accuracy) : undefined,
+        accuracyMeters: safeAccuracy,
       });
       setResult(sent);
-      setLocation(position ? { shared: true, accuracy: Math.round(position.accuracy) } : { shared: false, denied: shareLocation });
+      setLocation(position
+        ? { shared: true, latitude: position.latitude, longitude: position.longitude, accuracy: safeAccuracy ?? null }
+        : { shared: false, denied: locationAttempt === 'denied', reason: locationAttempt });
       setPhase('sent');
-      checkStatus(sent.cancelToken);
+      if (sharingConsent && position && sent.locationShareToken) {
+        setLocationShareState('active');
+        void startLocationSharing({ request: sent, initialPosition: { ...position, shared: true } });
+      } else {
+        setLocationShareState('off');
+      }
+      setLocationAttempt(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
-      setSubmitError(error.status === 429 ? t('busyBody') : error.status ? error.message : t('networkBody'));
+      setSubmitError(friendlyRequestError(error, t));
     } finally {
       setSubmitStep(null);
     }
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (submitStep) return;
+    setSubmitError(null);
+    if (!shareLocation) { await sendRequest(null, false); return; }
+    setSubmitStep('locating');
+    setLocationAttempt('requesting');
+    const attempt = await getCurrentPosition();
+    if (attempt.status !== 'acquired' || !attempt.position) {
+      setLocationAttempt(attempt.status);
+      setSubmitStep(null);
+      return;
+    }
+    setLocationAttempt('acquired');
+    await sendRequest(attempt.position, true);
+  }
+
+  function continueWithoutLocation() {
+    void sendRequest(null, false);
   }
 
   async function cancel() {
@@ -113,13 +284,13 @@ export default function ScanPage({ token }) {
     setCancelMessage(null);
     try {
       const response = await api.cancelScan(result.cancelToken);
-      if (response?.cancelled) setPhase('cancelled');
+      if (response?.cancelled) { clearLocationWatcher(); setLocationShareState('stopped'); setPhase('cancelled'); }
       else {
         setResult((current) => ({ ...current, cancellableUntil: null }));
         setCancelMessage(t('cannotCancel'));
       }
     } catch (error) {
-      setCancelMessage(error.status ? error.message : t('networkBody'));
+      setCancelMessage(friendlyRequestError(error, t));
     } finally {
       setCancelling(false);
     }
@@ -192,12 +363,18 @@ export default function ScanPage({ token }) {
         </Notice>
 
         <section className="card" aria-labelledby="location-result">
-          <h2 id="location-result" className="card-title"><Icon name="location" /> {location?.shared ? t('locationShared') : t('locationNotShared')}</h2>
+          <h2 id="location-result" className="card-title"><Icon name="location" /> {locationShareState === 'active' ? 'Live location sharing is on' : locationShareState === 'paused' ? 'Location updates paused while this tab is hidden' : locationShareState === 'stale' ? 'Location is stale or temporarily unavailable' : locationShareState === 'stopped' ? 'Location sharing has ended' : location?.shared ? t('locationShared') : t('locationNotShared')}</h2>
           <p className="helper-text">
-            {location?.shared
-              ? t('locationAccuracy', { m: location.accuracy })
-              : location?.denied ? t('locationDenied') : t('locationOptedOut')}
+          {locationShareState === 'active' ? 'Your device location is sent only while this page is visible and the session is active. You can stop sharing at any time.' : locationShareState === 'stopped' ? 'Location sharing has ended. QRAlalay is no longer receiving your location updates.' : location?.shared
+              ? `${t('locationAccuracy', { m: location.accuracy })} This is your device location, not necessarily the resident’s exact location.`
+              : location?.reason && location.reason !== 'opted_out' ? t(`location_${location.reason}`) : location?.denied ? t('locationDenied') : t('locationOptedOut')}
           </p>
+          {['active', 'stale', 'paused'].includes(locationShareState) ? <button type="button" className="button button--neutral" onClick={stopLocationSharing}>Stop Sharing Location</button>
+            : <button type="button" className="button button--secondary" onClick={() => {
+              if (['stopped', 'off'].includes(locationShareState) && !window.confirm('Share your location to help barangay personnel and the assigned responder find you and the resident. Your location will be shared temporarily during this assistance request. You can stop sharing at any time.')) return;
+              startLocationSharing({ renewed: locationShareState === 'stopped' });
+            }}>Start Sharing Location</button>}
+          {location?.updatedAt && <p className="helper-text">Last sent: {location.updatedAt.toLocaleString()}</p>}
         </section>
 
         <section className="card" aria-labelledby="status-heading" aria-live="polite">
@@ -235,7 +412,7 @@ export default function ScanPage({ token }) {
       <p className="lead">{t('helpIntro')}</p>
       {cardSummary}
 
-      <form className="card request-form" onSubmit={submit} noValidate>
+      <form ref={requestForm} className="card request-form" onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="landmark" className="field-label">{t('landmarkLabel')}</label>
           <input id="landmark" className="input" value={landmark} maxLength={LANDMARK_LIMIT} autoComplete="off"
@@ -251,12 +428,22 @@ export default function ScanPage({ token }) {
         </div>
 
         <div className="checkbox-field">
-          <input id="share-location" type="checkbox" checked={shareLocation} onChange={(event) => setShareLocation(event.target.checked)} aria-describedby="share-location-hint" />
+          <input id="share-location" type="checkbox" checked={shareLocation} onChange={(event) => { setShareLocation(event.target.checked); setLocationAttempt(null); }} aria-describedby="share-location-hint" />
           <label htmlFor="share-location">
             <span className="checkbox-field__label"><Icon name="location" size={20} /> {t('shareLocationLabel')}</span>
             <span id="share-location-hint" className="helper-text">{t('shareLocationHint')}</span>
           </label>
         </div>
+        <p className="helper-text">Share your location to help barangay personnel and the assigned responder find you and the resident. Your location will be shared temporarily during this assistance request. You can stop sharing at any time. Continue without location to send the request without sharing your device position.</p>
+
+        {locationAttempt === 'requesting' && <p className="helper-text" role="status">{t('location_requesting')}</p>}
+        {locationAttempt && !['acquired', 'requesting'].includes(locationAttempt) && (
+          <Notice tone="warning" role="alert">
+            <p>{t(`location_${locationAttempt}`)}</p>
+            <button type="button" className="button button--secondary" onClick={() => requestForm.current?.requestSubmit()}>{t('retryLocation')}</button>
+            <button type="button" className="button button--neutral" onClick={continueWithoutLocation}>{t('continueWithoutLocation')}</button>
+          </Notice>
+        )}
 
         {submitError && (
           <Notice tone="danger" title={t('submitFailed')} role="alert">
@@ -266,7 +453,7 @@ export default function ScanPage({ token }) {
         )}
 
         <button type="submit" className="button button--primary button--large" disabled={busy} aria-busy={busy}>
-          <Icon name="heart" /> {submitStep === 'locating' ? t('findingLocation') : submitStep === 'sending' ? t('sending') : t('requestAssistance')}
+          <Icon name="heart" /> {submitStep === 'locating' ? t('findingLocation') : submitStep === 'sending' ? t('sending') : shareLocation ? 'Request Assistance and Start Sharing Location' : 'Continue Without Location'}
         </button>
         <p className="helper-text">{t('privacyNoteScan')}</p>
       </form>

@@ -2,7 +2,7 @@
 // fonts. It must not depend on Poppins (it may not be loaded yet), so it uses
 // the system font. Motion is gentle and stops when "reduce motion" is on.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { BrandCurve } from './BrandHeader';
@@ -24,13 +24,14 @@ export default function LoadingScreen() {
 
   useEffect(() => {
     if (reduce) { pulse.setValue(0); dots.forEach((d) => d.setValue(0)); return undefined; }
+    const useNativeDriver = Platform.OS !== 'web';
     const heart = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver }),
+      Animated.timing(pulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver }),
     ]));
     const bounce = Animated.loop(Animated.stagger(140, dots.map((d) => Animated.sequence([
-      Animated.timing(d, { toValue: 1, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(d, { toValue: 0, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(d, { toValue: 1, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver }),
+      Animated.timing(d, { toValue: 0, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver }),
     ]))));
     heart.start(); bounce.start();
     return () => { heart.stop(); bounce.stop(); };

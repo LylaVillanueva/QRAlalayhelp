@@ -11,11 +11,19 @@ import { useAppData } from "../../contexts/AppDataContext";
 import { Dropdown } from 'react-native-element-dropdown';
 
 
+const OFFICIAL_ALERT_FILTERS = [
+  ALERT_FILTERS[0],
+  { key: 'active', label: 'Open requests' },
+  { key: 'unassigned', label: 'Awaiting responder' },
+  ...ALERT_FILTERS.slice(1),
+];
+
 function getSubtitle(alert) {
   if (alert.officialReviewRequired && alert.status !== 'closed') return alert.readyForReview ? 'Awaiting official review' : 'Waiting for the responder’s observation and report';
   if (alert.status === 'escalated') return alert.escalationReason || 'Further response required';
-  if (alert.status === 'closed') return 'This case is closed';
+  if (alert.status === 'closed') return alert.outcome === 'cancelled' ? 'Cancelled by the bystander; no active assistance request.' : 'This case is closed';
   if (alert.status === 'open') return 'Waiting for a responder';
+  if (alert.guardianStatus === 'Safe' && alert.responderStatus === 'Safe') return alert.readyForReview ? 'Awaiting official review' : 'Both reported Safe • Waiting for responder report';
   if (alert.guardianStatus === 'Safe') return 'Guardian reported Safe • Waiting for responder';
   if (alert.responderStatus === 'Safe') return 'Responder reported Safe • Waiting for guardian';
   return 'Waiting for confirmation';
@@ -41,7 +49,7 @@ export default function AlertScreen({ route, navigation }) {
           <Dropdown
             style={styles.filterSelect} containerStyle={styles.filterMenu} placeholderStyle={styles.filterText}
             selectedTextStyle={styles.filterText} itemTextStyle={styles.filterText} fontFamily="Poppins_500Medium"
-            data={ALERT_FILTERS} labelField="label" valueField="key" value={requestedFilter}
+            data={OFFICIAL_ALERT_FILTERS} labelField="label" valueField="key" value={requestedFilter}
             onChange={(item) => navigation.setParams({ filter: item.key })} iconColor={colors.textSecondary} activeColor={colors.primarySoft} dropdownPosition="auto"
           />
         </View>
@@ -106,7 +114,7 @@ const styles = StyleSheet.create({
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginTop: -8 }, 
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10 },
 
-  auditButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, minHeight: 40 },
+  auditButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, minHeight: 40 },
   auditText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginLeft: 5 },
   filterRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, marginBottom: 2, gap: 10 },
   filterSelect: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: colors.surface, minHeight: 42 },
@@ -114,7 +122,7 @@ const styles = StyleSheet.create({
   filterText: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium' },
   filterLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium' },
 
-  alertCard: { flexDirection: 'column', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface,  ...alertLayout.card },
+  alertCard: { flexDirection: 'column', borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface,  ...alertLayout.card },
   escalatedCard: { borderColor: colors.alertBorder },
   alertCardTextWrap: { flexWrap: 'wrap', gap: 6, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 , ...alertLayout.headerRow },
   statusPill: { borderRadius: 10, paddingVertical: 4, paddingHorizontal: 16, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
@@ -126,15 +134,15 @@ const styles = StyleSheet.create({
   heading1: { fontSize: typography.section, fontFamily: 'Poppins_600SemiBold', marginLeft: 0, marginTop: 8, marginBottom: 6},
   typeText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.primary, marginLeft: 0, marginBottom: 4},
   alertSubtitle: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', marginLeft: 0, marginBottom: 6},
-  locationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 10, padding: 10, marginBottom: 8, ...alertLayout.location },
+  locationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primaryBorder, borderRadius: 10, padding: 10, marginBottom: 8, ...alertLayout.location },
   locationLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginLeft: 10 },
   locationText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textPrimary, marginLeft: 10, marginTop: 1 },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, marginBottom: 8},
-  statusText: { flex: 1, textAlign: 'center', fontSize: typography.caption, fontFamily: 'Poppins_500Medium', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 4, borderWidth: 1 },
+  statusText: { flex: 1, textAlign: 'center', fontSize: typography.caption, fontFamily: 'Poppins_500Medium', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 4, borderWidth: 0 },
   waiting: { color: colors.warningInk, borderColor: colors.warningInk, backgroundColor: colors.warningSoft }, 
   safe: { color: colors.successInk, borderColor: colors.successInk, backgroundColor: colors.successSoft }, 
   notSafe: { color: colors.alertInk, borderColor: colors.alertInk, backgroundColor: colors.alertSoft },
-  detailsButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.primary, paddingVertical: 10, paddingHorizontal: 18, backgroundColor: colors.primarySoft, minHeight: 48, ...alertLayout.details },
+  detailsButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 0, borderColor: colors.primary, paddingVertical: 10, paddingHorizontal: 18, backgroundColor: colors.primarySoft, minHeight: 48, ...alertLayout.details },
   detailsText: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.primary },
   
   emptyWrap: { alignItems: 'center', paddingVertical: 65 },

@@ -11,6 +11,7 @@ import TabBar from "../../components/tabs/TabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import { Divider } from "../../components/ui";
 import { useAppData } from "../../contexts/AppDataContext";
+import CaseLocationCard from "../../components/CaseLocationCard";
 
 export default function AlertDetails({ route, navigation }) {
   const { alerts, account, closeIncident, markGuardianUnreachable } = useAppData();
@@ -44,13 +45,24 @@ export default function AlertDetails({ route, navigation }) {
 
   const statusLabel = alertStageLabel(alert.status);
   const statusStyle = alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger;
+  const hasResponderReport = !!alert.report_submitted_at && !!alert.final_action_summary?.trim()
+    && alert.report_submitted_by === alert.assigned_responder_id;
+  const closureChecks = [
+    { label: 'An accepted responder is assigned', complete: alert.assignment_status === 'accepted' },
+    { label: 'The assigned responder recorded Safe', complete: alert.responderStatus === 'Safe' },
+    { label: 'The assigned responder submitted an assistance report', complete: hasResponderReport },
+    { label: alert.guardian_required === false ? 'No guardian confirmation is required'
+      : alert.guardianUnreachableAt ? 'Guardian unavailability is documented' : 'A guardian recorded Safe',
+    complete: alert.guardian_required === false || !!alert.guardianUnreachableAt || alert.guardianStatus === 'Safe' },
+    { label: 'There is no latest Not Safe observation', complete: alert.guardianStatus !== 'Not Safe' && alert.responderStatus !== 'Not Safe' },
+  ];
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
       <BrandHeader title="Request details" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
         
-        <View style={[styles.residentCard, styles.shadow]}>
+        <View style={styles.residentCard}>
           <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
           <View style={{ flex: 1, margin: 0 }}>
             <Text style={styles.contextTitle}>{alert.residentName}</Text>
@@ -66,18 +78,7 @@ export default function AlertDetails({ route, navigation }) {
       </View>
       
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.section}>Reported Location</Text>
-        <View style={styles.card}>
-          <View style={styles.iconRow}>
-            <FontAwesome5 name="map-marker-alt" size={18} color={colors.primary} />
-              <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.location}</Text>
-              {alert.liveLocationNote ? <Text style={styles.small}>{alert.liveLocationNote}</Text> : null}
-                <Text style={styles.small}>Location where the QR code was scanned</Text>
-              </View>
-          </View>
-          {alert.mapLatitude != null && alert.mapLongitude != null && <TouchableOpacity style={styles.mapButton} onPress={async () => { if (alert.mapLatitude == null || alert.mapLongitude == null) { Alert.alert('Location unavailable', 'No location was shared with this request.'); return; } 
-          try { await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${alert.mapLatitude},${alert.mapLongitude}`); } catch { Alert.alert('Could not open map'); } }}><Text style={styles.mapText}>View Location</Text></TouchableOpacity>}
-        </View>
+        <CaseLocationCard alert={alert} />
         
         <Text style={styles.section}>Reported By</Text>
         <View style={styles.card}><View style={styles.iconRow}>
@@ -96,7 +97,9 @@ export default function AlertDetails({ route, navigation }) {
             <View style={styles.iconRow}><Avatar uri={alert.responderPhotoUrl} name={alert.responderName} style={styles.smallPhoto} />
             <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.responderName}</Text>
               <Text style={styles.small}>Barangay Responder</Text>
-              <Text style={styles.assigned}>Assigned</Text>
+              <Text style={[styles.assigned, alert.assignment_status === 'pending_acceptance' && { color: colors.warningInk }]}>
+                {alert.assignment_status === 'pending_acceptance' ? 'Pending acceptance' : 'Assigned'}
+              </Text>
               {alert.status !== 'closed' && <TouchableOpacity style={styles.assignButton} onPress={() => navigation.navigate('AssignResponder', { alertId: alert.id })}>
                 <Text style={styles.assignText}>Reassign Responder</Text>
               </TouchableOpacity>}
@@ -152,8 +155,13 @@ export default function AlertDetails({ route, navigation }) {
         {(alert.officialReviewRequired || account?.role === 'barangay_official') && <>
           <Text style={styles.section}>Official Review</Text>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>{alert.backendStatus === 'closed' ? 'Approved' : alert.status === 'closed' ? 'Inactive' : 'Pending review'}</Text>
-            <Text style={styles.small}>{alert.status === 'closed' ? 'This case was closed by an official.' : alert.readyForReview ? 'Review the responder’s Safe observation and assistance report before closing.' : 'Closing requires the accepted responder’s Safe observation and assistance report, a guardian Safe observation (or a documented unreachable guardian), and no Not Safe observation.'}</Text>
+            <Text style={styles.cardTitle}>{alert.outcome === 'cancelled' ? 'Cancelled' : alert.backendStatus === 'closed' ? 'Approved' : alert.status === 'closed' ? 'Inactive' : 'Pending review'}</Text>
+            {alert.status === 'closed' ? <Text style={styles.small}>{alert.outcome === 'cancelled' ? 'All public requesters withdrew before an official acknowledged assistance.' : 'This case was closed by an official.'}</Text> : <>
+              <Text style={styles.small}>Review each requirement. Both observations showing Safe is not enough until the assigned responder’s report is submitted.</Text>
+              {closureChecks.map((item) => <Text key={item.label} style={[styles.small, { marginTop: 6, color: item.complete ? colors.successInk : colors.warningInk }]}>
+                {item.complete ? '✓' : '○'} {item.label}
+              </Text>)}
+            </>}
             {alert.status !== 'closed' && <TouchableOpacity accessibilityRole="button" disabled={!alert.readyForReview || closing} style={[styles.mapButton, (!alert.readyForReview || closing) && { opacity: 0.5 }]} onPress={() => setShowCloseReason(true)}><Text style={styles.mapText}>{closing ? 'Closing…' : 'Review & Close'}</Text></TouchableOpacity>}
           </View>
         </>}
@@ -167,7 +175,7 @@ export default function AlertDetails({ route, navigation }) {
         
         {alert.status === 'closed' && <View style={styles.closedCard}>
           <FontAwesome5 name="check-circle" size={20} color={colors.successInk} />
-          <Text style={styles.closedText}>{alert.cancelledReason ? 'Cancelled by the bystander who raised it — likely a false alarm.' : 'This case is closed.'}</Text>
+          <Text style={styles.closedText}>{alert.outcome === 'cancelled' ? 'All public requesters withdrew before assistance was acknowledged. This request is no longer active.' : 'This case is closed.'}</Text>
         </View>}
       </ScrollView>
       <TabBar />
@@ -185,8 +193,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, paddingBottom: 0 , paddingTop: 4 }, 
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 }, 
   back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
   contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 }, 
@@ -198,17 +206,17 @@ const styles = StyleSheet.create({
   closed: { color: colors.successInk, backgroundColor: colors.successSoft }, 
   time: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' }, 
   section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 }, 
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 , ...alertLayout.card }, 
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 , ...alertLayout.card }, 
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, smallPhoto: { width: 45, height: 45, borderRadius: 8, backgroundColor: colors.border }, 
   cardTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' }, 
   note: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', lineHeight: Math.ceil(typography.caption * 1.5) }, 
-  mapButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingVertical: 7, alignItems: 'center', marginTop: 10 }, 
+  mapButton: { borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingVertical: 7, alignItems: 'center', marginTop: 10 }, 
   mapText: { color: colors.primary, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
   assigned: { color: colors.successInk, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginTop: 3 }, 
-  assignButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 10 }, 
+  assignButton: { borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 10 }, 
   assignText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
   
-  confirmCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, paddingVertical: 6, paddingBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 , ...alertLayout.card }, 
+  confirmCard: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: 12, paddingVertical: 6, paddingBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 , ...alertLayout.card }, 
   confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 }, 
   confirmLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium' }, 
   confirmPill: { minWidth: 90, textAlign: 'center', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
@@ -216,11 +224,11 @@ const styles = StyleSheet.create({
   safe: { color: colors.successInk, backgroundColor: colors.successSoft }, 
   notSafe: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
   
-  escalationCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
+  escalationCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
   escalationTitle: { fontSize: typography.detail, color: colors.alertInk, fontFamily: 'Poppins_600SemiBold' }, 
-  discrepancyCard: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: colors.alertBorder, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 12, marginBottom: 8 }, 
-  unreachableButton: { borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 12 }, 
+  discrepancyCard: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 0, borderColor: colors.alertBorder, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 12, marginBottom: 8 }, 
+  unreachableButton: { borderWidth: 0, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 12 }, 
   unreachableText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
-  closedCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.successInk, backgroundColor: colors.successSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
+  closedCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.successInk, backgroundColor: colors.successSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
   closedText: { flex: 1, marginLeft: 10, color: colors.successInk, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
 });

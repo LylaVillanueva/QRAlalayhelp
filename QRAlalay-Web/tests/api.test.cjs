@@ -104,6 +104,21 @@ test('cancelling a public request removes only the matching browser capability',
   }, { initialStorage });
 });
 
+test('a rejected cancellation preserves the browser capability and server error code', async () => {
+  const initialStorage = new Map([
+    ['qralalay.public-request.qr-one', JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
+  ]);
+  await withApi([{ ok: false, status: 409, body: { error: { message: 'Assistance has progressed.', code: 'CANCELLATION_NOT_ALLOWED_PROGRESS' } } }], async (api, calls, storage) => {
+    await assert.rejects(api.cancelScan('request-one'), (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.code, 'CANCELLATION_NOT_ALLOWED_PROGRESS');
+      return true;
+    });
+    assert.equal(storage.has('qralalay.public-request.qr-one'), true);
+    assert.equal(JSON.parse(calls[0].options.body).requestToken, 'request-one');
+  }, { initialStorage });
+});
+
 test('request status uses only the browser-held request token', async () => {
   await withApi([response({ status: 'in_progress', createdAt: '2026-11-26T01:00:00Z', cancellableUntil: '2026-11-26T01:02:00Z', cancelled: false })], async (api, calls) => {
     const status = await api.getRequestStatus('request-proof');
@@ -113,9 +128,31 @@ test('request status uses only the browser-held request token', async () => {
   });
 });
 
-test('the website never calls the continuous location-sharing function', async () => {
-  assert.equal(source.includes('location-share'), false);
-  assert.equal('shareLocation' in (await import(`data:text/javascript;base64,${Buffer.from(source.replace(/import\.meta\.env/g, '({})')).toString('base64')}`)).api, false);
+test('location updates use the private session token and renewal rotates it after fresh consent', async () => {
+  await withApi([
+    response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: null, locationToken: 'location-proof' }),
+    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: true, locationToken: 'rotated-location-proof' }),
+  ], async (api, calls, storage) => {
+    const request = await api.recordScanEvent('qr-token', {});
+    await api.startLocationShare(request.locationShareToken);
+    await api.updateLocationShare(request.locationShareToken, { latitude: 14.6, longitude: 120.97, accuracy: 15 });
+    await api.checkLocationShare(request.locationShareToken);
+    await api.stopLocationShare(request.locationShareToken);
+    const requestToken = JSON.parse(calls[0].options.body).requestToken;
+    const renewed = await api.renewLocationShare('qr-token', requestToken);
+    assert.equal(renewed.sharing, true);
+    assert.ok(renewed.locationToken);
+    assert.notEqual(renewed.locationToken, 'location-proof');
+    assert.deepEqual(JSON.parse(calls[2].options.body), {
+      action: 'update', locationToken: 'location-proof', latitude: 14.6, longitude: 120.97, accuracyMeters: 15,
+    });
+    assert.deepEqual(JSON.parse(calls[5].options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken });
+    assert.equal(JSON.parse(storage.get('qralalay.public-request.qr-token')).locationToken, renewed.locationToken);
+  }, { initialStorage: new Map([['qralalay.public-request.qr-token', JSON.stringify({ requestToken: 'request-proof', idempotencyKey: 'idempotency-proof', locationToken: 'location-proof' })]]) });
 });
 
 test('public API preserves Edge Function error code and HTTP status', async () => {

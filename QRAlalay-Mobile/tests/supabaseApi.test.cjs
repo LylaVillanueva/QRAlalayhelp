@@ -70,6 +70,34 @@ test('Supabase adapter implements every mobile API method', async () => {
   assert.deepEqual(missing, []);
 });
 
+test('case location is retrieved only through the authorized case RPC', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [{ share_state: 'stale', latitude: 14.6, longitude: 120.97, accuracy_meters: 18, last_shared_at: '2026-11-30T02:00:00Z', expires_at: '2026-11-30T02:30:00Z' }], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.getCaseLiveLocation('case-1'), {
+    state: 'stale', latitude: 14.6, longitude: 120.97, accuracyMeters: 18,
+    lastSharedAt: '2026-11-30T02:00:00Z', expiresAt: '2026-11-30T02:30:00Z',
+  });
+  assert.deepEqual(mock.calls[0], { rpc: 'get_case_live_location', args: { p_case_id: 'case-1' } });
+});
+
+test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
+  const mock = exportFixture(200, { residentId: 'resident-1' });
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.resolveResidentQr('q'.repeat(40)), { residentId: 'resident-1' });
+  assert.deepEqual(mock.calls.map(({ name, options }) => [name, options.body]), [['resolve-resident-qr', { token: 'q'.repeat(40) }]]);
+});
+
+test('resident QR profile resolution propagates unauthorized backend rejection', async () => {
+  const mock = exportFixture(403, { error: { code: '42501', message: 'This resident is outside your authorized access.' } });
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(() => supabaseApi.resolveResidentQr('q'.repeat(40)), (error) => error.status === 403);
+  assert.equal(mock.calls[0].name, 'resolve-resident-qr');
+});
+
 test('registerGuardian sends a scoped Auth invitation and returns the legacy-shaped profile', async () => {
   const mock = fixture();
   const { supabaseApi } = await loadSupabaseApi(mock);
@@ -118,7 +146,6 @@ test('phone-only guardian registration creates a pending phone-verification invi
     phone: '+639171234567',
     role: 'guardian',
     wardIds: [],
-    relationship: null,
     position: null,
     homeAddress: null,
   } } });
@@ -509,6 +536,35 @@ test('a bystander request sends the landmark and one-time location, and status u
   assert.equal(status.status, 'in_progress');
 });
 
+test('request cancellation after app reload clears the persisted QR capability mapping', async () => {
+  globalThis.crypto ??= require('node:crypto').webcrypto;
+  const store = new Map();
+  let byteSeed = 3;
+  const makeMock = () => {
+    const mock = fixture();
+    mock.Crypto.getRandomBytesAsync = async (length) => Uint8Array.from({ length }, (_, index) => (index + byteSeed++) % 256);
+    mock.sessionStorage = {
+      async getItem(key) { return store.get(key) ?? null; },
+      async setItem(key, value) { store.set(key, value); },
+      async removeItem(key) { store.delete(key); },
+    };
+    mock.supabase.functions.invoke = async (name, options) => {
+      mock.calls.push({ name, options });
+      if (name === 'submit-assistance-request') return { data: { data: { requestToken: options.body.requestToken, locationToken: options.body.locationToken } }, error: null };
+      if (name === 'cancel-assistance-request') return { data: { data: { cancelled: true } }, error: null };
+      return { data: { data: { ok: true } }, error: null };
+    };
+    return mock;
+  };
+  const first = await loadSupabaseApi(makeMock());
+  const request = await first.supabaseApi.recordQrScan('qr-token-for-recovery');
+  assert.ok(store.has(`qralalay.public-request-owner.${request.cancelToken}`));
+  const afterReload = await loadSupabaseApi(makeMock());
+  await afterReload.supabaseApi.cancelQrScan(request.cancelToken);
+  assert.equal(store.has('qralalay.public-request.qr-token-for-recovery'), false);
+  assert.equal(store.has(`qralalay.public-request-owner.${request.cancelToken}`), false);
+});
+
 test('resident edits never fall back to the full-row overwrite', async () => {
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
@@ -535,4 +591,66 @@ test('resident edits send only the edited fields', async () => {
   const call = mock.calls.find((item) => item.rpc === 'update_resident_fields');
   assert.deepEqual(call.args, { p_resident_id: 'res-1', p_changes: { full_name: 'Fictional Resident', date_of_birth: '1950-01-31' } });
   assert.equal(mock.calls.some((item) => /update_resident_with_birth_date|^update_resident$/.test(item.rpc)), false);
+});
+
+test('barangay officials can record safety observations in Supabase mode', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    if (name === 'get_my_profile_with_photos') {
+      return { data: [{ profile_id: 'official-1', role: 'official', full_name: 'Official Example', is_active: true }], error: null };
+    }
+    return { data: 'obs-1', error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await supabaseApi.submitIncidentConfirmation('case-1', { decision: 'safe', basis: 'in_person' });
+  const call = mock.calls.find((item) => item.rpc === 'record_safety_observation');
+  assert.deepEqual(call?.args, { p_case_id: 'case-1', p_observation: 'safe', p_basis: 'in_person', p_note: null });
+});
+
+test('closeIncident and reopenIncident fail cleanly when the case is not found', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    if (name === 'get_assistance_case' || name === 'list_assistance_cases') return { data: [], error: null };
+    return { data: true, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(() => supabaseApi.closeIncident('missing-case', 'Verified safe'), /Case not found/);
+  await assert.rejects(() => supabaseApi.reopenIncident('missing-case', 'Follow-up needed'), /Case not found/);
+});
+
+test('mobile location-sharing lifecycle starts, updates, checks, stops, and rotates token on renewal', async () => {
+  const store = new Map();
+  const mock = fixture();
+  let byteSeed = 1;
+  mock.Crypto.getRandomBytesAsync = async (length) => Uint8Array.from({ length }, (_, index) => (index + byteSeed++) % 256);
+  mock.sessionStorage = {
+    async getItem(key) { return store.get(key) ?? null; },
+    async setItem(key, value) { store.set(key, value); },
+    async removeItem(key) { store.delete(key); },
+  };
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    if (name === 'submit-assistance-request') {
+      return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, cancellableUntil: null, locationToken: options.body.locationToken } }, error: null };
+    }
+    return { data: { data: { ok: true, sharing: options.body.action !== 'stop' } }, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const created = await supabaseApi.recordQrScan('qr-token-1', { locationDescription: 'Near plaza' });
+  await supabaseApi.startLocationShare(created.locationShareToken);
+  await supabaseApi.updateLocationShare(created.locationShareToken, { latitude: 14.62, longitude: 120.97, accuracy: -5 });
+  await supabaseApi.checkLocationShare(created.locationShareToken);
+  await supabaseApi.stopLocationShare(created.locationShareToken);
+  const renewed = await supabaseApi.renewLocationShare('qr-token-1', created.cancelToken);
+
+  assert.equal(renewed.sharing, true);
+  assert.ok(renewed.locationToken && renewed.locationToken !== created.locationShareToken);
+  const updateCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'update');
+  assert.deepEqual(updateCall.options.body, {
+    action: 'update', locationToken: created.locationShareToken, latitude: 14.62, longitude: 120.97, accuracyMeters: null,
+  });
+  const stored = JSON.parse(store.get('qralalay.public-request.qr-token-1'));
+  assert.equal(stored.locationToken, renewed.locationToken);
 });

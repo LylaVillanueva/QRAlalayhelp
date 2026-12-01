@@ -31,7 +31,7 @@ const CONFIG = {
 };
 
 export default function AccessibilityOptionsScreen({ route, navigation }) {
-  const type = route.params?.type;
+  const type = route.params?.type || 'fontSize';
   const config = CONFIG[type] || CONFIG.fontSize;
   const settings = useAccessibilitySettings();
   const selected = config.getSelected(settings);
@@ -57,7 +57,7 @@ export default function AccessibilityOptionsScreen({ route, navigation }) {
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={option.label}
             >
-              <Text style={[styles.rowLabel, type === 'fontSize' && { fontSize: typography.body * option.value }]}>{option.label}</Text>
+              <Text style={[styles.rowLabel, type === 'fontSize' && { fontSize: (typography.body * option.value) / (settings.fontScale || 1) }]}>{option.label}</Text>
               {isSelected && <FontAwesome5 name="check-circle" size={18} color={colors.primary} solid />}
             </TouchableOpacity>
           );
@@ -69,13 +69,13 @@ export default function AccessibilityOptionsScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.screen, paddingBottom: 4 , paddingTop: 4 },
   back: { fontSize: typography.body, fontFamily: font.regular, color: colors.primary, marginBottom: 4, minHeight: 44, paddingVertical: 4, marginTop: 0 },
   heading: { fontSize: typography.title, fontFamily: font.bold, marginBottom: 8 },
   note: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textMuted, lineHeight: Math.ceil(typography.caption * 1.5), marginBottom: 10 },
   card: {
-    marginHorizontal: spacing.screen, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg,
+    marginHorizontal: spacing.screen, borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg,
     backgroundColor: colors.surface, ...shadow.card,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 16 },

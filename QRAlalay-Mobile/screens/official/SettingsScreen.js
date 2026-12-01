@@ -3,8 +3,9 @@ import { changePhoto } from '../../utils/photos';
 import Avatar from "../../components/Avatar";
 import { useAppData } from "../../contexts/AppDataContext";
 import React, { useState } from 'react';
-import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert, Modal, TextInput } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Alert, Modal } from 'react-native';
 import Text from "../../components/AppText";
+import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -22,12 +23,12 @@ export default function SettingsScreen({ navigation, setSession }) {
   const [contactPhone, setContactPhone] = useState('');
   const [contactAvailability, setContactAvailability] = useState('');
   const [contactPrimary, setContactPrimary] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
   const changeMyPhoto = () => changePhoto({ title: 'Your photo', hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
   const { prefs, set, setPushEnabled, pushSupported } = useNotificationPrefs();
   const { fontScaleKey, fontFamilyKey, languageKey, t } = useAccessibilitySettings();
 
   const [infoModal, setInfoModal] = useState(null); // { title, message }
-  const info = (title, message) => setInfoModal({ title, message });
   const editContact = (contact = null) => {
     setEditingContact(contact);
     setContactLabel(contact?.label || 'Barangay Hotline');
@@ -37,10 +38,23 @@ export default function SettingsScreen({ navigation, setSession }) {
     setContactModal(true);
   };
   const saveContact = async () => {
+    if (savingContact) return;
+    const label = contactLabel.trim();
+    const cleanPhone = contactPhone.replace(/[^+\d]/g, '');
+    if (!label) {
+      Alert.alert('Missing label', 'Enter a label for this contact.');
+      return;
+    }
+    if (!/^[+]?[0-9]{3,15}$/.test(cleanPhone)) {
+      Alert.alert('Invalid phone number', 'Enter 3 to 15 digits (optional leading +).');
+      return;
+    }
+    setSavingContact(true);
     try {
-      await saveBarangayContact({ id: editingContact?.id || null, label: contactLabel.trim(), phone: contactPhone.trim(), availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
+      await saveBarangayContact({ id: editingContact?.id || null, label, phone: cleanPhone, availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
       setContactModal(false);
     } catch (error) { Alert.alert('Unable to Save Contact', error.message || 'Check the details and try again.'); }
+    finally { setSavingContact(false); }
   };
   const confirmContact = (contact) => Alert.alert(
     contact.isActive ? 'Deactivate Contact?' : 'Confirm Official Contact?',
@@ -58,14 +72,14 @@ export default function SettingsScreen({ navigation, setSession }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title="Settings" />
+      <BrandHeader title={t('settings')} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.residentCard, styles.shadow]}>
+        <View style={styles.residentCard}>
           <Avatar uri={myPhotoUrl} name={account.fullName} style={styles.residentPhoto} onChangePress={changeMyPhoto} />
           <View style={{ flex: 1, margin: 0 }}>
             <Text style={styles.contextTitle}>{account.fullName}</Text>
-            <Text style={styles.small}>Barangay Official • {account.barangayName}</Text>
+            <Text style={styles.small}>Barangay Official{account.barangayName ? ` • ${account.barangayName}` : ''}</Text>
           </View>
         </View>
 
@@ -153,8 +167,8 @@ export default function SettingsScreen({ navigation, setSession }) {
             </TouchableOpacity>
             <Text style={styles.contactHint}>A new number or changed number stays hidden until an official confirms it is correct and reachable.</Text>
             <View style={styles.modalActions}>
-              <TouchableOpacity onPress={() => setContactModal(false)} style={styles.secondaryButton}><Text>Cancel</Text></TouchableOpacity>
-              <TouchableOpacity onPress={saveContact} style={styles.saveButton}><Text style={styles.saveButtonText}>Save</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setContactModal(false)} disabled={savingContact} style={styles.secondaryButton}><Text>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity onPress={saveContact} disabled={savingContact} style={[styles.saveButton, savingContact && { opacity: 0.6 }]}><Text style={styles.saveButtonText}>{savingContact ? 'Saving…' : 'Save'}</Text></TouchableOpacity>
             </View>
           </View>
         </View>
@@ -170,16 +184,16 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, paddingTop: 8, paddingBottom: 0 },
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
   profileBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginTop: 10 },
-  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 1.8, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
+  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
   name: { fontSize: typography.body, fontFamily: font.semibold },
   meta: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: font.regular, marginTop: 2 },
   heading: { fontSize: typography.title, fontFamily: font.semibold, marginBottom: 4 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16, marginTop: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16, marginTop: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
   contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.dangerSurface, borderRadius: radius.md, paddingVertical: 13, marginTop: 22 },
+  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.dangerSurface, borderRadius: radius.md, paddingVertical: 13, marginTop: 22 },
   logoutText: { color: colors.primary, fontFamily: font.semibold, marginLeft: 7 },
   contactHint: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: Math.ceil(typography.caption * 1.5), marginBottom: 9 },
   contactRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11 },

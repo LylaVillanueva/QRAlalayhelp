@@ -1,7 +1,7 @@
 import { typography, spacing, colors } from '../../constants/theme';
 import { useAppData } from "../../contexts/AppDataContext";
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, Linking } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Alert, Linking, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -10,19 +10,20 @@ import GuardianTabBar from "../../components/tabs/GuardianTabButtons";
 const EMERGENCY_PHONE = '911';
 
 async function callNumber(number, label) {
-  if (!number) {
-    Alert.alert('Barangay Number Not Set', 'The barangay contact number is not available. Please contact your barangay office.');
+  const clean = String(number || '').replace(/[^+\d]/g, '');
+  if (!clean) {
+    Alert.alert('No Verified Barangay Number', 'No confirmed public phone number is available for this barangay. For an immediate emergency, use the Call 911 option below. An authorized official can add and confirm a number in Barangay Contact Numbers in Settings.');
     return;
   }
 
-  const url = `tel:${number}`;
+  const url = `tel:${clean}`;
   try {
-  const supported = await Linking.canOpenURL(url);
-  if (supported) {
-    await Linking.openURL(url);
-  } else {
-    Alert.alert('Unable to Call', `This device cannot place a call to ${label}.`);
-  }
+    const supported = await Linking.canOpenURL(url);
+    if (supported) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert('Unable to Call', `This device cannot place a call to ${label}.`);
+    }
   } catch { Alert.alert('Unable to call', 'Please dial the number using your phone.'); }
 }
 
@@ -34,11 +35,15 @@ export default function EmergencyHelpScreen({ navigation }) {
     || null;
   const confirmCall = (type) => {
     const is911 = type === '911';
+    const number = is911 ? EMERGENCY_PHONE : barangayContact?.phone || '';
+    if (!is911 && !number) {
+      Alert.alert('No Verified Barangay Number', 'No confirmed public phone number is available for this barangay. For an immediate emergency, use the Call 911 option below. An authorized official can add and confirm a number in Barangay Contact Numbers in Settings.');
+      return;
+    }
     const title = is911 ? 'Call 911?' : 'Call Barangay?';
     const message = is911
       ? 'Use 911 for an immediate emergency requiring urgent assistance.'
       : `You are about to call ${barangay} for immediate local assistance.`;
-    const number = is911 ? EMERGENCY_PHONE : barangayContact?.phone || '';
     const label = is911 ? '911' : barangay;
 
     Alert.alert(title, message, [
@@ -49,7 +54,7 @@ export default function EmergencyHelpScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
         <Text style={styles.heading}>Get Emergency Help</Text>
         <Text style={styles.subheading}>Choose an option below to make a direct call.</Text>
@@ -84,7 +89,7 @@ export default function EmergencyHelpScreen({ navigation }) {
             ? `Showing the last saved ${barangayContact.label} number from ${barangayContact.cachedAt ? new Date(barangayContact.cachedAt).toLocaleDateString() : 'an earlier sync'}. Confirm it is current if possible. `
             : !barangayContact ? 'No verified barangay number is saved yet. Contact your barangay office to add one. ' : ''}If your own resident needs help, you do not need to scan their QR code first. Use this page to contact help directly.</Text>
         </View>
-      </View>
+      </ScrollView>
       <GuardianTabBar />
     </SafeAreaView>
   );
@@ -92,11 +97,11 @@ export default function EmergencyHelpScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, padding: spacing.screen , paddingTop: 4 },
+  content: { flexGrow: 1, padding: spacing.screen, paddingTop: 4, paddingBottom: 24 },
   back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginBottom: 8 },
   subheading: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 24 },
-  helpCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 1, padding: 15, marginBottom: 14 },
+  helpCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 0, padding: 15, marginBottom: 14 },
   barangayCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
   nineOneOneCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
   iconCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginRight: 12 },

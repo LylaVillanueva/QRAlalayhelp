@@ -61,7 +61,7 @@ export function buildQrCardHtml(imageDataUrl, { photoDataUrl } = {}) {
 
       /* ID row: the card title on the left under the logo, the holder photo on the
          right rising into the wave (white frame, no shadow: shadows print as grey boxes). */
-      .id { position: relative; z-index: 2; flex: none; display: flex; align-items: flex-end; gap: 2.4mm; margin-top: -5mm; padding: 0 3.2mm; }
+      .id { position: relative; z-index: 2; flex: none; display: flex; align-items: flex-end; gap: 2.4mm; margin-top: -5.5mm; padding: 0 3.2mm; }
       .photo { flex: none; order: 2; width: 17.5mm; height: 17.5mm; padding: 0.7mm; background: #fff; border-radius: 2.4mm; }
       .photo img, .photo svg { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1.8mm; }
       .title { flex: 1; order: 1; text-align: left; padding-bottom: 0.4mm; }
@@ -70,16 +70,16 @@ export function buildQrCardHtml(imageDataUrl, { photoDataUrl } = {}) {
       .dots { display: flex; gap: 0.9mm; margin-top: 1mm; }
       .dots i { width: 1.4mm; height: 1.4mm; border-radius: 50%; }
 
-      .body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 3.2mm 1mm; text-align: center; }
-      .qr-card { margin-top: 2mm; background: #E7F3FA; border-radius: 2.6mm; padding: 1.6mm; }
+      .body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 3.2mm 0.8mm; text-align: center; }
+      .qr-card { margin-top: 1.4mm; background: #E7F3FA; border-radius: 2.6mm; padding: 1.3mm; }
       /* White padding tops up the image's own margin to a 4+ module quiet zone. */
       .qr-well { background: #fff; border-radius: 1.6mm; padding: 1.7mm; }
       .qr-well img { display: block; width: 33mm; height: 33mm; image-rendering: pixelated; }
-      .scan { margin: 1.6mm 0 0; font-size: 7.4pt; font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; }
+      .scan { margin: 1.2mm 0 0; font-size: 7.4pt; font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; }
       .fil { margin: 0.4mm 0 0; font-size: 5.6pt; line-height: 1.3; color: #103B66; }
       .noapp { margin: 0.3mm 0 0; font-size: 5.2pt; line-height: 1.3; color: #53616A; }
 
-      footer { flex: none; background: #103B66; color: #fff; text-align: center; font-size: 4.9pt; line-height: 1.4; padding: 1.5mm 2mm 1.6mm; }
+      footer { flex: none; background: #103B66; color: #fff; text-align: center; font-size: 4.9pt; line-height: 1.4; padding: 1.4mm 2mm 1.8mm; }
       footer b { font-weight: 600; }
     </style>
   </head>

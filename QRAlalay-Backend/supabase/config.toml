@@ -447,3 +447,12 @@ enabled = true
 # formatted with uppercase keywords, indent 2, max width 180, trailing commas,
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
+
+# Public bearer-capability endpoint: the Edge Function validates Origin,
+# applies IP quotas, and accepts only high-entropy per-request location tokens.
+# Authenticated staff functions retain the default JWT verification.
+[functions.location-share]
+verify_jwt = false
+
+[functions.resolve-resident-qr]
+verify_jwt = true

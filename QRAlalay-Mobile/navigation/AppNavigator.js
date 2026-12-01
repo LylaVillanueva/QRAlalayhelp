@@ -39,7 +39,9 @@ export default function AppNavigator({ session, setSession }) {
       </Stack.Group> : <Stack.Screen name="Start">
         {(props) => <StartScreen {...props} setSession={setSession} />}
       </Stack.Screen>}
-      <Stack.Screen name="BystanderLanding" component={BystanderPublicWeb} />
+      <Stack.Screen name="BystanderLanding">
+        {(props) => <BystanderPublicWeb {...props} session={session} />}
+      </Stack.Screen>
       <Stack.Screen name="PublicEmergencyHelp" component={PublicEmergencyHelpScreen} />
     </Stack.Navigator>
   </NavigationContainer>;

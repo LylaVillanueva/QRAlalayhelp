@@ -40,11 +40,11 @@ export default function SettingsScreen({ navigation, setSession }) {
       <BrandHeader title={t('settings')} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.residentCard, styles.shadow]}>
+        <View style={styles.residentCard}>
           <Avatar uri={myPhotoUrl} name={account.fullName} style={styles.residentPhoto} onChangePress={changeMyPhoto} />
           <View style={{ flex: 1, margin: 0 }}>
             <Text style={styles.contextTitle}>{account.fullName}</Text>
-            <Text style={styles.small}>Barangay Responder • {account.barangayName}</Text>
+            <Text style={styles.small}>Barangay Responder{account.barangayName ? ` • ${account.barangayName}` : ''}</Text>
           </View>
         </View>
 
@@ -94,15 +94,15 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, paddingTop: 8, paddingBottom: 0 },
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
   profileBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginTop: 10 },
-  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 1.8, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
+  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
   name: { fontSize: typography.body, fontFamily: font.semibold },
   meta: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: font.regular, marginTop: 2 },
   heading: { fontSize: typography.title, fontFamily: font.semibold, marginBottom: 4 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16, marginTop: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16, marginTop: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
   contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.dangerSurface, borderRadius: radius.md, paddingVertical: 13, marginTop: 22 },
+  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.dangerSurface, borderRadius: radius.md, paddingVertical: 13, marginTop: 22 },
   logoutText: { color: colors.primary, fontFamily: font.semibold, marginLeft: 7 },
 });

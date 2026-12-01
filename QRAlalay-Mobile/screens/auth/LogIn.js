@@ -88,10 +88,19 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
   }
 
   function handleOtpChange(value, index) {
+    const clean = String(value || '').replace(/[^0-9]/g, '');
+    if (clean.length > 1) {
+      const digits = clean.slice(0, 6).split('');
+      const newOtp = ['', '', '', '', '', ''];
+      digits.forEach((d, i) => { newOtp[i] = d; });
+      setOtp(newOtp);
+      otpRefs.current[Math.min(digits.length, 5)]?.focus();
+      return;
+    }
     const newOtp = [...otp];
-    newOtp[index] = value.replace(/[^0-9]/g, '');
+    newOtp[index] = clean;
     setOtp(newOtp);
-    if (value && index < 5) otpRefs.current[index + 1]?.focus();
+    if (clean && index < 5) otpRefs.current[index + 1]?.focus();
   }
 
   function handleOtpKeyPress(e, index) {
@@ -111,12 +120,12 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
     }
 
     // Verify the code with the backend and use the backend's user profile.
+    if (!preparedOtp.current) {
+      Alert.alert('Code expired', 'Please tap Resend code to request a new 6-digit sign-in code.');
+      return;
+    }
     setLoading(true);
     try {
-      if (!preparedOtp.current) {
-        await api.sendOtp({ channel: method, identifier: id });
-        preparedOtp.current = true;
-      }
       const deviceId = await getDeviceId();
       const result = await api.verifyOtp({
         channel: method,
@@ -204,7 +213,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     onChangeText={(value) => handleOtpChange(value, index)}
                     onKeyPress={(e) => handleOtpKeyPress(e, index)}
                     keyboardType="number-pad"
-                    maxLength={1}
+                    maxLength={index === 0 ? 6 : 1}
                     textAlign="center"
                     accessibilityLabel={`Digit ${index + 1} of 6`}
                     returnKeyType={index === 5 ? 'done' : 'next'}

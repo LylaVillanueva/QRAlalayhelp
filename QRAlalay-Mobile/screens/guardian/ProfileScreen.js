@@ -18,11 +18,11 @@ import { Divider } from "../../components/ui";
 
 export default function ProfileScreen({ route, navigation }) {
   // Loaded from the backend on every focus; only verified wards are returned.
-  const { resident, setResident, alerts: wardAlerts, loading, error } = useResidentProfile(route);
+  const { resident, setResident, alerts: wardAlerts, loading, error, refresh } = useResidentProfile(route);
   const { setResidentPhoto } = useAppData();
 
   if (loading || error || !resident) {
-    return <ScreenState loading={loading} error={error || (!resident ? 'Resident not found' : null)} onBack={() => navigation.goBack()} />;
+    return <ScreenState loading={loading} error={error || (!resident ? 'Resident not found' : null)} onRetry={refresh} onBack={() => navigation.goBack()} />;
   }
   const liveResident = resident;
   const activeAlert = wardAlerts.find((alert) => alert.status !== 'closed');
@@ -53,7 +53,7 @@ export default function ProfileScreen({ route, navigation }) {
 
         <View style={styles.statusHeader}>
           <Text style={styles.statusLabel}>Assistance: </Text>
-          <Text style={[styles.statusPill, activeAlert ? styles.danger : styles.closed]}>
+          <Text style={[styles.statusPill, activeAlert ? (activeAlert.status === 'pending' ? styles.pending : styles.danger) : styles.closed]}>
             {activeAlert ? alertStageLabel(activeAlert.status) : 'No open request'}
           </Text>
         </View>
@@ -92,7 +92,7 @@ export default function ProfileScreen({ route, navigation }) {
               >
                 <View style={styles.historyTextWrap}>
                   <View style={styles.historyTopRow}>
-                    <Text style={[styles.statusPill, alert.status === 'closed' ? styles.closed : styles.danger]}>
+                    <Text style={[styles.statusPill, alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger]}>
                       {alertStageLabel(alert.status)}
                     </Text>
                     <Text style={styles.historyTime}>{alert.scannedAt}</Text>
@@ -124,7 +124,7 @@ function InfoRow({ label, value }) {
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
+      <Text style={styles.infoValue}>{value || '—'}</Text>
     </View>
   );
 }
@@ -138,8 +138,8 @@ const styles = StyleSheet.create({
   back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 },
 
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
+  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 0, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
+  residentPhoto: { width: 85, height: 100, borderWidth: 0, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
   contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
   small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
 
@@ -147,13 +147,14 @@ const styles = StyleSheet.create({
   statusPill: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' },
   statusLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' },
   danger: { color: colors.alertInk, backgroundColor: colors.alertSoft },
+  pending: { color: colors.warningInk, backgroundColor: colors.warningSoft },
   closed: { color: colors.successInk, backgroundColor: colors.successSoft },
 
-  qrButton: { backgroundColor: colors.primarySoft, borderColor: colors.primary, borderWidth: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 7, marginBottom: 10 },
+  qrButton: { backgroundColor: colors.primarySoft, borderColor: colors.primary, borderWidth: 0, borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 7, marginBottom: 10 },
   qrButtonText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption },
 
   section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 },
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, paddingVertical: 4, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: 12, padding: spacing.card, paddingVertical: 4, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
 
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
   infoLabel: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary },
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
 
   emptyText: { textAlign: 'center', fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textMuted, padding: 14 },
 
-  readOnlyNote: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceSunken, borderRadius: 10, padding: 11, marginTop: 15, marginBottom: -10 },
+  readOnlyNote: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceSunken, borderRadius: 10, padding: 11, marginTop: 15, marginBottom: 0 },
   readOnlyText: { flex: 1, fontSize: typography.caption, lineHeight: Math.ceil(typography.caption * 1.5), fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginLeft: 12 },
 
   shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
