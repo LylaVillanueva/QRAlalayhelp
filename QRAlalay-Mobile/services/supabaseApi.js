@@ -228,9 +228,9 @@ function randomUuid() {
 function requestKey(token) { return `qralalay.public-request.${String(token).replace(/[^a-zA-Z0-9._-]/g, '_')}`; }
 function requestOwnerKey(token) { return `qralalay.public-request-owner.${String(token).replace(/[^a-zA-Z0-9_-]/g, '_')}`; }
 
-async function publicCapabilities(token) {
+async function publicCapabilities(token, forceNew = false) {
   const key = requestKey(token);
-  const stored = await sessionStorage.getItem(key);
+  const stored = forceNew ? null : await sessionStorage.getItem(key);
   if (stored) {
     try {
       const parsed = JSON.parse(stored);
@@ -265,7 +265,28 @@ export const supabaseApi = {
   },
 
   async recordQrScan(token, body = {}) {
-    const capability = await publicCapabilities(token);
+    let capability = await publicCapabilities(token);
+    let existing = null;
+    try {
+      existing = await this.getPublicAssistanceStatus(capability.requestToken);
+    } catch (error) {
+      if (error?.status !== 404 || error?.code !== 'REQUEST_NOT_FOUND') throw error;
+    }
+    if (existing && !existing.cancelled && existing.status !== 'closed') {
+      return {
+        status: existing.status,
+        joined: false,
+        cancelToken: capability.requestToken,
+        cancellableUntil: existing.cancellableUntil,
+        locationShareToken: capability.locationToken,
+        recovered: true,
+      };
+    }
+    if (existing) {
+      await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+      await sessionStorage.removeItem(requestOwnerKey(capability.requestToken)).catch(() => {});
+      capability = await publicCapabilities(token, true);
+    }
     qrTokenByRequestToken.set(capability.requestToken, token);
     await sessionStorage.setItem(requestOwnerKey(capability.requestToken), token);
     const { data, error } = await supabase.functions.invoke('submit-assistance-request', {
@@ -292,8 +313,10 @@ export const supabaseApi = {
     };
   },
 
-  async startLocationShare(locationToken) {
-    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'start', locationToken } });
+  async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
+    const { data, error } = await supabase.functions.invoke('location-share', {
+      body: { action: 'start', locationToken, retainLastKnown },
+    });
     await functionFailure(error);
     return data?.data;
   },
@@ -312,6 +335,11 @@ export const supabaseApi = {
   },
   async stopLocationShare(locationToken) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'stop', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async withdrawLocationRetention(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'withdraw', locationToken } });
     await functionFailure(error);
     return data?.data;
   },
@@ -498,6 +526,7 @@ export const supabaseApi = {
       requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
       activeRequestCount: Number(row.active_request_count || 0),
       state: row.sharing_status,
+      locationStatus: row.location_status || 'unavailable',
       latitude: row.latitude,
       longitude: row.longitude,
       accuracyMeters: row.accuracy_meters,

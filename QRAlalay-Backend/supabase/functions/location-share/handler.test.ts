@@ -1,0 +1,77 @@
+import { handleLocationShare } from "./handler.ts";
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+async function withRpcResponses(responses: boolean[], run: (calls: Array<{ name: string; args: Record<string, unknown> }>) => Promise<void>) {
+  const envNames = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RATE_LIMIT_PEPPER", "PUBLIC_WEB_ORIGINS"];
+  const prior = new Map(envNames.map((name) => [name, Deno.env.get(name)]));
+  const oldFetch = globalThis.fetch;
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  Deno.env.set("SUPABASE_URL", "https://supabase.test");
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-only-service-role");
+  Deno.env.set("RATE_LIMIT_PEPPER", "test-only-pepper");
+  Deno.env.set("PUBLIC_WEB_ORIGINS", "https://www.qralalay.app");
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const name = String(input).split("/rest/v1/rpc/")[1];
+    const args = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    calls.push({ name, args });
+    const result = responses[calls.length - 1];
+    if (result === undefined) throw new Error("Unexpected RPC call");
+    return new Response(JSON.stringify(result), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [name, value] of prior) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+  }
+}
+
+function request(action: string, body: Record<string, unknown>, origin = "https://www.qralalay.app") {
+  return new Request("https://edge.test/location-share", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ action, ...body }),
+  });
+}
+
+Deno.test("location retention consent is capability-scoped before sharing starts", async () => {
+  await withRpcResponses([true, true, true], async (calls) => {
+    const token = "L".repeat(43);
+    const response = await handleLocationShare(request("start", { locationToken: token, retainLastKnown: true }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.sharing === true, "consented location sharing starts");
+    assert(calls.map((call) => call.name).join(",") === "consume_public_request_quota,consent_public_location_retention,start_public_location_share", "consent is checked before the session starts");
+    assert(calls[1].args.p_location_token_hash !== token && String(calls[1].args.p_location_token_hash).length === 64, "the RPC receives only a SHA-256 token hash");
+  });
+});
+
+Deno.test("location sharing does not start when retention consent is rejected", async () => {
+  await withRpcResponses([true, false], async (calls) => {
+    const response = await handleLocationShare(request("start", { locationToken: "L".repeat(43), retainLastKnown: true }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.sharing === false, "the requester is not told sharing started");
+    assert(calls.length === 2 && calls[1].name === "consent_public_location_retention", "start is never called after rejected consent");
+  });
+});
+
+Deno.test("retention withdrawal uses the private capability and returns no location data", async () => {
+  await withRpcResponses([true, true], async (calls) => {
+    const response = await handleLocationShare(request("withdraw", { locationToken: "W".repeat(43) }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.ok === true && body.data.sharing === false, "withdrawal is acknowledged without returning coordinates");
+    assert(calls[1].name === "withdraw_public_location_retention", "withdrawal reaches the erasure RPC");
+    assert(String(calls[1].args.p_location_token_hash).length === 64, "withdrawal sends only the hashed capability");
+  });
+});
+
+Deno.test("unapproved website origins are rejected before database access", async () => {
+  await withRpcResponses([], async (calls) => {
+    const response = await handleLocationShare(request("withdraw", { locationToken: "W".repeat(43) }, "https://attacker.example"));
+    const body = await response.json();
+    assert(response.status === 403 && body.error.code === "ORIGIN_NOT_ALLOWED", "unapproved origin is rejected");
+    assert(calls.length === 0, "no database RPC is called for the rejected origin");
+  });
+});

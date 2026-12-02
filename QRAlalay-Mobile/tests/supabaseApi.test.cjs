@@ -40,6 +40,10 @@ function fixture() {
       functions: {
         async invoke(name, options) {
           calls.push({ name, options });
+          if (name === 'public-assistance-status') return { data: null, error: {
+            message: 'Edge Function returned a non-2xx status code',
+            context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
+          } };
           return { data: { data: options.body?.email
             ? { profileId: 'profile-123', invitationSent: true }
             : { profileId: 'profile-123', invitationSent: false, phoneVerificationRequired: true } }, error: null };
@@ -89,18 +93,22 @@ test('requester locations use the role-scoped RPC and map only display fields', 
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
     return { data: [
-      { requester_number: 1, active_request_count: 2, sharing_status: 'live', latitude: 14.6, longitude: 120.97,
+      { requester_number: 1, active_request_count: 3, sharing_status: 'live', location_status: 'live', latitude: 14.6, longitude: 120.97,
         accuracy_meters: 12, last_shared_at: '2026-12-02T02:00:00Z', expires_at: '2026-12-02T02:30:00Z' },
-      { requester_number: 2, active_request_count: 2, sharing_status: 'stale', latitude: 14.61, longitude: 120.98,
+      { requester_number: 2, active_request_count: 3, sharing_status: 'stale', location_status: 'stale', latitude: 14.61, longitude: 120.98,
         accuracy_meters: 18, last_shared_at: '2026-12-02T01:55:00Z', expires_at: '2026-12-02T02:25:00Z', request_token_hash: 'must-not-map' },
+      { requester_number: 3, active_request_count: 3, sharing_status: 'stopped', location_status: 'last_known', latitude: 14.62, longitude: 120.99,
+        accuracy_meters: 21, last_shared_at: '2026-12-02T01:50:00Z', expires_at: '2026-12-02T02:20:00Z' },
     ], error: null };
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
   assert.deepEqual(await supabaseApi.listCaseRequestLocations('case-1'), [
-    { requesterNumber: 1, activeRequestCount: 2, state: 'live', latitude: 14.6, longitude: 120.97,
+    { requesterNumber: 1, activeRequestCount: 3, state: 'live', locationStatus: 'live', latitude: 14.6, longitude: 120.97,
       accuracyMeters: 12, lastSharedAt: '2026-12-02T02:00:00Z', expiresAt: '2026-12-02T02:30:00Z' },
-    { requesterNumber: 2, activeRequestCount: 2, state: 'stale', latitude: 14.61, longitude: 120.98,
+    { requesterNumber: 2, activeRequestCount: 3, state: 'stale', locationStatus: 'stale', latitude: 14.61, longitude: 120.98,
       accuracyMeters: 18, lastSharedAt: '2026-12-02T01:55:00Z', expiresAt: '2026-12-02T02:25:00Z' },
+    { requesterNumber: 3, activeRequestCount: 3, state: 'stopped', locationStatus: 'last_known', latitude: 14.62, longitude: 120.99,
+      accuracyMeters: 21, lastSharedAt: '2026-12-02T01:50:00Z', expiresAt: '2026-12-02T02:20:00Z' },
   ]);
   assert.deepEqual(mock.calls, [{ rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } }]);
 });
@@ -539,22 +547,55 @@ test('an unregistered sign-in email is answered like a registered one', async ()
 
 test('a bystander request sends the landmark and one-time location, and status uses the request token', async () => {
   const mock = fixture();
+  let statusCalls = 0;
   mock.supabase.functions.invoke = async (name, options) => {
     mock.calls.push({ name, options });
+    if (name === 'public-assistance-status' && statusCalls++ === 0) return { data: null, error: {
+      message: 'Edge Function returned a non-2xx status code',
+      context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
+    } };
     if (name === 'submit-assistance-request') return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, cancellableUntil: '2026-11-26T02:00:00Z', locationToken: options.body.locationToken } }, error: null };
     return { data: { data: { status: 'in_progress', cancelled: false } }, error: null };
   };
   globalThis.crypto ??= require('node:crypto').webcrypto;
   const { supabaseApi } = await loadSupabaseApi(mock);
   const result = await supabaseApi.recordQrScan('card-token', { latitude: 14.5, longitude: 121.0, accuracyMeters: 12, bystanderNotes: 'Sitting near the gate', locationDescription: 'Barangay hall gate' });
-  const body = mock.calls[0].options.body;
+  const body = mock.calls.find((call) => call.name === 'submit-assistance-request').options.body;
   assert.equal(body.locationDescription, 'Barangay hall gate');
   assert.equal(body.publicNote, 'Sitting near the gate');
   assert.equal(body.accuracyMeters, 12);
   const status = await supabaseApi.getPublicAssistanceStatus(result.cancelToken);
-  assert.equal(mock.calls[1].name, 'public-assistance-status');
-  assert.equal(mock.calls[1].options.body.requestToken, result.cancelToken);
+  const statusCall = mock.calls.filter((call) => call.name === 'public-assistance-status')[1];
+  assert.equal(statusCall.options.body.requestToken, result.cancelToken);
   assert.equal(status.status, 'in_progress');
+});
+
+test('a retry recovers an active request by capability before submitting again', async () => {
+  const mock = fixture();
+  let statusCalls = 0;
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    if (name === 'public-assistance-status') {
+      statusCalls += 1;
+      if (statusCalls === 1) return { data: null, error: {
+        message: 'Edge Function returned a non-2xx status code',
+        context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
+      } };
+      return { data: { data: { status: 'new', cancellableUntil: '2030-01-01T00:00:00Z', cancelled: false } }, error: null };
+    }
+    if (name === 'submit-assistance-request') return { data: { data: {
+      status: 'new', joinedExisting: false, requestToken: options.body.requestToken,
+      cancellableUntil: '2030-01-01T00:00:00Z', locationToken: options.body.locationToken,
+    } }, error: null };
+    throw new Error(`Unexpected function ${name}`);
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const first = await supabaseApi.recordQrScan('same-qr-token');
+  const retry = await supabaseApi.recordQrScan('same-qr-token', { bystanderNotes: 'must not become a second request' });
+  assert.equal(retry.recovered, true);
+  assert.equal(retry.cancelToken, first.cancelToken);
+  assert.equal(mock.calls.filter((call) => call.name === 'submit-assistance-request').length, 1);
+  assert.equal(mock.calls.filter((call) => call.name === 'public-assistance-status').length, 2);
 });
 
 test('request cancellation after app reload clears the persisted QR capability mapping', async () => {
@@ -571,6 +612,10 @@ test('request cancellation after app reload clears the persisted QR capability m
     };
     mock.supabase.functions.invoke = async (name, options) => {
       mock.calls.push({ name, options });
+      if (name === 'public-assistance-status') return { data: null, error: {
+        message: 'Edge Function returned a non-2xx status code',
+        context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
+      } };
       if (name === 'submit-assistance-request') return { data: { data: { requestToken: options.body.requestToken, locationToken: options.body.locationToken } }, error: null };
       if (name === 'cancel-assistance-request') return { data: { data: { cancelled: true } }, error: null };
       return { data: { data: { ok: true } }, error: null };
@@ -653,6 +698,10 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   };
   mock.supabase.functions.invoke = async (name, options) => {
     mock.calls.push({ name, options });
+    if (name === 'public-assistance-status') return { data: null, error: {
+      message: 'Edge Function returned a non-2xx status code',
+      context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
+    } };
     if (name === 'submit-assistance-request') {
       return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, cancellableUntil: null, locationToken: options.body.locationToken } }, error: null };
     }
@@ -660,11 +709,12 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
   const created = await supabaseApi.recordQrScan('qr-token-1', { locationDescription: 'Near plaza' });
-  await supabaseApi.startLocationShare(created.locationShareToken);
+  await supabaseApi.startLocationShare(created.locationShareToken, { retainLastKnown: true });
   await supabaseApi.updateLocationShare(created.locationShareToken, { latitude: 14.62, longitude: 120.97, accuracy: -5 });
   await supabaseApi.checkLocationShare(created.locationShareToken);
   await supabaseApi.stopLocationShare(created.locationShareToken);
   const renewed = await supabaseApi.renewLocationShare('qr-token-1', created.cancelToken);
+  await supabaseApi.withdrawLocationRetention(renewed.locationToken);
 
   assert.equal(renewed.sharing, true);
   assert.ok(renewed.locationToken && renewed.locationToken !== created.locationShareToken);
@@ -672,6 +722,10 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   assert.deepEqual(updateCall.options.body, {
     action: 'update', locationToken: created.locationShareToken, latitude: 14.62, longitude: 120.97, accuracyMeters: null,
   });
+  const startCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'start');
+  assert.equal(startCall.options.body.retainLastKnown, true);
+  const withdrawCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'withdraw');
+  assert.deepEqual(withdrawCall.options.body, { action: 'withdraw', locationToken: renewed.locationToken });
   const stored = JSON.parse(store.get('qralalay.public-request.qr-token-1'));
   assert.equal(stored.locationToken, renewed.locationToken);
 });

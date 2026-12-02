@@ -7,12 +7,18 @@ const { webcrypto } = require('node:crypto');
 const source = fs.readFileSync(path.join(__dirname, '../src/services/api.js'), 'utf8');
 let instance = 0;
 
-async function withApi(responses, run, { initialStorage = new Map(), configured = true } = {}) {
+async function requestStorageKey(token) {
+  const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return `qralalay.public-request.${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+async function withApi(responses, run, { initialStorage = new Map(), configured = true, storageWritable = true } = {}) {
   const envName = `__qralalayWebEnv${instance++}`;
   const previous = {
     env: globalThis[envName],
     fetch: globalThis.fetch,
     sessionStorage: globalThis.sessionStorage,
+    localStorage: globalThis.localStorage,
     crypto: globalThis.crypto,
   };
   const calls = [];
@@ -21,13 +27,15 @@ async function withApi(responses, run, { initialStorage = new Map(), configured 
     ? { VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'placeholder-public-key' }
     : {};
   globalThis.crypto = webcrypto;
-  globalThis.sessionStorage = {
+  const storageAdapter = {
     get length() { return storage.size; },
     getItem(key) { return storage.get(key) ?? null; },
-    setItem(key, value) { storage.set(key, value); },
+    setItem(key, value) { if (!storageWritable) throw new Error('storage blocked'); storage.set(key, value); },
     removeItem(key) { storage.delete(key); },
     key(index) { return [...storage.keys()][index] ?? null; },
   };
+  globalThis.sessionStorage = storageAdapter;
+  globalThis.localStorage = storageAdapter;
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options });
     const next = responses.shift();
@@ -48,11 +56,13 @@ async function withApi(responses, run, { initialStorage = new Map(), configured 
     globalThis[envName] = previous.env;
     globalThis.fetch = previous.fetch;
     globalThis.sessionStorage = previous.sessionStorage;
+    globalThis.localStorage = previous.localStorage;
     globalThis.crypto = previous.crypto;
   }
 }
 
 function response(data) { return { data }; }
+function requestNotFound() { return { ok: false, status: 404, body: { error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } } }; }
 
 test('public QR lookup calls the public Edge Function with the publishable key', async () => {
   await withApi([response({ active: true, barangayName: 'Synthetic Barangay' })], async (api, calls) => {
@@ -65,10 +75,19 @@ test('public QR lookup calls the public Edge Function with the publishable key',
   });
 });
 
+test('browser storage failure stops before sending so an uncertain retry cannot duplicate a request', async () => {
+  await withApi([], async (api, calls) => {
+    await assert.rejects(api.recordScanEvent('qr-token'), /no request was sent/i);
+    assert.equal(calls.length, 0);
+  }, { storageWritable: false });
+});
+
 test('public request retry reuses all capability keys and maps the Edge response', async () => {
+  const key = await requestStorageKey('qr-token');
   await withApi([
+    requestNotFound(),
     response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: '2030-01-01T00:00:00Z', locationToken: 'location-proof' }),
-    response({ status: 'new', joinedExisting: true, requestToken: 'request-proof', cancellableUntil: '2030-01-01T00:00:00Z', locationToken: 'location-proof' }),
+    response({ status: 'new', createdAt: '2026-12-02T02:00:00Z', cancellableUntil: '2030-01-01T00:00:00Z', cancelled: false }),
   ], async (api, calls, storage) => {
     const input = { bystanderNotes: 'Synthetic request', latitude: 14.5, longitude: 121.0, accuracyMeters: 6, locationDescription: 'Gate' };
     const first = await api.recordScanEvent('qr-token', input);
@@ -77,36 +96,108 @@ test('public request retry reuses all capability keys and maps the Edge response
       status: 'new', joined: false, cancelToken: 'request-proof',
       cancellableUntil: '2030-01-01T00:00:00Z', locationShareToken: 'location-proof',
     });
-    assert.equal(second.joined, true);
-    const firstBody = JSON.parse(calls[0].options.body);
-    const retryBody = JSON.parse(calls[1].options.body);
-    assert.deepEqual(retryBody, firstBody);
+    assert.equal(second.recovered, true);
+    assert.equal(second.cancelToken, first.cancelToken);
+    const firstBody = JSON.parse(calls[1].options.body);
     assert.equal(firstBody.token, 'qr-token');
     assert.equal(firstBody.publicNote, input.bystanderNotes);
     assert.equal(firstBody.locationDescription, 'Gate');
     assert.ok(firstBody.idempotencyKey && firstBody.requestToken && firstBody.locationToken);
     assert.equal(storage.size, 1);
-    assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/submit-assistance-request');
+    assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/public-assistance-status');
+    assert.equal(calls[1].url, 'https://example.supabase.co/functions/v1/submit-assistance-request');
+    assert.equal(calls[2].url, 'https://example.supabase.co/functions/v1/public-assistance-status');
+    assert.equal(calls.filter((call) => call.url.endsWith('/submit-assistance-request')).length, 1);
+  }, { initialStorage: new Map([[key, JSON.stringify({
+    idempotencyKey: 'stable-idempotency', requestToken: 'request-proof', locationToken: 'location-proof',
+  })]]) });
+});
+
+test('a valid saved request status is recovered without creating another submission', async () => {
+  const key = await requestStorageKey('qr-token');
+  const initialStorage = new Map([[key, JSON.stringify({
+    idempotencyKey: 'stable-idempotency', requestToken: 'request-proof', locationToken: 'location-proof',
+  })]]);
+  await withApi([response({ status: 'in_progress', cancellableUntil: null, cancelled: false })], async (api, calls) => {
+    const result = await api.recordScanEvent('qr-token', { bystanderNotes: 'retry should not be sent' });
+    assert.equal(result.recovered, true);
+    assert.equal(result.cancelToken, 'request-proof');
+    assert.equal(result.status, 'in_progress');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/public-assistance-status');
+  }, { initialStorage });
+});
+
+test('request preflight failure fails closed instead of risking a duplicate request', async () => {
+  await withApi([{ ok: false, status: 503, body: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable.' } } }], async (api, calls) => {
+    await assert.rejects(api.recordScanEvent('qr-token'), /Unavailable/);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /public-assistance-status$/);
   });
 });
 
-test('cancelling a public request removes only the matching browser capability', async () => {
+test('a separate browser session gets independent request capabilities for the same QR', async () => {
+  const bodies = [];
+  for (let index = 0; index < 2; index += 1) {
+    await withApi([
+      requestNotFound(),
+      response({ status: 'new', joinedExisting: false, requestToken: `request-${index}`, locationToken: `location-${index}` }),
+    ], async (api, calls) => {
+      await api.recordScanEvent('shared-qr-token');
+      bodies.push(JSON.parse(calls.find((call) => call.url.endsWith('/submit-assistance-request')).options.body));
+    });
+  }
+  assert.notEqual(bodies[0].idempotencyKey, bodies[1].idempotencyKey);
+  assert.notEqual(bodies[0].requestToken, bodies[1].requestToken);
+  assert.equal(bodies[0].token, bodies[1].token);
+});
+
+test('cancelling retains only the request capability so its final status can still be checked', async () => {
+  const qrOneKey = await requestStorageKey('qr-one');
+  const qrTwoKey = await requestStorageKey('qr-two');
   const initialStorage = new Map([
-    ['qralalay.public-request.qr-one', JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
-    ['qralalay.public-request.qr-two', JSON.stringify({ requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' })],
+    [qrOneKey, JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
+    [qrTwoKey, JSON.stringify({ requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' })],
   ]);
+  let statusStorage;
   await withApi([response({ cancelled: true })], async (api, calls, storage) => {
     assert.deepEqual(await api.cancelScan('request-one'), { cancelled: true });
-    assert.equal(storage.has('qralalay.public-request.qr-one'), false);
-    assert.equal(storage.has('qralalay.public-request.qr-two'), true);
+    const retainedReceipt = JSON.parse(storage.get(qrOneKey));
+    assert.equal(retainedReceipt.requestToken, 'request-one');
+    assert.equal(typeof retainedReceipt.terminalAt, 'number');
+    assert.deepEqual(JSON.parse(storage.get(qrTwoKey)),
+      { requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' });
     assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-one' });
     assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/cancel-assistance-request');
+    statusStorage = new Map(storage);
+  }, { initialStorage });
+
+  await withApi([response({ status: 'closed', cancelled: true })], async (api, calls, storage) => {
+    const saved = await api.getSavedPublicRequest('qr-one');
+    assert.deepEqual(saved, { requestToken: 'request-one', locationToken: null, retentionConsented: false });
+    const status = await api.getRequestStatus(saved.requestToken);
+    await api.retainPublicRequestStatus('qr-one');
+    assert.equal(status.cancelled, true);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-one' });
+    assert.equal(JSON.parse(storage.get(qrOneKey)).requestToken, 'request-one');
+  }, { initialStorage: statusStorage });
+});
+
+test('expired terminal request receipts are removed after seven days', async () => {
+  const key = await requestStorageKey('qr-token');
+  const initialStorage = new Map([[key, JSON.stringify({ requestToken: 'old-terminal-request', terminalAt: Date.now() - 8 * 24 * 60 * 60 * 1000 })]]);
+  await withApi([], async (api, calls, storage) => {
+    assert.equal(await api.getSavedPublicRequest('qr-token'), null);
+    assert.equal(storage.has(key), false);
+    assert.equal(calls.length, 0);
   }, { initialStorage });
 });
 
 test('a rejected cancellation preserves the browser capability and server error code', async () => {
+  const qrOneKey = await requestStorageKey('qr-one');
   const initialStorage = new Map([
-    ['qralalay.public-request.qr-one', JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
+    [qrOneKey, JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
   ]);
   await withApi([{ ok: false, status: 409, body: { error: { message: 'Assistance has progressed.', code: 'CANCELLATION_NOT_ALLOWED_PROGRESS' } } }], async (api, calls, storage) => {
     await assert.rejects(api.cancelScan('request-one'), (error) => {
@@ -114,8 +205,29 @@ test('a rejected cancellation preserves the browser capability and server error 
       assert.equal(error.code, 'CANCELLATION_NOT_ALLOWED_PROGRESS');
       return true;
     });
-    assert.equal(storage.has('qralalay.public-request.qr-one'), true);
+    assert.equal(storage.has(qrOneKey), true);
     assert.equal(JSON.parse(calls[0].options.body).requestToken, 'request-one');
+  }, { initialStorage });
+});
+
+test('location sharing records explicit last-known consent and supports capability-based withdrawal', async () => {
+  const qrTokenKey = await requestStorageKey('qr-token');
+  const initialStorage = new Map([
+    [qrTokenKey, JSON.stringify({
+      idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+    })],
+  ]);
+  await withApi([
+    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: false }),
+  ], async (api, calls, storage) => {
+    assert.deepEqual(await api.startLocationShare('location-proof', { retainLastKnown: true }), { ok: true, sharing: true });
+    assert.equal(JSON.parse(storage.get(qrTokenKey)).retainLastKnown, true);
+    assert.deepEqual(await api.withdrawLocationRetention('location-proof'), { ok: true, sharing: false });
+    assert.deepEqual(calls.map(({ url, options }) => [url, JSON.parse(options.body)]), [
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', retainLastKnown: true }],
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
+    ]);
   }, { initialStorage });
 });
 
@@ -128,8 +240,33 @@ test('request status uses only the browser-held request token', async () => {
   });
 });
 
-test('location updates use the private session token and renewal rotates it after fresh consent', async () => {
+test('a page reload restores the saved request capability and checks status without resubmitting', async () => {
+  const qrTokenKey = await requestStorageKey('qr-token');
+  const savedStorage = new Map([
+    [qrTokenKey, JSON.stringify({
+      idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+    })],
+  ]);
   await withApi([
+    response({ status: 'in_progress', createdAt: '2026-11-26T01:00:00Z', cancellableUntil: '2026-11-26T01:02:00Z', cancelled: false }),
+  ], async (api, calls, storage) => {
+    const saved = await api.getSavedPublicRequest('qr-token');
+    assert.deepEqual(saved, {
+      requestToken: 'request-proof', locationToken: 'location-proof', retentionConsented: false,
+    });
+    const status = await api.getRequestStatus(saved.requestToken);
+    assert.equal(status.status, 'in_progress');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/public-assistance-status');
+    assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-proof' });
+    assert.equal(storage.size, 1);
+  }, { initialStorage: savedStorage });
+});
+
+test('location updates use the private session token and renewal rotates it after fresh consent', async () => {
+  const qrTokenKey = await requestStorageKey('qr-token');
+  await withApi([
+    requestNotFound(),
     response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: null, locationToken: 'location-proof' }),
     response({ ok: true, sharing: true }),
     response({ ok: true, sharing: true }),
@@ -147,12 +284,14 @@ test('location updates use the private session token and renewal rotates it afte
     assert.equal(renewed.sharing, true);
     assert.ok(renewed.locationToken);
     assert.notEqual(renewed.locationToken, 'location-proof');
-    assert.deepEqual(JSON.parse(calls[2].options.body), {
+    const updateCall = calls.find(({ options }) => JSON.parse(options.body).action === 'update');
+    assert.deepEqual(JSON.parse(updateCall.options.body), {
       action: 'update', locationToken: 'location-proof', latitude: 14.6, longitude: 120.97, accuracyMeters: 15,
     });
-    assert.deepEqual(JSON.parse(calls[5].options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken });
-    assert.equal(JSON.parse(storage.get('qralalay.public-request.qr-token')).locationToken, renewed.locationToken);
-  }, { initialStorage: new Map([['qralalay.public-request.qr-token', JSON.stringify({ requestToken: 'request-proof', idempotencyKey: 'idempotency-proof', locationToken: 'location-proof' })]]) });
+    const renewalCall = calls.find(({ options }) => JSON.parse(options.body).action === 'renew');
+    assert.deepEqual(JSON.parse(renewalCall.options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken });
+    assert.equal(JSON.parse(storage.get(qrTokenKey)).locationToken, renewed.locationToken);
+  }, { initialStorage: new Map([[qrTokenKey, JSON.stringify({ requestToken: 'request-proof', idempotencyKey: 'idempotency-proof', locationToken: 'location-proof' })]]) });
 });
 
 test('public API preserves Edge Function error code and HTTP status', async () => {

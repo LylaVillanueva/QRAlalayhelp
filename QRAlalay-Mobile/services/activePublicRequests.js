@@ -6,9 +6,15 @@ const recordKey = (id) => `qralalay.activePublicRequest.v1.${String(id).replace(
 function validSession(value) {
   return value && typeof value === 'object'
     && typeof value.id === 'string' && value.id.length >= 40
-    && typeof value.qrToken === 'string' && value.qrToken.length >= 32
     && typeof value.requestToken === 'string' && value.requestToken.length >= 40
-    && typeof value.ownerId === 'string';
+    && typeof value.ownerId === 'string'
+    && (value.terminal === true || (typeof value.qrToken === 'string' && value.qrToken.length >= 32));
+}
+
+function receiptWithinRetention(value) {
+  if (value?.terminal !== true) return true;
+  const timestamp = Date.parse(value.terminalAt || value.savedAt || '');
+  return Number.isFinite(timestamp) && Date.now() - timestamp < 7 * 24 * 60 * 60 * 1000;
 }
 
 export function createActivePublicRequestStore(storage) {
@@ -21,7 +27,7 @@ export function createActivePublicRequestStore(storage) {
           try { return JSON.parse(await storage.getItem(recordKey(entry.id)) || 'null'); }
           catch { return null; }
         }));
-      return records.filter(validSession);
+      return records.filter((value) => validSession(value) && receiptWithinRetention(value));
     } catch { return []; }
   }
 
@@ -48,6 +54,11 @@ export function createActivePublicRequestStore(storage) {
     },
     async get(id, ownerId) {
       const item = (await readAll()).find((candidate) => candidate.id === id && candidate.ownerId === ownerId);
+      return item || null;
+    },
+    async findActiveForQr(qrToken, ownerId) {
+      const item = (await readAll()).find((candidate) => candidate.ownerId === ownerId
+        && candidate.terminal !== true && candidate.qrToken === qrToken);
       return item || null;
     },
     async save(item) {

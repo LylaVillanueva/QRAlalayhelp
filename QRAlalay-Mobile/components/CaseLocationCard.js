@@ -21,6 +21,7 @@ function locationKey(location) {
 }
 
 function locationState(location) {
+  if (String(location?.locationStatus || '').toLowerCase() === 'last_known') return 'last_known';
   const value = String(location?.state || '').toLowerCase();
   if (value === 'stopped' || value === 'expired' || value === 'closed') return 'stopped';
   if (value === 'stale' || value === 'active' || value === 'live') {
@@ -36,7 +37,7 @@ function locationState(location) {
 }
 
 function hasUsableCoordinates(location) {
-  return hasCoordinates(location) && (location?.source === 'scan' || ['live', 'stale'].includes(locationState(location)));
+  return hasCoordinates(location) && (location?.source === 'scan' || ['live', 'stale', 'last_known'].includes(locationState(location)));
 }
 
 function stateLabel(location) {
@@ -44,6 +45,7 @@ function stateLabel(location) {
   const state = locationState(location);
   if (state === 'live') return 'Live';
   if (state === 'stale') return 'Stale';
+  if (state === 'last_known') return 'Sharing stopped · last known';
   if (state === 'stopped') return 'Stopped';
   return 'Unavailable';
 }
@@ -121,7 +123,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
 
   const sessionLocations = useMemo(() => locations.map((location) => ({ ...location, source: 'share' })), [locations]);
   const hasSharedCoordinate = sessionLocations.some((location) => hasUsableCoordinates(location)
-    && ['live', 'stale'].includes(locationState(location)));
+    && ['live', 'stale', 'last_known'].includes(locationState(location)));
   const scanLocation = useMemo(() => {
     const latitude = allowRequesterLocations ? alert.scan_latitude : (alert.scan_latitude ?? alert.mapLatitude);
     const longitude = allowRequesterLocations ? alert.scan_longitude : (alert.scan_longitude ?? alert.mapLongitude);
@@ -146,6 +148,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const latestLocation = useMemo(() => mapLocations
     .filter((location) => location.source !== 'scan' && ['live', 'stale'].includes(locationState(location)))
     .sort((left, right) => Date.parse(right.lastSharedAt || '') - Date.parse(left.lastSharedAt || ''))[0]
+    || mapLocations.find((location) => location.source !== 'scan' && locationState(location) === 'last_known')
     || mapLocations.find((location) => location.source === 'scan')
     || mapLocations[0] || null, [mapLocations]);
   const selectedLocation = displayLocations.find((location) => locationKey(location) === selectedKey)
@@ -237,7 +240,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       {mapLocations.map((location) => {
         const state = locationState(location);
         const selected = locationKey(location) === locationKey(selectedLocation);
-        const pinColor = location.source === 'scan' ? colors.textSecondary
+        const pinColor = location.source === 'scan' || state === 'last_known' ? colors.textSecondary
           : state === 'live' ? colors.successInk : colors.warningInk;
         return <NativeMarker
           key={locationKey(location)}

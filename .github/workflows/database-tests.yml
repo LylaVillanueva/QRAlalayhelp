@@ -28,13 +28,13 @@ jobs:
           set -euo pipefail
           migration_count=$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           test -z "${SUPABASE_ACCESS_TOKEN:-}"
-          test "$migration_count" -eq 23
+          test "$migration_count" -eq 24
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261125_workflow_security.test.sql | head -1)" -eq 42
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_guardian_approval_and_resend.test.sql | head -1)" -eq 34
           test "$(sed -n 's/^SELECT plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_multiple_requesters.test.sql | head -1)" -eq 39
-          test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_case_requester_locations.test.sql | head -1)" -eq 18
+          test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_case_requester_locations.test.sql | head -1)" -eq 37
       - name: Start isolated Supabase stack and apply all migrations
         run: |
           set -euo pipefail
@@ -81,7 +81,7 @@ jobs:
           migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
-          test "$migration_count" -eq 23
+          test "$migration_count" -eq 24
           test "$applied" -eq "$migration_count"
       - name: Run resident and QR export assertions (46)
         run: |
@@ -113,12 +113,12 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/qralalay-backend"
           supabase test db supabase/tests/database/20261202_multiple_requesters.test.sql
-      - name: Run role-scoped multi-requester location list assertions (18)
+      - name: Run role-scoped requester location retention and authorization assertions (37)
         run: |
           cd "$RUNNER_TEMP/qralalay-backend"
           supabase test db supabase/tests/database/20261202_case_requester_locations.test.sql
       - name: Run QR encryption and Edge Function contract tests
-        run: deno test --allow-env QRAlalay-Backend/supabase/functions/_shared/qr-token-crypto.test.ts QRAlalay-Backend/supabase/functions/_shared/qr-functions.test.ts QRAlalay-Backend/supabase/functions/_shared/guardian-invitation-resend.test.ts
+        run: deno test --allow-env QRAlalay-Backend/supabase/functions/_shared/qr-token-crypto.test.ts QRAlalay-Backend/supabase/functions/_shared/qr-functions.test.ts QRAlalay-Backend/supabase/functions/_shared/guardian-invitation-resend.test.ts QRAlalay-Backend/supabase/functions/location-share/handler.test.ts
       - name: Stop isolated Supabase stack
         if: always()
         run: supabase stop --workdir "$RUNNER_TEMP/qralalay-backend"

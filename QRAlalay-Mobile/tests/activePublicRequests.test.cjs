@@ -57,3 +57,16 @@ test('active request store retains multiple sessions and ignores malformed entri
   await storage.setItem('qralalay.activePublicRequest.v1.bad', JSON.stringify({ id: 'bad' }));
   assert.deepEqual(await store.list('user'), []);
 });
+
+test('rescanning finds the active request for the same owner and QR, but not a terminal receipt', async () => {
+  const storage = storageFixture();
+  globalThis.__activeRequestTestStorage = storage;
+  const { createActivePublicRequestStore } = await import(moduleUrl);
+  const store = createActivePublicRequestStore(storage);
+  const item = { id: 'r'.repeat(48), ownerId: 'guest', qrToken: 'q'.repeat(40), requestToken: 'r'.repeat(48), locationShareToken: 'l'.repeat(48) };
+  await store.save(item);
+  assert.equal((await store.findActiveForQr(item.qrToken, 'guest')).id, item.id);
+  await store.update(item.id, 'guest', { terminal: true, terminalAt: new Date().toISOString(), cancelled: true });
+  assert.equal(await store.findActiveForQr(item.qrToken, 'guest'), null);
+  assert.equal((await store.get(item.id, 'guest')).cancelled, true);
+});

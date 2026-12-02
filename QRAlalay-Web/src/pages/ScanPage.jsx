@@ -39,6 +39,7 @@ export default function ScanPage({ token }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [cancelMessage, setCancelMessage] = useState(null);
+  const submissionLock = useRef(false);
   const checkingRef = useRef(false);
   const requestForm = useRef(null);
   const [locationShareState, setLocationShareState] = useState('off'); // off | active | paused | stale | stopped | unavailable
@@ -117,15 +118,16 @@ export default function ScanPage({ token }) {
         didRenew = true;
         setResult((current) => (current ? { ...current, locationShareToken: locationToken } : current));
       }
-      let started = await api.startLocationShare(locationToken);
+      let started = await api.startLocationShare(locationToken, { retainLastKnown: true });
       if (!started?.sharing && !didRenew) {
         const rotated = await api.renewLocationShare(token, request.cancelToken);
         if (!rotated?.sharing || !rotated.locationToken) { setLocationShareState('stopped'); return; }
         locationToken = rotated.locationToken;
         setResult((current) => (current ? { ...current, locationShareToken: locationToken } : current));
-        started = await api.startLocationShare(locationToken);
+        started = await api.startLocationShare(locationToken, { retainLastKnown: true });
       }
       if (!started?.sharing) { setLocationShareState('stopped'); return; }
+      setResult((current) => (current ? { ...current, retentionConsented: true } : current));
       setLocationShareState('active');
       startHeartbeat(locationToken);
       if (initialPosition?.shared && initialPosition.latitude != null && initialPosition.longitude != null) {
@@ -173,11 +175,27 @@ export default function ScanPage({ token }) {
   const load = useCallback(() => {
     let active = true;
     setPhase('loading');
+    setStatus(null);
+    setStatusError(null);
+    setResult(null);
     api.getPublicQrView(token)
-      .then((data) => {
+      .then(async (data) => {
         if (!active) return;
         if (data && data.active === false) { setPhase('invalid'); return; }
         setCard(data || {});
+        const savedRequest = await api.getSavedPublicRequest(token);
+        if (savedRequest?.requestToken) {
+          setResult({
+            joined: false,
+            recovered: true,
+            cancelToken: savedRequest.requestToken,
+            cancellableUntil: null,
+            locationShareToken: savedRequest.locationToken,
+            retentionConsented: savedRequest.retentionConsented,
+          });
+          setPhase('sent');
+          return;
+        }
         setPhase('ready');
       })
       .catch((error) => { if (active) setPhase(classifyLoadError(error)); });
@@ -203,10 +221,11 @@ export default function ScanPage({ token }) {
     try {
       const latest = await api.getRequestStatus(requestToken);
       setStatus({ ...latest, checkedAt: new Date() });
+      setResult((current) => current ? { ...current, cancellableUntil: latest.cancellableUntil } : current);
       if (latest?.cancelled || latest?.status === 'closed') {
         clearLocationWatcher();
         setLocationShareState('stopped');
-        api.clearPublicRequest(token);
+        await api.retainPublicRequestStatus(token);
       }
     } catch (error) {
       setStatusError(friendlyRequestError(error, t));
@@ -259,32 +278,51 @@ export default function ScanPage({ token }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (submitStep) return;
+    if (submissionLock.current || submitStep) return;
+    submissionLock.current = true;
     setSubmitError(null);
-    if (!shareLocation) { await sendRequest(null, false); return; }
-    setSubmitStep('locating');
-    setLocationAttempt('requesting');
-    const attempt = await getCurrentPosition();
-    if (attempt.status !== 'acquired' || !attempt.position) {
-      setLocationAttempt(attempt.status);
-      setSubmitStep(null);
-      return;
+    try {
+      if (!shareLocation) { await sendRequest(null, false); return; }
+      setSubmitStep('locating');
+      setLocationAttempt('requesting');
+      const attempt = await getCurrentPosition();
+      if (attempt.status !== 'acquired' || !attempt.position) {
+        setLocationAttempt(attempt.status);
+        setSubmitStep(null);
+        return;
+      }
+      setLocationAttempt('acquired');
+      await sendRequest(attempt.position, true);
+    } finally {
+      submissionLock.current = false;
     }
-    setLocationAttempt('acquired');
-    await sendRequest(attempt.position, true);
   }
 
   function continueWithoutLocation() {
-    void sendRequest(null, false);
+    if (submissionLock.current) return;
+    submissionLock.current = true;
+    void sendRequest(null, false).finally(() => { submissionLock.current = false; });
   }
 
   async function cancel() {
     if (cancelling || !result?.cancelToken) return;
+    if (!window.confirm('Cancel this assistance request? The barangay may already have been notified.')) return;
     setCancelling(true);
     setCancelMessage(null);
     try {
       const response = await api.cancelScan(result.cancelToken);
-      if (response?.cancelled) { clearLocationWatcher(); setLocationShareState('stopped'); setPhase('cancelled'); }
+      if (response?.cancelled) {
+        clearLocationWatcher();
+        setLocationShareState('stopped');
+        setStatus({ status: status?.status || result?.status || null, cancelled: true, checkedAt: new Date() });
+        try {
+          const latest = await api.getRequestStatus(result.cancelToken);
+          setStatus({ ...latest, checkedAt: new Date() });
+        } catch {
+          setStatusError('Your request was cancelled, but the case outcome could not be refreshed. Use Check status to retry.');
+        }
+        setCancelMessage('Your assistance request was cancelled. The case may remain active if another requester is still involved.');
+      }
       else {
         setResult((current) => ({ ...current, cancellableUntil: null }));
         setCancelMessage(t('cannotCancel'));
@@ -293,6 +331,23 @@ export default function ScanPage({ token }) {
       setCancelMessage(friendlyRequestError(error, t));
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function withdrawLocationRetention() {
+    const locationToken = result?.locationShareToken;
+    if (!locationToken || !window.confirm('Stop location updates and delete the latest precise location now?')) return;
+    clearLocationWatcher();
+    try {
+      const response = await api.withdrawLocationRetention(locationToken);
+      if (!response?.ok) throw new Error('The server did not confirm location deletion.');
+      setLocationShareState('stopped');
+      setLocation(null);
+      setResult((current) => current ? { ...current, retentionConsented: false } : current);
+      setCancelMessage('Location sharing stopped and the latest precise location was deleted.');
+    } catch {
+      setLocationShareState('stale');
+      setCancelMessage('Could not confirm deletion. Check your connection and try again.');
     }
   }
 
@@ -359,21 +414,22 @@ export default function ScanPage({ token }) {
       <PageLayout protectFlow>
         <h1 className="page-title">{t('sentTitle')}</h1>
         <Notice tone="success" live>
-          <p>{result?.joined ? t('joinedBody') : t('sentBody')}</p>
+          <p>{result?.recovered ? 'This browser already has an active request for this QR. The existing request is restored here; no new request was created.' : result?.joined ? t('joinedBody') : t('sentBody')}</p>
         </Notice>
 
         <section className="card" aria-labelledby="location-result">
           <h2 id="location-result" className="card-title"><Icon name="location" /> {locationShareState === 'active' ? 'Live location sharing is on' : locationShareState === 'paused' ? 'Location updates paused while this tab is hidden' : locationShareState === 'stale' ? 'Location is stale or temporarily unavailable' : locationShareState === 'stopped' ? 'Location sharing has ended' : location?.shared ? t('locationShared') : t('locationNotShared')}</h2>
           <p className="helper-text">
-          {locationShareState === 'active' ? 'Your device location is sent only while this page is visible and the session is active. You can stop sharing at any time.' : locationShareState === 'stopped' ? 'Location sharing has ended. QRAlalay is no longer receiving your location updates.' : location?.shared
+          {locationShareState === 'active' ? 'Your device location is sent only while this page is visible and the session is active. You can stop sharing at any time.' : locationShareState === 'stopped' ? (result?.retentionConsented ? 'Live updates have stopped. Authorized officials, assigned responders, and a verified linked guardian may see the latest location until the original 30-minute session expires. You can delete it now.' : 'Location sharing has ended and no further updates are being sent.') : location?.shared
               ? `${t('locationAccuracy', { m: location.accuracy })} This is your device location, not necessarily the resident’s exact location.`
               : location?.reason && location.reason !== 'opted_out' ? t(`location_${location.reason}`) : location?.denied ? t('locationDenied') : t('locationOptedOut')}
           </p>
           {['active', 'stale', 'paused'].includes(locationShareState) ? <button type="button" className="button button--neutral" onClick={stopLocationSharing}>Stop Sharing Location</button>
             : <button type="button" className="button button--secondary" onClick={() => {
-              if (['stopped', 'off'].includes(locationShareState) && !window.confirm('Share your location to help barangay personnel and the assigned responder find you and the resident. Your location will be shared temporarily during this assistance request. You can stop sharing at any time.')) return;
+              if (['stopped', 'off'].includes(locationShareState) && !window.confirm('Share your location to help authorized staff and the assigned responder. The latest point may remain visible for no longer than the original 30-minute session after sharing stops. You can delete it at any time.')) return;
               startLocationSharing({ renewed: locationShareState === 'stopped' });
             }}>Start Sharing Location</button>}
+          {result?.retentionConsented && <button type="button" className="button button--neutral" onClick={withdrawLocationRetention}>Stop sharing and delete my latest location</button>}
           {location?.updatedAt && <p className="helper-text">Last sent: {location.updatedAt.toLocaleString()}</p>}
         </section>
 
@@ -381,6 +437,7 @@ export default function ScanPage({ token }) {
           <h2 id="status-heading" className="card-title"><Icon name="clock" /> {t('statusTitle')}</h2>
           {stage ? <>
             <p className={`stage stage--${stage}`}>{t(`stage_${stage}`)}</p>
+            {status?.cancelled && status?.status && <p className="helper-text">Case status: {t(`stage_${status.status}`)}</p>}
             <p className="helper-text">{t(`stageHint_${stage}`)}</p>
             <p className="helper-text">{t('statusCheckedAt', { time: status.checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>
           </> : <p className="helper-text">{t('statusUnknown')}</p>}
@@ -390,14 +447,14 @@ export default function ScanPage({ token }) {
           </button>
         </section>
 
-        {secondsLeft > 0 ? (
+        {!status?.cancelled && stage !== 'closed' && (!result?.cancellableUntil || Date.parse(result.cancellableUntil) > Date.now()) ? (
           <section className="card">
             <button type="button" className="button button--neutral" onClick={cancel} disabled={cancelling}>
-              <Icon name="close" /> {cancelling ? t('cancelling') : t('cancelRequest', { s: secondsLeft })}
+              <Icon name="close" /> {cancelling ? t('cancelling') : result?.cancellableUntil ? t('cancelRequest', { s: secondsLeft }) : 'Cancel Request'}
             </button>
             <p className="helper-text">{t('cancelHint')}</p>
           </section>
-        ) : stage !== 'closed' && (!result?.cancellableUntil || Date.parse(result.cancellableUntil) <= Date.now()) && <Notice tone="warning" title={t('cancelExpired')} />}
+        ) : !status?.cancelled && stage !== 'closed' && result?.cancellableUntil && Date.parse(result.cancellableUntil) <= Date.now() && <Notice tone="warning" title={t('cancelExpired')} />}
         {cancelMessage && <Notice tone="warning" title={cancelMessage} role="alert" />}
 
         <CallActions contacts={card?.contacts || []} />
@@ -430,11 +487,11 @@ export default function ScanPage({ token }) {
         <div className="checkbox-field">
           <input id="share-location" type="checkbox" checked={shareLocation} onChange={(event) => { setShareLocation(event.target.checked); setLocationAttempt(null); }} aria-describedby="share-location-hint" />
           <label htmlFor="share-location">
-            <span className="checkbox-field__label"><Icon name="location" size={20} /> {t('shareLocationLabel')}</span>
+            <span className="checkbox-field__label"><Icon name="location" size={20} /> I consent to share my device location and retain its latest point for no longer than the original 30-minute session.</span>
             <span id="share-location-hint" className="helper-text">{t('shareLocationHint')}</span>
           </label>
         </div>
-        <p className="helper-text">Share your location to help barangay personnel and the assigned responder find you and the resident. Your location will be shared temporarily during this assistance request. You can stop sharing at any time. Continue without location to send the request without sharing your device position.</p>
+        <p className="helper-text">Your device location is optional and is not a confirmed resident location. If you share it, authorized officials, assigned responders, and verified linked guardians may see the latest point. After sharing stops, that point may remain visible only until the original 30-minute session expires. You can withdraw consent and delete it at any time. Continue without location to send the request without sharing your device position.</p>
 
         {locationAttempt === 'requesting' && <p className="helper-text" role="status">{t('location_requesting')}</p>}
         {locationAttempt && !['acquired', 'requesting'].includes(locationAttempt) && (

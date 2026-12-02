@@ -448,9 +448,21 @@ enabled = true
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
 
-# Public bearer-capability endpoint: the Edge Function validates Origin,
-# applies IP quotas, and accepts only high-entropy per-request location tokens.
-# Authenticated staff functions retain the default JWT verification.
+# These public QR workflows accept a publishable key at the gateway, then
+# enforce capability ownership, Origin policy, and rate limits in the handler.
+[functions.public-qr-view]
+verify_jwt = false
+
+[functions.submit-assistance-request]
+verify_jwt = false
+
+[functions.public-assistance-status]
+verify_jwt = false
+
+[functions.cancel-assistance-request]
+verify_jwt = false
+
+# The location bearer-capability handler validates Origin and token scope.
 [functions.location-share]
 verify_jwt = false
 

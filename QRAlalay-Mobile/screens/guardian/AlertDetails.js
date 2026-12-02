@@ -53,7 +53,7 @@ export default function AlertDetails({ route, navigation }) {
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        <CaseLocationCard alert={alert} />
+        <CaseLocationCard alert={alert} allowRequesterLocations={account?.role === 'guardian'} />
         
         <Text style={styles.section}>Reported By</Text>
         <View style={styles.card}><View style={styles.iconRow}>
