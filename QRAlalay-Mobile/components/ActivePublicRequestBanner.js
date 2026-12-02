@@ -41,10 +41,13 @@ export default function ActivePublicRequestBanner({ navigation, ownerId }) {
     if (!request.locationShareToken || stoppingId) return;
     setStoppingId(request.id);
     try {
-      await api.stopLocationShare(request.locationShareToken);
+      const response = await api.stopLocationShare(request.locationShareToken);
+      if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       await activePublicRequests.update(request.id, ownerId, { locationState: 'stopped' });
       setRequests(await activePublicRequests.list(ownerId));
-      Alert.alert('Location sharing stopped', 'QRAlalay will no longer receive updates from this device for this request.');
+      Alert.alert('Location sharing stopped', request.locationRetentionConsented
+        ? 'QRAlalay will no longer receive GPS updates from this device for this request. The latest point may remain available to authorized assistance personnel until the original 30-minute session expires.'
+        : 'QRAlalay will no longer receive GPS updates from this device for this request.');
     } catch {
       Alert.alert('Could not stop sharing', 'QRAlalay could not confirm that sharing stopped. Reopen the request when your connection is available. The session expires automatically.');
     } finally { setStoppingId(null); }

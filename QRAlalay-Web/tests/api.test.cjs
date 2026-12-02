@@ -220,12 +220,15 @@ test('location sharing records explicit last-known consent and supports capabili
   await withApi([
     response({ ok: true, sharing: true }),
     response({ ok: true, sharing: false }),
+    response({ ok: true, sharing: false }),
   ], async (api, calls, storage) => {
     assert.deepEqual(await api.startLocationShare('location-proof', { retainLastKnown: true }), { ok: true, sharing: true });
     assert.equal(JSON.parse(storage.get(qrTokenKey)).retainLastKnown, true);
+    assert.deepEqual(await api.stopLocationShare('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(await api.withdrawLocationRetention('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(calls.map(({ url, options }) => [url, JSON.parse(options.body)]), [
       ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', retainLastKnown: true }],
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'stop', locationToken: 'location-proof' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
     ]);
   }, { initialStorage });

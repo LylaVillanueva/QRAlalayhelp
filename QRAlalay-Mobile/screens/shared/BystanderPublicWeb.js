@@ -245,11 +245,18 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
 
   async function stopLocationSharing() {
     const locationToken = result?.locationShareToken;
+    if (!locationToken || typeof api.stopLocationShare !== 'function') return;
     clearLocationWatcher();
     try {
-      if (locationToken && typeof api.stopLocationShare === 'function') await api.stopLocationShare(locationToken);
+      const response = await api.stopLocationShare(locationToken);
+      if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       setLocationShareState('stopped');
       if (result?.cancelToken) await activePublicRequests.update(result.cancelToken, ownerId, { locationState: 'stopped' });
+      const confirmation = result?.locationRetentionConsented
+        ? 'No new GPS coordinates will be sent. Authorized assistance personnel may see the latest point until the original 30-minute session expires.'
+        : 'No new GPS coordinates will be sent.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(confirmation);
+      else Alert.alert('Location sharing stopped', confirmation);
     } catch {
       setLocationShareState('stale');
       Alert.alert('Could not confirm that sharing stopped', 'Check your connection and try again. The session expires automatically after 30 minutes.');
@@ -258,7 +265,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
 
   async function withdrawLocationRetention() {
     if (!result?.locationShareToken) return;
-    const message = 'Stop live updates and delete the latest precise location now?';
+    const message = 'Withdraw permission to retain your location and delete the latest precise point now? Any remaining live updates will also stop.';
     const withdraw = async () => {
       clearLocationWatcher();
       try {
@@ -279,9 +286,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (window.confirm(message)) void withdraw();
       return;
     }
-    Alert.alert('Delete latest location?', message, [
+    Alert.alert('Withdraw retention consent?', message, [
       { text: 'Keep location', style: 'cancel' },
-      { text: 'Stop and delete', style: 'destructive', onPress: () => void withdraw() },
+      { text: 'Withdraw and delete', style: 'destructive', onPress: () => void withdraw() },
     ]);
   }
 
@@ -422,7 +429,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
               } else startLocationSharing(result);
             }}><Text style={styles.secondaryText}>Start Sharing Location</Text></TouchableOpacity>}
           {result?.locationRetentionConsented && <TouchableOpacity style={styles.shareCardButton} onPress={withdrawLocationRetention}>
-            <Text style={styles.secondaryText}>Stop sharing and delete my latest location</Text>
+            <Text style={styles.secondaryText}>Withdraw retention consent and delete my latest location</Text>
           </TouchableOpacity>}
         </View>}
         {status ? <Text style={styles.body}>Status: {status.cancelled ? 'Cancelled' : PUBLIC_STATUS[status.status] || 'Received'}</Text> : null}

@@ -39,6 +39,7 @@ export default function ScanPage({ token }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [cancelMessage, setCancelMessage] = useState(null);
+  const [locationActionMessage, setLocationActionMessage] = useState(null);
   const submissionLock = useRef(false);
   const checkingRef = useRef(false);
   const requestForm = useRef(null);
@@ -145,12 +146,20 @@ export default function ScanPage({ token }) {
 
   async function stopLocationSharing() {
     const locationToken = locationTokenRef.current || result?.locationShareToken;
+    if (!locationToken) return;
     clearLocationWatcher();
+    setLocationActionMessage(null);
+    setCancelMessage(null);
     try {
-      if (locationToken) await api.stopLocationShare(locationToken);
+      const response = await api.stopLocationShare(locationToken);
+      if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       setLocationShareState('stopped');
+      setLocationActionMessage(result?.retentionConsented
+        ? 'Location sharing stopped. This page will send no more coordinates. The latest point may remain available to authorized assistance personnel until the original 30-minute session expires.'
+        : 'Location sharing stopped. This page will send no more coordinates.');
     } catch {
       setLocationShareState('stale');
+      setLocationActionMessage(null);
       setCancelMessage('Stop was not confirmed. Updates may continue until the 30-minute session expires; check your connection and try again.');
     }
   }
@@ -336,15 +345,16 @@ export default function ScanPage({ token }) {
 
   async function withdrawLocationRetention() {
     const locationToken = result?.locationShareToken;
-    if (!locationToken || !window.confirm('Stop location updates and delete the latest precise location now?')) return;
+    if (!locationToken || !window.confirm('Withdraw permission to retain your location and delete the latest precise point now? Any remaining live updates will also stop.')) return;
     clearLocationWatcher();
+    setLocationActionMessage(null);
     try {
       const response = await api.withdrawLocationRetention(locationToken);
       if (!response?.ok) throw new Error('The server did not confirm location deletion.');
       setLocationShareState('stopped');
       setLocation(null);
       setResult((current) => current ? { ...current, retentionConsented: false } : current);
-      setCancelMessage('Location sharing stopped and the latest precise location was deleted.');
+      setLocationActionMessage('Retention consent withdrawn. The latest precise location was deleted.');
     } catch {
       setLocationShareState('stale');
       setCancelMessage('Could not confirm deletion. Check your connection and try again.');
@@ -424,12 +434,13 @@ export default function ScanPage({ token }) {
               ? `${t('locationAccuracy', { m: location.accuracy })} This is your device location, not necessarily the resident’s exact location.`
               : location?.reason && location.reason !== 'opted_out' ? t(`location_${location.reason}`) : location?.denied ? t('locationDenied') : t('locationOptedOut')}
           </p>
+          {locationActionMessage && <Notice tone="success" role="status"><p>{locationActionMessage}</p></Notice>}
           {['active', 'stale', 'paused'].includes(locationShareState) ? <button type="button" className="button button--neutral" onClick={stopLocationSharing}>Stop Sharing Location</button>
             : <button type="button" className="button button--secondary" onClick={() => {
               if (['stopped', 'off'].includes(locationShareState) && !window.confirm('Share your location to help authorized staff and the assigned responder. The latest point may remain visible for no longer than the original 30-minute session after sharing stops. You can delete it at any time.')) return;
               startLocationSharing({ renewed: locationShareState === 'stopped' });
             }}>Start Sharing Location</button>}
-          {result?.retentionConsented && <button type="button" className="button button--neutral" onClick={withdrawLocationRetention}>Stop sharing and delete my latest location</button>}
+          {result?.retentionConsented && <button type="button" className="button button--neutral" onClick={withdrawLocationRetention}>Withdraw retention consent and delete my latest location</button>}
           {location?.updatedAt && <p className="helper-text">Last sent: {location.updatedAt.toLocaleString()}</p>}
         </section>
 
