@@ -84,6 +84,27 @@ test('case location is retrieved only through the authorized case RPC', async ()
   assert.deepEqual(mock.calls[0], { rpc: 'get_case_live_location', args: { p_case_id: 'case-1' } });
 });
 
+test('requester locations use the role-scoped RPC and map only display fields', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [
+      { requester_number: 1, active_request_count: 2, sharing_status: 'live', latitude: 14.6, longitude: 120.97,
+        accuracy_meters: 12, last_shared_at: '2026-12-02T02:00:00Z', expires_at: '2026-12-02T02:30:00Z' },
+      { requester_number: 2, active_request_count: 2, sharing_status: 'stale', latitude: 14.61, longitude: 120.98,
+        accuracy_meters: 18, last_shared_at: '2026-12-02T01:55:00Z', expires_at: '2026-12-02T02:25:00Z', request_token_hash: 'must-not-map' },
+    ], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.listCaseRequestLocations('case-1'), [
+    { requesterNumber: 1, activeRequestCount: 2, state: 'live', latitude: 14.6, longitude: 120.97,
+      accuracyMeters: 12, lastSharedAt: '2026-12-02T02:00:00Z', expiresAt: '2026-12-02T02:30:00Z' },
+    { requesterNumber: 2, activeRequestCount: 2, state: 'stale', latitude: 14.61, longitude: 120.98,
+      accuracyMeters: 18, lastSharedAt: '2026-12-02T01:55:00Z', expiresAt: '2026-12-02T02:25:00Z' },
+  ]);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } }]);
+});
+
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
   const mock = exportFixture(200, { residentId: 'resident-1' });
   const { supabaseApi } = await loadSupabaseApi(mock);

@@ -492,6 +492,20 @@ export const supabaseApi = {
     };
   },
 
+  async listCaseRequestLocations(caseId) {
+    const result = await rpc('list_case_request_locations', { p_case_id: caseId });
+    return rows(result).map((row) => ({
+      requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
+      activeRequestCount: Number(row.active_request_count || 0),
+      state: row.sharing_status,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracyMeters: row.accuracy_meters,
+      lastSharedAt: row.last_shared_at,
+      expiresAt: row.expires_at,
+    }));
+  },
+
   async listAuditLogs() {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
   },
