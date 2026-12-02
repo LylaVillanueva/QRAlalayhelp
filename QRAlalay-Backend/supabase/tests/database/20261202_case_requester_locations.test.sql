@@ -28,12 +28,12 @@ values('f5500000-0000-4000-8000-000000000001','f2200000-0000-4000-8000-000000000
   'f4400000-0000-4000-8000-000000000001','new','f6600000-0000-4000-8000-000000000001',14.6001,120.9701,11,now());
 insert into qralalay.case_request_credentials(idempotency_key,case_id,request_token_hash,location_token_hash,payload_hash,created_at)
 values
-  ('f6600000-0000-4000-8000-000000000001','f5500000-0000-4000-8000-000000000001',repeat('1',64),repeat('a',64),repeat('b',64),now()-interval '4 minutes'),
-  ('f6600000-0000-4000-8000-000000000002','f5500000-0000-4000-8000-000000000001',repeat('2',64),repeat('c',64),repeat('d',64),now()-interval '3 minutes'),
-  ('f6600000-0000-4000-8000-000000000003','f5500000-0000-4000-8000-000000000001',repeat('3',64),repeat('e',64),repeat('f',64),now()-interval '2 minutes'),
-  ('f6600000-0000-4000-8000-000000000004','f5500000-0000-4000-8000-000000000001',repeat('4',64),repeat('0',64),repeat('9',64),now()-interval '1 minute'),
-  ('f6600000-0000-4000-8000-000000000005','f5500000-0000-4000-8000-000000000001',repeat('5',64),repeat('5',64),repeat('5',64),now()-interval '5 minutes'),
-  ('f6600000-0000-4000-8000-000000000006','f5500000-0000-4000-8000-000000000001',repeat('6',64),repeat('6',64),repeat('6',64),now()-interval '6 minutes');
+  ('f6600000-0000-4000-8000-000000000001','f5500000-0000-4000-8000-000000000001',repeat('1',64),repeat('a',64),repeat('b',64),now()-interval '6 minutes'),
+  ('f6600000-0000-4000-8000-000000000002','f5500000-0000-4000-8000-000000000001',repeat('2',64),repeat('c',64),repeat('d',64),now()-interval '5 minutes'),
+  ('f6600000-0000-4000-8000-000000000003','f5500000-0000-4000-8000-000000000001',repeat('3',64),repeat('e',64),repeat('f',64),now()-interval '4 minutes'),
+  ('f6600000-0000-4000-8000-000000000004','f5500000-0000-4000-8000-000000000001',repeat('4',64),repeat('0',64),repeat('9',64),now()-interval '3 minutes'),
+  ('f6600000-0000-4000-8000-000000000005','f5500000-0000-4000-8000-000000000001',repeat('5',64),repeat('5',64),repeat('5',64),now()-interval '2 minutes'),
+  ('f6600000-0000-4000-8000-000000000006','f5500000-0000-4000-8000-000000000001',repeat('6',64),repeat('6',64),repeat('6',64),now()-interval '1 minute');
 insert into qralalay.case_location_shares(location_token_hash,idempotency_key,case_id,started_at,stopped_at,expires_at,latitude,longitude,accuracy_meters,last_shared_at,retention_consent_at)
 values
   (repeat('a',64),'f6600000-0000-4000-8000-000000000001','f5500000-0000-4000-8000-000000000001',now()-interval '3 minutes',null,now()+interval '27 minutes',14.6001,120.9701,11,now(),now()-interval '3 minutes'),
@@ -135,11 +135,14 @@ select ok((select stopped_at is not null and latitude=14.6001 and longitude=120.
 select ok((select latitude is null and longitude is null and accuracy_meters is null and location_captured_at is null
   from qralalay.assistance_cases where id='f5500000-0000-4000-8000-000000000001'),
   'stopping sharing clears the duplicate case-level scan coordinate');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000001',true);
 select is((select sharing_status||'|'||location_status from public.list_case_request_locations('f5500000-0000-4000-8000-000000000001') where requester_number=1),
   'stopped|last_known','the authorized list separates stopped sharing from a retained last-known point');
 select ok((select latitude=14.6001 and longitude=120.9701 and accuracy_meters=11
   from public.list_case_request_locations('f5500000-0000-4000-8000-000000000001') where requester_number=1),
   'the latest consented point remains available after ordinary stop');
+reset role;
 set local role service_role;
 select is(public.cleanup_expired_location_shares(500),1,'the existing cleanup worker erases expired retained coordinates');
 select ok(public.withdraw_public_location_retention(repeat('5',64)),'the requester capability can withdraw location retention');
@@ -148,8 +151,11 @@ select ok((select retention_withdrawn_at is not null and latitude is null and lo
     and accuracy_meters is null and last_shared_at is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000005'),
   'withdrawal stops sharing and erases the requester location immediately');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000001',true);
 select is((select location_status from public.list_case_request_locations('f5500000-0000-4000-8000-000000000001') where requester_number=5),
   'unavailable','withdrawn coordinates are not disclosed to authorized viewers');
+reset role;
 select ok((select latitude is null and longitude is null and accuracy_meters is null and last_shared_at is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000006'),
   'scheduled cleanup physically erases an expired coordinate');
