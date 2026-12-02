@@ -28,11 +28,12 @@ jobs:
           set -euo pipefail
           migration_count=$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           test -z "${SUPABASE_ACCESS_TOKEN:-}"
-          test "$migration_count" -eq 16
+          test "$migration_count" -eq 22
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261125_workflow_security.test.sql | head -1)" -eq 42
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_guardian_approval_and_resend.test.sql | head -1)" -eq 34
+          test "$(sed -n 's/^SELECT plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_multiple_requesters.test.sql | head -1)" -eq 39
       - name: Start isolated Supabase stack and apply all migrations
         run: |
           set -euo pipefail
@@ -41,7 +42,8 @@ jobs:
           supabase db reset --workdir QRAlalay-Backend --no-seed > "$RUNNER_TEMP/supabase-reset.log" 2>&1
           grep '^Applying migration ' "$RUNNER_TEMP/supabase-reset.log"
           applied=$(grep -c '^Applying migration ' "$RUNNER_TEMP/supabase-reset.log")
-          test "$applied" -eq 16
+          migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
+          test "$applied" -eq "$migration_count"
       - name: Run resident and QR export assertions (46)
         working-directory: QRAlalay-Backend
         run: supabase test db supabase/tests/database/20261126_resident_patch_qr_export.test.sql
@@ -54,6 +56,18 @@ jobs:
       - name: Run guardian approval and invitation resend assertions (34)
         working-directory: QRAlalay-Backend
         run: supabase test db supabase/tests/database/20261126_guardian_approval_and_resend.test.sql
+      - name: Run consented location session assertions
+        working-directory: QRAlalay-Backend
+        run: supabase test db supabase/tests/database/20261130_consent_live_location.test.sql
+      - name: Run public status and cancellation assertions
+        working-directory: QRAlalay-Backend
+        run: |
+          set -euo pipefail
+          supabase test db supabase/tests/database/20261201_public_status.test.sql
+          supabase test db supabase/tests/database/20261201_public_cancellation.test.sql
+      - name: Run three-requester location and cancellation assertions (39)
+        working-directory: QRAlalay-Backend
+        run: supabase test db supabase/tests/database/20261202_multiple_requesters.test.sql
       - name: Run QR encryption and Edge Function contract tests
         run: deno test --allow-env QRAlalay-Backend/supabase/functions/_shared/qr-token-crypto.test.ts QRAlalay-Backend/supabase/functions/_shared/qr-functions.test.ts QRAlalay-Backend/supabase/functions/_shared/guardian-invitation-resend.test.ts
       - name: Stop isolated Supabase stack
