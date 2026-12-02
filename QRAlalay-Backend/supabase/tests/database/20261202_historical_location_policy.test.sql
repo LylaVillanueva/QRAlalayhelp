@@ -97,12 +97,12 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000021',true);
 select is((select count(*)::integer from public.list_case_historical_locations('f5500000-0000-4000-8000-000000000021')),1,
   'an in-scope official can view the historical point');
-select is((select count(*)::integer from qralalay.audit_logs where actor_id='f3300000-0000-4000-8000-000000000021'
-  and action='assistance_case.historical_location_viewed' and target_id='f5500000-0000-4000-8000-000000000021'),1,
-  'a historical read creates a non-coordinate audit record');
 select is(public.set_case_location_preservation_hold('f5500000-0000-4000-8000-000000000021',now()+interval '60 days',
   '[SYNTHETIC] fictional legal preservation test'),1,'an authorized official can set a reasoned, time-bounded preservation hold');
 reset role;
+select is((select count(*)::integer from qralalay.audit_logs where actor_id='f3300000-0000-4000-8000-000000000021'
+  and action='assistance_case.historical_location_viewed' and target_id='f5500000-0000-4000-8000-000000000021'),1,
+  'a historical read creates a non-coordinate audit record');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000024',true);
