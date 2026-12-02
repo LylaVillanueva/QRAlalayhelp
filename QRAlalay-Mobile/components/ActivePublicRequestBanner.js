@@ -45,8 +45,10 @@ export default function ActivePublicRequestBanner({ navigation, ownerId }) {
       if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       await activePublicRequests.update(request.id, ownerId, { locationState: 'stopped' });
       setRequests(await activePublicRequests.list(ownerId));
-      Alert.alert('Location sharing stopped', request.locationRetentionConsented
-        ? 'QRAlalay will no longer receive GPS updates from this device for this request. The latest point may remain available to authorized assistance personnel until the original 30-minute session expires.'
+      Alert.alert('Location sharing stopped', request.historyPolicyVersion
+        ? `QRAlalay will no longer receive GPS updates from this device for this request. The last shared location may remain part of the assistance record for authorized assistance, documentation and auditing for up to ${request.historyRetentionDays} days under the separately consented policy.`
+        : request.locationRetentionConsented
+          ? 'QRAlalay will no longer receive GPS updates from this device for this request. The last shared location may remain available to authorized assistance personnel only until the original 30-minute session expires. Longer historical retention is not active.'
         : 'QRAlalay will no longer receive GPS updates from this device for this request.');
     } catch {
       Alert.alert('Could not stop sharing', 'QRAlalay could not confirm that sharing stopped. Reopen the request when your connection is available. The session expires automatically.');
@@ -71,7 +73,7 @@ export default function ActivePublicRequestBanner({ navigation, ownerId }) {
         </TouchableOpacity>
         {request.locationShareToken && !['off', 'stopped'].includes(request.locationState) ? <TouchableOpacity
           style={styles.stopButton} accessibilityRole="button" disabled={stoppingId === request.id} onPress={() => stopSharing(request)}>
-          <Text style={styles.stopText}>{stoppingId === request.id ? 'Stopping…' : 'Stop Sharing Location'}</Text>
+          <Text style={styles.stopText}>{stoppingId === request.id ? 'Stopping…' : 'Stop Sharing Live Location'}</Text>
         </TouchableOpacity> : null}
       </View>
     </View>)}

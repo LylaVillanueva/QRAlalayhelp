@@ -42,7 +42,7 @@ const STRINGS = {
     noteLabel: 'What happened? (optional)',
     noteHint: 'Describe what you see. Do not include your own personal details.',
     shareLocationLabel: 'Share my location temporarily during this request',
-    shareLocationHint: 'Your device will ask for location permission. With your consent, only the latest point may remain visible to authorized assistance personnel until the original 30-minute session expires. You can delete it at any time; no movement history is kept. You can still send the request without sharing location.',
+    shareLocationHint: 'Your device will ask for location permission. Under the current policy, authorized assistance personnel may see the latest point only until the original 30-minute session expires. A longer retention period is not active. You can still send the request without sharing location.',
     requestAssistance: 'Request Assistance',
     sending: 'Sending request…',
     findingLocation: 'Finding your location…',

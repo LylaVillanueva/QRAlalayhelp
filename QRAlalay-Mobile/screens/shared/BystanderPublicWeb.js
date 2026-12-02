@@ -23,6 +23,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
   const [note, setNote] = useState('');
   const [landmark, setLandmark] = useState('');
   const [status, setStatus] = useState(null);
+  const [statusError, setStatusError] = useState(null);
+  const [terminalNotice, setTerminalNotice] = useState(null);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -31,6 +33,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
   const [cancelling, setCancelling] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [shareLocationConsent, setShareLocationConsent] = useState(false);
+  const [historyRetentionConsent, setHistoryRetentionConsent] = useState(false);
+  const [locationPolicy, setLocationPolicy] = useState(null);
   const [locationShareState, setLocationShareState] = useState('off');
   const [lastLocationAt, setLastLocationAt] = useState(null);
   const locationWatcher = useRef(null);
@@ -42,8 +46,10 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     let active = true;
     clearLocationWatcher();
     setLoading(true); setResident(null); setError(null); setSubmitted(false); setNote(''); setLandmark(''); setStatus(null);
+    setStatusError(null); setTerminalNotice(null);
     setResult(null); setCancelled(false); setSecondsLeft(0);
     setShareLocationConsent(false); setLocationShareState('off'); setLastLocationAt(null);
+    setHistoryRetentionConsent(false); setLocationPolicy(null);
     (async () => {
       try {
         let request = null;
@@ -55,24 +61,31 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         if (active) setQrToken(resolvedToken);
         const publicView = await api.getPublicQrView(resolvedToken);
         if (active) setResident(publicView);
+        const policy = await api.getLocationRetentionPolicy().catch(() => null);
+        if (active) setLocationPolicy(policy);
         if (request) {
           if (active) {
             setResult({ cancelToken: request.requestToken, locationShareToken: request.locationShareToken,
               cancellableUntil: request.cancellableUntil, status: request.status?.status || request.status,
-              locationRetentionConsented: request.locationRetentionConsented === true });
+              locationRetentionConsented: request.locationRetentionConsented === true,
+              historyPolicyVersion: request.historyPolicyVersion || null,
+              historyRetentionDays: request.historyRetentionDays || null });
             setSubmitted(true);
             setCancelled(request.cancelled === true);
             setLastLocationAt(request.lastLocationAt ? new Date(request.lastLocationAt) : null);
           }
-          const [requestStatus, locationStatus] = await Promise.all([
-            api.getPublicAssistanceStatus(request.requestToken).catch(() => null),
+          const [requestStatusResult, locationStatus] = await Promise.all([
+            api.getPublicAssistanceStatus(request.requestToken).then((data) => ({ data })).catch((statusError) => ({ statusError })),
             request.locationShareToken ? api.checkLocationShare(request.locationShareToken).catch(() => null) : null,
           ]);
-          if (requestStatus?.cancelled || requestStatus?.status === 'closed') {
-            await markPublicRequestTerminal(request.id, requestStatus);
-            if (active) { setStatus(requestStatus); setCancelled(Boolean(requestStatus.cancelled)); setLocationShareState('stopped'); }
+          if (!active) return;
+          if (requestStatusResult.data?.cancelled || requestStatusResult.data?.status === 'closed') {
+            await markPublicRequestTerminal(request.id, request.requestToken, requestStatusResult.data);
           } else if (active) {
-            setStatus(requestStatus || request.status || null);
+            setStatus(requestStatusResult.data || request.status || null);
+            setStatusError(requestStatusResult.statusError
+              ? 'Unable to verify the saved request right now. It remains saved, and no new request was submitted. Retry status when connected.'
+              : null);
             setLocationShareState(locationStatus?.sharing ? 'paused'
               : ['active', 'paused', 'stale'].includes(request.locationState) ? 'stale'
                 : request.locationState === 'stopped' ? 'stopped' : 'off');
@@ -100,31 +113,36 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       try {
         const current = await api.getPublicAssistanceStatus(result.cancelToken);
         setStatus(current);
+        setStatusError(null);
         if (current?.cancelled || current?.status === 'closed') {
           clearLocationWatcher();
-          setLocationShareState('stopped');
-          await markPublicRequestTerminal(result.cancelToken, current);
+          await markPublicRequestTerminal(result.cancelToken, result.cancelToken, current);
         }
-      } catch { /* Keep the last confirmed public status during a brief outage. */ }
+      } catch {
+        setStatusError('Unable to verify the latest request status. The saved request remains active here; no replacement request was sent.');
+      }
     }, 20000);
     return () => clearInterval(timer);
   }, [result?.cancelToken, cancelled, status?.cancelled, status?.status, ownerId]);
 
-  async function markPublicRequestTerminal(requestToken, finalStatus) {
-    setResult((current) => current ? {
-      ...current, locationShareToken: null, locationRetentionConsented: false,
-    } : current);
-    await activePublicRequests.update(requestToken, ownerId, {
-      terminal: true,
-      terminalAt: new Date().toISOString(),
-      status: finalStatus || null,
-      cancelled: Boolean(finalStatus?.cancelled),
-      locationShareToken: null,
-      locationState: 'stopped',
-      locationRetentionConsented: false,
-      cancellableUntil: null,
-    });
-    await api.forgetPublicRequest?.(requestToken);
+  async function markPublicRequestTerminal(requestIdToRemove, requestToken, finalStatus) {
+    clearLocationWatcher();
+    await activePublicRequests.remove(requestIdToRemove, ownerId).catch(() => {});
+    if (typeof api.forgetPublicRequest === 'function') await api.forgetPublicRequest(requestToken).catch(() => {});
+    setSubmitted(false);
+    setCancelled(false);
+    setStatus(null);
+    setStatusError(null);
+    setResult(null);
+    setLastLocationAt(null);
+    setShareLocationConsent(false);
+    setHistoryRetentionConsent(false);
+    setLocationShareState('off');
+    setNote('');
+    setLandmark('');
+    setTerminalNotice(finalStatus?.cancelled
+      ? 'Your previous assistance request was cancelled. You can submit a new request if there is another legitimate assistance need.'
+      : 'The previous assistance case is closed. You can submit a new request if another situation needs assistance.');
   }
 
   async function performCancelAlert() {
@@ -133,11 +151,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     try {
       const response = await api.cancelQrScan(result.cancelToken);
       if (response?.cancelled) {
-        clearLocationWatcher(); setLocationShareState('stopped'); setCancelled(true);
-        const finalStatus = await api.getPublicAssistanceStatus(result.cancelToken)
-          .catch(() => ({ status: status?.status || result?.status || 'new', cancelled: true }));
-        setStatus(finalStatus);
-        await markPublicRequestTerminal(result.cancelToken, finalStatus);
+        await markPublicRequestTerminal(result.cancelToken, result.cancelToken, {
+          status: status?.status || result?.status || 'new', cancelled: true,
+        });
       }
       else {
         setResult((current) => (current ? { ...current, cancellableUntil: null } : current));
@@ -211,7 +227,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           if (!latest?.sharing) {
             clearLocationWatcher(); setLocationShareState('stopped');
             await activePublicRequests.update(request.cancelToken, ownerId, { locationState: 'stopped' }).catch(() => {});
-            Alert.alert('Location sharing ended', 'Live updates stopped. Authorized staff may still see the latest point until the original 30-minute session expires. You can delete it now.');
+            Alert.alert('Location sharing ended', 'Live location sharing has stopped. Your last shared location may remain available to authorized assistance personnel only until this session expires. No new GPS coordinates will be sent.');
           }
         } catch { setLocationShareState('stale'); }
       }, 20000);
@@ -252,8 +268,10 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       setLocationShareState('stopped');
       if (result?.cancelToken) await activePublicRequests.update(result.cancelToken, ownerId, { locationState: 'stopped' });
-      const confirmation = result?.locationRetentionConsented
-        ? 'No new GPS coordinates will be sent. Authorized assistance personnel may see the latest point until the original 30-minute session expires.'
+      const confirmation = result?.historyPolicyVersion
+        ? `Live location sharing has stopped. Your last shared location may be retained as part of the assistance record for authorized assistance, documentation and auditing under the consented policy for up to ${result.historyRetentionDays} days. No new coordinates will be sent.`
+        : result?.locationRetentionConsented
+          ? 'Live location sharing has stopped. Your last shared location may be retained as part of the assistance record for authorized assistance, documentation and auditing. Under the current configuration, it is visible only until the original 30-minute session expires; longer historical retention is not enabled.'
         : 'No new GPS coordinates will be sent.';
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(confirmation);
       else Alert.alert('Location sharing stopped', confirmation);
@@ -263,37 +281,10 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     }
   }
 
-  async function withdrawLocationRetention() {
-    if (!result?.locationShareToken) return;
-    const message = 'Withdraw permission to retain your location and delete the latest precise point now? Any remaining live updates will also stop.';
-    const withdraw = async () => {
-      clearLocationWatcher();
-      try {
-        const response = await api.withdrawLocationRetention(result.locationShareToken);
-        if (!response?.ok) throw new Error('The server did not confirm deletion.');
-        setLocationShareState('stopped');
-        setLastLocationAt(null);
-        setResult((current) => current ? { ...current, locationRetentionConsented: false } : current);
-        await activePublicRequests.update(result.cancelToken, ownerId, {
-          locationState: 'stopped', locationRetentionConsented: false, lastLocationAt: null,
-        });
-        Alert.alert('Location deleted', 'Sharing stopped and the latest precise location was deleted.');
-      } catch {
-        Alert.alert('Could not confirm deletion', 'Check your connection and try again.');
-      }
-    };
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (window.confirm(message)) void withdraw();
-      return;
-    }
-    Alert.alert('Withdraw retention consent?', message, [
-      { text: 'Keep location', style: 'cancel' },
-      { text: 'Withdraw and delete', style: 'destructive', onPress: () => void withdraw() },
-    ]);
-  }
-
   function confirmResumeLocationSharing() {
-      const message = 'Resume temporary location sharing? Authorized staff may see the latest point until the original 30-minute session expires, and you can delete it at any time.';
+      const message = result?.historyPolicyVersion
+        ? `Start a new live location session? The previous latest point is retained under the consented policy for up to ${result.historyRetentionDays} days. New location sharing requires location permission.`
+        : 'Start live location sharing with authorized assistance personnel? It stops when you stop sharing, the session expires, or the case closes. Under the current configuration, the latest point may remain visible only until the original 30-minute session expires. A longer historical retention period is not active for this request.';
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       if (window.confirm(message)) void startLocationSharing(result);
       return;
@@ -309,6 +300,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (next !== 'active' && locationShareState === 'active') {
         clearLocationWatcher(); setLocationShareState('paused');
         if (result?.cancelToken) void activePublicRequests.update(result.cancelToken, ownerId, { locationState: 'paused' });
+      } else if (next === 'active' && locationShareState === 'paused' && result?.cancelToken) {
+        void startLocationSharing(result);
       }
     });
     return () => { listener.remove(); };
@@ -327,7 +320,12 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     if (submissionLock.current || submitting || submitted) return;
     submissionLock.current = true;
     setSubmitting(true);
+    setTerminalNotice(null);
     try {
+      if (shareLocationConsent && !locationPolicy) {
+        Alert.alert('Location sharing unavailable', 'The location retention policy could not be verified. You can still send the assistance request without location.');
+        return;
+      }
       let coordinates = {};
       let initialLocation = null;
       if (shareLocationConsent) try {
@@ -346,22 +344,39 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       const submittedRequest = await api.recordQrScan(token, {
         ...coordinates, bystanderNotes: note.trim(), locationDescription: landmark.trim() || null,
       });
-      setResult(submittedRequest);
+      let historyConsentRecorded = false;
+      if (shareLocationConsent && historyRetentionConsent && locationPolicy?.enabled && submittedRequest?.locationShareToken) {
+        try {
+          const consent = await api.consentLocationHistory(submittedRequest.locationShareToken, locationPolicy.policyVersion);
+          historyConsentRecorded = consent?.consented === true;
+          if (!historyConsentRecorded) setStatusError('Historical location consent was not confirmed. Any location shared is limited to the temporary session.');
+        } catch {
+          setStatusError('Historical location consent could not be recorded. Any location shared is limited to the temporary session.');
+        }
+      }
+      const requestWithHistory = {
+        ...submittedRequest,
+        historyPolicyVersion: historyConsentRecorded ? locationPolicy.policyVersion : null,
+        historyRetentionDays: historyConsentRecorded ? locationPolicy.retentionDays : null,
+      };
+      setResult(requestWithHistory);
       setSubmitted(true);
-      if (submittedRequest?.cancelToken) await activePublicRequests.save({
-        id: submittedRequest.cancelToken,
+      if (requestWithHistory?.cancelToken) await activePublicRequests.save({
+        id: requestWithHistory.cancelToken,
         ownerId,
         qrToken: token,
         publicName: resident?.displayName || null,
-        requestToken: submittedRequest.cancelToken,
-        locationShareToken: submittedRequest.locationShareToken || null,
-        cancellableUntil: submittedRequest.cancellableUntil || null,
+        requestToken: requestWithHistory.cancelToken,
+        locationShareToken: requestWithHistory.locationShareToken || null,
+        cancellableUntil: requestWithHistory.cancellableUntil || null,
         locationState: shareLocationConsent ? initialLocation ? 'active' : 'unavailable' : 'off',
         locationRetentionConsented: false,
+        historyPolicyVersion: requestWithHistory.historyPolicyVersion,
+        historyRetentionDays: requestWithHistory.historyRetentionDays,
         lastLocationAt: null,
       });
       if (shareLocationConsent && initialLocation) {
-        setLocationShareState('active'); void startLocationSharing(submittedRequest, initialLocation);
+        setLocationShareState('active'); void startLocationSharing(requestWithHistory, initialLocation);
       } else setLocationShareState(shareLocationConsent ? 'unavailable' : 'off');
     } catch (err) { Alert.alert('Could not send the request', err.message); }
     finally { submissionLock.current = false; setSubmitting(false); }
@@ -377,12 +392,13 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     try {
       const nextStatus = await api.getPublicAssistanceStatus(result.cancelToken);
       setStatus(nextStatus);
+      setStatusError(null);
       if (nextStatus?.cancelled || nextStatus?.status === 'closed') {
         clearLocationWatcher(); setLocationShareState('stopped');
-        await markPublicRequestTerminal(result.cancelToken, nextStatus);
+        await markPublicRequestTerminal(result.cancelToken, result.cancelToken, nextStatus);
       }
     }
-    catch (err) { Alert.alert('Could not check status', err.message); }
+    catch (err) { setStatusError(err.message); Alert.alert('Could not check status', err.message); }
     finally { setChecking(false); }
   }
 
@@ -406,32 +422,16 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         {status?.status === 'closed' && !cancelled ? <Text style={styles.body}>The barangay has closed this case.</Text> : null}
         {!cancelled && <Text style={styles.body}>This does not contact emergency services. Call 911 if anyone is in immediate danger.</Text>}
         {!cancelled && <View style={styles.shareCard}>
-          <Text style={styles.shareStatus}>{locationShareState === 'active' ? 'Live location sharing is on' : locationShareState === 'paused' ? 'Location updates paused while the app is inactive' : locationShareState === 'stale' ? 'Location is stale or temporarily unavailable' : locationShareState === 'stopped' ? result?.locationRetentionConsented ? 'Sharing stopped · latest location retained temporarily' : 'Location sharing has stopped' : locationShareState === 'unavailable' ? 'Location unavailable; your assistance request remains active' : 'Location was not shared'}</Text>
-          <Text style={styles.small}>This is your device location, not necessarily the resident’s exact location. Live updates stop when sharing ends. Authorized staff may see the latest point only until the original 30-minute session expires.</Text>
+          <Text style={styles.shareStatus}>{locationShareState === 'active' ? 'Live location sharing is on' : locationShareState === 'paused' ? 'Location updates paused while the app is inactive' : locationShareState === 'stale' ? 'Location is stale or temporarily unavailable' : locationShareState === 'stopped' ? result?.historyPolicyVersion ? 'Live sharing stopped · historical last reported location retained' : result?.locationRetentionConsented ? 'Live sharing stopped · last reported location available temporarily' : 'Location sharing has stopped' : locationShareState === 'unavailable' ? 'Location unavailable; your assistance request remains active' : 'Location was not shared'}</Text>
+          <Text style={styles.small}>This is your device location, not necessarily the resident’s exact location. Live updates stop when sharing ends. {result?.historyPolicyVersion ? `Only the latest point may remain in the assistance record for up to ${result.historyRetentionDays} days under the consented policy.` : 'Authorized staff may see the latest point only until the original 30-minute session expires. Longer historical retention is not active for this request.'}</Text>
           {lastLocationAt && <Text style={styles.small}>Last successful update: {lastLocationAt.toLocaleString()}</Text>}
-          {locationShareState === 'active' ? <TouchableOpacity style={styles.shareCardButton} onPress={stopLocationSharing}><Text style={styles.secondaryText}>Stop Sharing Location</Text></TouchableOpacity>
-            : ['paused', 'stale'].includes(locationShareState) ? <View>
-              <TouchableOpacity style={styles.shareCardButton} onPress={confirmResumeLocationSharing}><Text style={styles.secondaryText}>{locationShareState === 'paused' ? 'Resume Sharing Location' : 'Retry Location Sharing'}</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.shareCardButton} onPress={stopLocationSharing}><Text style={styles.secondaryText}>Stop Sharing Location</Text></TouchableOpacity>
-            </View>
-            : <TouchableOpacity style={styles.shareCardButton} onPress={() => {
-              const message = 'Share your device location with authorized staff and the assigned responder. The latest point may remain visible until the original 30-minute session expires. You can delete it at any time.';
-              if (locationShareState === 'stale') { confirmResumeLocationSharing(); return; }
-              if (['stopped', 'off'].includes(locationShareState)) {
-                if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-                  if (window.confirm(message)) void startLocationSharing(result);
-                  return;
-                }
-                Alert.alert('Share your location?', message, [
-                  { text: 'Continue Without Location', style: 'cancel' },
-                  { text: 'Start Sharing Location', onPress: () => startLocationSharing(result) },
-                ]);
-              } else startLocationSharing(result);
-            }}><Text style={styles.secondaryText}>Start Sharing Location</Text></TouchableOpacity>}
-          {result?.locationRetentionConsented && <TouchableOpacity style={styles.shareCardButton} onPress={withdrawLocationRetention}>
-            <Text style={styles.secondaryText}>Withdraw retention consent and delete my latest location</Text>
-          </TouchableOpacity>}
+          {['active', 'paused', 'stale'].includes(locationShareState) ? <TouchableOpacity style={styles.shareCardButton} onPress={stopLocationSharing}><Text style={styles.secondaryText}>Stop Sharing Live Location</Text></TouchableOpacity>
+            : <TouchableOpacity style={styles.shareCardButton} onPress={confirmResumeLocationSharing}><Text style={styles.secondaryText}>Start Sharing Live Location</Text></TouchableOpacity>}
+          <TouchableOpacity style={styles.shareCardButton} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request').catch(() => Alert.alert('Privacy request', 'Email qralalayhelp@gmail.com for privacy questions or requests.'))}>
+            <Text style={styles.secondaryText}>Privacy questions or requests</Text>
+          </TouchableOpacity>
         </View>}
+        {statusError ? <Text style={styles.small} accessibilityRole="alert">{statusError}</Text> : null}
         {status ? <Text style={styles.body}>Status: {status.cancelled ? 'Cancelled' : PUBLIC_STATUS[status.status] || 'Received'}</Text> : null}
         {!cancelled && <TouchableOpacity style={styles.secondaryButton} disabled={checking} onPress={checkStatus}>
           <Text style={styles.secondaryText}>{checking ? 'Checking…' : 'Check request status'}</Text>
@@ -443,13 +443,18 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         {!cancelled && status?.status !== 'closed' && result?.cancellableUntil && Date.parse(result.cancellableUntil) <= Date.now()
           && <Text style={styles.small}>The request cancellation period has expired. The backend will not cancel an ineligible request.</Text>}
       </View> : <View>
+        {terminalNotice ? <Text style={styles.small} accessibilityRole="alert">{terminalNotice}</Text> : null}
+        {statusError ? <Text style={styles.small} accessibilityRole="alert">{statusError}</Text> : null}
         <Text style={styles.body}>Send an assistance request to the barangay. Location permission is optional; you can still submit without it.</Text>
         <TextInput style={[styles.input, styles.shortInput]} maxLength={300} value={landmark} onChangeText={setLandmark} placeholder="Where is the resident? Landmark (optional)" />
         <TextInput style={styles.input} multiline maxLength={1000} value={note} onChangeText={setNote} placeholder="What happened? (optional)" />
-        <TouchableOpacity style={styles.consentRow} onPress={() => setShareLocationConsent((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: shareLocationConsent }}>
-          <Text style={styles.check}>{shareLocationConsent ? '☑' : '□'}</Text><Text style={styles.body}>I consent to share this device’s location and retain only its latest point until the original 30-minute session expires. I can delete it at any time.</Text>
+        <TouchableOpacity style={styles.consentRow} disabled={!locationPolicy} onPress={() => { setShareLocationConsent((value) => !value); if (shareLocationConsent) setHistoryRetentionConsent(false); }} accessibilityRole="checkbox" accessibilityState={{ checked: shareLocationConsent, disabled: !locationPolicy }}>
+          <Text style={styles.check}>{shareLocationConsent ? '☑' : '□'}</Text><Text style={styles.body}>I consent to share this device’s location during the temporary session. Live updates stop when I stop sharing, the session expires, or the case closes. {locationPolicy?.enabled ? `A latest point can be retained for up to ${locationPolicy.retentionDays} days only with my separate consent below.` : locationPolicy ? 'Under the current configuration, the latest point may remain visible only until the original 30-minute session expires. Longer historical retention is not active.' : 'The location retention policy could not be verified, so location sharing is unavailable right now.'}</Text>
         </TouchableOpacity>
-        <Text style={styles.small}>The location belongs to this device and is not a confirmed resident location. Only authorized officials, assigned responders, and verified linked guardians may view it. Location sharing is optional; continue without location is always available.</Text>
+        {shareLocationConsent && locationPolicy?.enabled && <TouchableOpacity style={styles.consentRow} onPress={() => setHistoryRetentionConsent((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: historyRetentionConsent }}>
+          <Text style={styles.check}>{historyRetentionConsent ? '☑' : '□'}</Text><Text style={styles.body}>I separately consent to retain only my latest reported location for up to {locationPolicy.retentionDays} days under policy {locationPolicy.policyVersion}, for authorized assistance, documentation and auditing. No movement history will be retained.</Text>
+        </TouchableOpacity>}
+        <Text style={styles.small}>The location belongs to this device and is not a confirmed resident location. Only authorized officials, assigned responders, and verified linked guardians may view it under case access rules. Historical locations are not shown publicly. Location sharing is optional; continue without location is always available. <Text style={styles.link} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request')}>Privacy questions or requests</Text>.</Text>
         <TouchableOpacity style={styles.button} disabled={submitting} onPress={submitRequest} accessibilityRole="button"><Text style={styles.buttonText}>{submitting ? 'Sending…' : shareLocationConsent ? 'Request Assistance and Start Sharing Location' : 'Continue Without Location'}</Text></TouchableOpacity>
       </View>}
       <Text style={styles.subtitle}>Need immediate help?</Text>

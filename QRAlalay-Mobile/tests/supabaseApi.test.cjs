@@ -92,6 +92,7 @@ test('requester locations use the role-scoped RPC and map only display fields', 
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
+    if (name === 'list_case_historical_locations') return { data: [], error: null };
     return { data: [
       { requester_number: 1, active_request_count: 3, sharing_status: 'live', location_status: 'live', latitude: 14.6, longitude: 120.97,
         accuracy_meters: 12, last_shared_at: '2026-12-02T02:00:00Z', expires_at: '2026-12-02T02:30:00Z' },
@@ -110,7 +111,32 @@ test('requester locations use the role-scoped RPC and map only display fields', 
     { requesterNumber: 3, activeRequestCount: 3, state: 'stopped', locationStatus: 'last_known', latitude: 14.62, longitude: 120.99,
       accuracyMeters: 21, lastSharedAt: '2026-12-02T01:50:00Z', expiresAt: '2026-12-02T02:20:00Z' },
   ]);
-  assert.deepEqual(mock.calls, [{ rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } }]);
+  assert.deepEqual(mock.calls, [
+    { rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } },
+    { rpc: 'list_case_historical_locations', args: { p_case_id: 'case-1' } },
+  ]);
+});
+
+test('authorized historical location replaces an unavailable live point without exposing credentials', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    if (name === 'list_case_historical_locations') return { data: [{
+      requester_number: 1, active_request_count: 0, sharing_status: 'stopped', location_status: 'historical',
+      latitude: 14.62, longitude: 120.99, accuracy_meters: 16, last_shared_at: '2026-12-02T02:00:00Z',
+      location_description: 'Fictional landmark', termination_reason: 'case_closed', retention_expires_at: '2026-12-12T02:00:00Z',
+      request_token_hash: 'must-not-map',
+    }], error: null };
+    return { data: [{ requester_number: 1, active_request_count: 0, sharing_status: 'stopped', location_status: 'unavailable',
+      latitude: null, longitude: null, accuracy_meters: null, last_shared_at: null, expires_at: '2026-12-02T02:00:00Z' }], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.listCaseRequestLocations('case-1'), [{
+    requesterNumber: 1, activeRequestCount: 0, state: 'stopped', locationStatus: 'historical',
+    latitude: 14.62, longitude: 120.99, accuracyMeters: 16, lastSharedAt: '2026-12-02T02:00:00Z',
+    locationDescription: 'Fictional landmark', terminationReason: 'case_closed',
+    retentionExpiresAt: '2026-12-12T02:00:00Z', expiresAt: '2026-12-02T02:00:00Z',
+  }]);
 });
 
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
@@ -728,4 +754,24 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   assert.deepEqual(withdrawCall.options.body, { action: 'withdraw', locationToken: renewed.locationToken });
   const stored = JSON.parse(store.get('qralalay.public-request.qr-token-1'));
   assert.equal(stored.locationToken, renewed.locationToken);
+});
+
+test('mobile history retention reads the policy and binds explicit consent to its version', async () => {
+  const mock = fixture();
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    return options.body.action === 'policy'
+      ? { data: { data: { policy: { enabled: true, policyVersion: 'fictional-v1', retentionDays: 30 } } }, error: null }
+      : { data: { data: { ok: true, consented: true } }, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const policy = await supabaseApi.getLocationRetentionPolicy();
+  assert.deepEqual(policy, { enabled: true, policyVersion: 'fictional-v1', retentionDays: 30 });
+  assert.deepEqual(await supabaseApi.consentLocationHistory('location-proof', policy.policyVersion), {
+    ok: true, consented: true,
+  });
+  assert.deepEqual(mock.calls.map(({ name, options }) => [name, options.body]), [
+    ['location-share', { action: 'policy' }],
+    ['location-share', { action: 'history_consent', locationToken: 'location-proof', policyVersion: 'fictional-v1' }],
+  ]);
 });

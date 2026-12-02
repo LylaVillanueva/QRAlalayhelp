@@ -21,7 +21,9 @@ function locationKey(location) {
 }
 
 function locationState(location) {
-  if (String(location?.locationStatus || '').toLowerCase() === 'last_known') return 'last_known';
+  const pointState = String(location?.locationStatus || '').toLowerCase();
+  if (pointState === 'historical') return 'historical';
+  if (pointState === 'last_known') return 'last_known';
   const value = String(location?.state || '').toLowerCase();
   if (value === 'stopped' || value === 'expired' || value === 'closed') return 'stopped';
   if (value === 'stale' || value === 'active' || value === 'live') {
@@ -37,7 +39,7 @@ function locationState(location) {
 }
 
 function hasUsableCoordinates(location) {
-  return hasCoordinates(location) && (location?.source === 'scan' || ['live', 'stale', 'last_known'].includes(locationState(location)));
+  return hasCoordinates(location) && (location?.source === 'scan' || ['live', 'stale', 'last_known', 'historical'].includes(locationState(location)));
 }
 
 function stateLabel(location) {
@@ -46,6 +48,7 @@ function stateLabel(location) {
   if (state === 'live') return 'Live';
   if (state === 'stale') return 'Stale';
   if (state === 'last_known') return 'Sharing stopped · last known';
+  if (state === 'historical') return 'Historical location · last reported';
   if (state === 'stopped') return 'Stopped';
   return 'Unavailable';
 }
@@ -123,7 +126,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
 
   const sessionLocations = useMemo(() => locations.map((location) => ({ ...location, source: 'share' })), [locations]);
   const hasSharedCoordinate = sessionLocations.some((location) => hasUsableCoordinates(location)
-    && ['live', 'stale', 'last_known'].includes(locationState(location)));
+    && ['live', 'stale', 'last_known', 'historical'].includes(locationState(location)));
   const scanLocation = useMemo(() => {
     const latitude = allowRequesterLocations ? alert.scan_latitude : (alert.scan_latitude ?? alert.mapLatitude);
     const longitude = allowRequesterLocations ? alert.scan_longitude : (alert.scan_longitude ?? alert.mapLongitude);
@@ -148,7 +151,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const latestLocation = useMemo(() => mapLocations
     .filter((location) => location.source !== 'scan' && ['live', 'stale'].includes(locationState(location)))
     .sort((left, right) => Date.parse(right.lastSharedAt || '') - Date.parse(left.lastSharedAt || ''))[0]
-    || mapLocations.find((location) => location.source !== 'scan' && locationState(location) === 'last_known')
+    || mapLocations.find((location) => location.source !== 'scan' && ['last_known', 'historical'].includes(locationState(location)))
     || mapLocations.find((location) => location.source === 'scan')
     || mapLocations[0] || null, [mapLocations]);
   const selectedLocation = displayLocations.find((location) => locationKey(location) === selectedKey)
@@ -240,7 +243,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       {mapLocations.map((location) => {
         const state = locationState(location);
         const selected = locationKey(location) === locationKey(selectedLocation);
-        const pinColor = location.source === 'scan' || state === 'last_known' ? colors.textSecondary
+        const pinColor = location.source === 'scan' || ['last_known', 'historical'].includes(state) ? colors.textSecondary
           : state === 'live' ? colors.successInk : colors.warningInk;
         return <NativeMarker
           key={locationKey(location)}
@@ -272,6 +275,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
             <Text style={[styles.status, stateStyle(location)]}>{stateLabel(location)}</Text>
             {hasPoint && location.accuracyMeters != null && <Text style={styles.meta}>Accuracy: about {Math.round(location.accuracyMeters)} m</Text>}
             {location.lastSharedAt && <Text style={styles.meta}>Last updated: {new Date(location.lastSharedAt).toLocaleString()}</Text>}
+            {location.locationDescription && <Text style={styles.meta}>Landmark: {location.locationDescription}</Text>}
             {!hasPoint && <Text style={styles.meta}>No location is available for this sharing session.</Text>}
           </View>
           {selected && <Text style={styles.selectedLabel}>Selected</Text>}
@@ -302,10 +306,12 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       {!allowRequesterLocations && <Text style={[styles.status, stateStyle(selectedLocation)]}>{stateLabel(selectedLocation)}</Text>}
       <Text style={styles.address}>{selectedLocation.source === 'scan'
         ? 'Initial QR scan location (not live)'
+        : selectedLocation.locationStatus === 'historical' ? 'Historical location · last reported'
         : address || (addressUnavailable ? 'Street address unavailable' : 'Finding nearby address…')}</Text>
+      {selectedLocation.locationDescription && <Text style={styles.meta}>Landmark: {selectedLocation.locationDescription}</Text>}
       {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.meta}>Scan note: {alert.location}</Text>}
       {selectedLocation.accuracyMeters != null && <Text style={styles.meta}>Accuracy: about {Math.round(selectedLocation.accuracyMeters)} m</Text>}
-      {timestamp && <Text style={styles.meta}>{selectedLocation.source === 'scan' ? 'Captured' : 'Last updated'}: {timestamp.toLocaleString()}</Text>}
+      {timestamp && <Text style={styles.meta}>{selectedLocation.source === 'scan' ? 'Captured' : selectedLocation.locationStatus === 'historical' ? 'Last reported' : 'Last updated'}: {timestamp.toLocaleString()}</Text>}
       <Text style={styles.coordinates}>Coordinates: {coordinatesText(selectedLocation.latitude, selectedLocation.longitude)}</Text>
       <TouchableOpacity
         style={[styles.button, !selectedHasCoordinates && styles.buttonDisabled]}

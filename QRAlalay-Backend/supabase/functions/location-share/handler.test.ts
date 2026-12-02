@@ -4,7 +4,7 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-async function withRpcResponses(responses: boolean[], run: (calls: Array<{ name: string; args: Record<string, unknown> }>) => Promise<void>) {
+async function withRpcResponses(responses: unknown[], run: (calls: Array<{ name: string; args: Record<string, unknown> }>) => Promise<void>) {
   const envNames = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RATE_LIMIT_PEPPER", "PUBLIC_WEB_ORIGINS"];
   const prior = new Map(envNames.map((name) => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
@@ -54,6 +54,28 @@ Deno.test("location sharing does not start when retention consent is rejected", 
     const body = await response.json();
     assert(response.status === 200 && body.data.sharing === false, "the requester is not told sharing started");
     assert(calls.length === 2 && calls[1].name === "consent_public_location_retention", "start is never called after rejected consent");
+  });
+});
+
+Deno.test("retention policy endpoint reports the disabled default without a capability", async () => {
+  await withRpcResponses([true, { enabled: false, policyVersion: null, retentionDays: null }], async (calls) => {
+    const response = await handleLocationShare(request("policy", {}));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.policy.enabled === false, "longer retention stays disabled until both approvals exist");
+    assert(calls.length === 2 && calls[1].name === "get_public_location_retention_policy", "only the policy value is read");
+  });
+});
+
+Deno.test("history retention consent sends a hashed location capability and reviewed policy version", async () => {
+  await withRpcResponses([true, true], async (calls) => {
+    const token = "H".repeat(43);
+    const response = await handleLocationShare(request("history_consent", { locationToken: token, policyVersion: "fictional-v1" }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.consented === true, "consent is confirmed only by the database policy gate");
+    assert(calls[1].name === "record_public_location_history_consent", "explicit consent uses the gated database RPC");
+    assert(calls[1].args.p_location_token_hash !== token && String(calls[1].args.p_location_token_hash).length === 64,
+      "the raw capability is never sent to the database");
+    assert(calls[1].args.p_policy_version === "fictional-v1", "the consent is bound to the reviewed policy version");
   });
 });
 

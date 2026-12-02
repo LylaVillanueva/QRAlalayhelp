@@ -5,6 +5,7 @@ import * as Crypto from 'expo-crypto';
 
 const ROLE_FROM_DB = { official: 'barangay_official', guardian: 'guardian', responder: 'barangay_responder', resident: 'resident' };
 const PROFILE_PHOTO_BUCKET = 'profile-photos';
+const PUBLIC_REQUEST_STATUSES = new Set(['new', 'in_progress', 'escalated', 'closed']);
 let profileCache = null;
 const qrTokenByRequestToken = new Map();
 
@@ -261,7 +262,11 @@ export const supabaseApi = {
   async getPublicAssistanceStatus(requestToken) {
     const { data, error } = await supabase.functions.invoke('public-assistance-status', { body: { requestToken } });
     await functionFailure(error);
-    return data?.data;
+    const status = data?.data;
+    if (!status || !PUBLIC_REQUEST_STATUSES.has(status.status) || typeof status.cancelled !== 'boolean') {
+      throw new Error('The server returned an invalid request status. Keep the existing request and retry before submitting again.');
+    }
+    return status;
   },
 
   async recordQrScan(token, body = {}) {
@@ -317,6 +322,23 @@ export const supabaseApi = {
     const { data, error } = await supabase.functions.invoke('location-share', {
       body: { action: 'start', locationToken, retainLastKnown },
     });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async getLocationRetentionPolicy() {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'policy' } });
+    await functionFailure(error);
+    const policy = data?.data?.policy;
+    if (!policy || typeof policy.enabled !== 'boolean'
+      || (policy.enabled && (typeof policy.policyVersion !== 'string' || !Number.isInteger(policy.retentionDays) || policy.retentionDays < 1))) {
+      throw new Error('The location retention policy could not be verified. Continue without sharing your location.');
+    }
+    return policy;
+  },
+  async consentLocationHistory(locationToken, policyVersion) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'history_consent', locationToken, policyVersion,
+    } });
     await functionFailure(error);
     return data?.data;
   },
@@ -521,8 +543,11 @@ export const supabaseApi = {
   },
 
   async listCaseRequestLocations(caseId) {
-    const result = await rpc('list_case_request_locations', { p_case_id: caseId });
-    return rows(result).map((row) => ({
+    const [result, historyResult] = await Promise.all([
+      rpc('list_case_request_locations', { p_case_id: caseId }),
+      rpc('list_case_historical_locations', { p_case_id: caseId }),
+    ]);
+    const current = rows(result).map((row) => ({
       requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
       activeRequestCount: Number(row.active_request_count || 0),
       state: row.sharing_status,
@@ -533,6 +558,32 @@ export const supabaseApi = {
       lastSharedAt: row.last_shared_at,
       expiresAt: row.expires_at,
     }));
+    const history = rows(historyResult);
+    for (const row of history) {
+      const requesterNumber = Number(row.requester_number);
+      const index = current.findIndex((item) => item.requesterNumber === requesterNumber);
+      const existing = current[index];
+      const currentTime = Date.parse(existing?.lastSharedAt || '') || 0;
+      const historyTime = Date.parse(row.last_shared_at || '') || 0;
+      if (existing && ['live', 'stale'].includes(existing.locationStatus) && currentTime > historyTime) continue;
+      const historical = {
+        requesterNumber,
+        activeRequestCount: Number(row.active_request_count || existing?.activeRequestCount || 0),
+        state: 'stopped',
+        locationStatus: 'historical',
+        latitude: row.latitude,
+        longitude: row.longitude,
+        accuracyMeters: row.accuracy_meters,
+        lastSharedAt: row.last_shared_at,
+        locationDescription: row.location_description || null,
+        terminationReason: row.termination_reason || null,
+        retentionExpiresAt: row.retention_expires_at || null,
+        expiresAt: existing?.expiresAt || null,
+      };
+      if (index < 0) current.push(historical);
+      else current[index] = historical;
+    }
+    return current;
   },
 
   async listAuditLogs() {

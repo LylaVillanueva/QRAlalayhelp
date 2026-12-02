@@ -1,6 +1,6 @@
 # Supabase migration state
 
-Project B `jmzpqfgbjigbxkuofaae` has 15 applied migrations through `20261126011000_case_report_review_at_closure.sql`. This change adds `20261126012000_guardian_approval_and_resend.sql` as the next local migration. It has not been deployed; apply it only after the required isolated tests pass and the owner approves deployment. Do not repair migration history or modify earlier migrations.
+Project B `jmzpqfgbjigbxkuofaae` had 24 applied migrations through `20261202200000_consent_last_known_requester_locations.sql` before the new lifecycle change. `20261202210000_policy_gated_historical_location_records.sql` is the 25th local migration and must be applied only after isolated tests and a fresh recoverable backup. It creates a private, default-disabled history policy; it does not backfill or extend retention for existing real locations. Do not repair migration history or modify earlier migrations.
 
 ## Current security catalog findings
 

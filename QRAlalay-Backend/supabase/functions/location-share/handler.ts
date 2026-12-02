@@ -7,9 +7,20 @@ export async function handleLocationShare(request: Request) {
     if (request.method !== "POST") throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use POST.");
     await enforceIpQuota(request, "location-share", 24, 60);
     const body = await readJson(request, 2_048);
-    const action = requireString(body.action, "location action", /^(start|update|stop|renew|status|withdraw)$/);
+    const action = requireString(body.action, "location action", /^(start|update|stop|renew|status|withdraw|policy|history_consent)$/);
     let sharing = false;
-    if (action === "renew") {
+    if (action === "policy") {
+      const policy = await serviceRpc("get_public_location_retention_policy", {});
+      return jsonResponse({ data: { policy } }, 200, corsHeaders(request));
+    } else if (action === "history_consent") {
+      const token = requireString(body.locationToken, "location credential", /^[A-Za-z0-9_-]{40,64}$/);
+      const policyVersion = requireString(body.policyVersion, "retention policy version", /^[A-Za-z0-9._-]{1,80}$/);
+      const consented = await serviceRpc("record_public_location_history_consent", {
+        p_location_token_hash: await sha256Hex(token),
+        p_policy_version: policyVersion,
+      }) === true;
+      return jsonResponse({ data: { ok: true, consented } }, 200, corsHeaders(request));
+    } else if (action === "renew") {
       const requestToken = requireString(body.requestToken, "request credential", /^[A-Za-z0-9_-]{40,64}$/);
       const newLocationToken = requireString(body.locationToken, "new location credential", /^[A-Za-z0-9_-]{40,64}$/);
       sharing = await serviceRpc("renew_public_location_share", {

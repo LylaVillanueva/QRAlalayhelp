@@ -152,45 +152,47 @@ test('a separate browser session gets independent request capabilities for the s
   assert.equal(bodies[0].token, bodies[1].token);
 });
 
-test('cancelling retains only the request capability so its final status can still be checked', async () => {
+test('successful cancellation clears only that request capability from browser storage', async () => {
   const qrOneKey = await requestStorageKey('qr-one');
   const qrTwoKey = await requestStorageKey('qr-two');
   const initialStorage = new Map([
     [qrOneKey, JSON.stringify({ requestToken: 'request-one', idempotencyKey: 'i1', locationToken: 'l1' })],
     [qrTwoKey, JSON.stringify({ requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' })],
   ]);
-  let statusStorage;
   await withApi([response({ cancelled: true })], async (api, calls, storage) => {
     assert.deepEqual(await api.cancelScan('request-one'), { cancelled: true });
-    const retainedReceipt = JSON.parse(storage.get(qrOneKey));
-    assert.equal(retainedReceipt.requestToken, 'request-one');
-    assert.equal(typeof retainedReceipt.terminalAt, 'number');
+    assert.equal(storage.has(qrOneKey), false);
     assert.deepEqual(JSON.parse(storage.get(qrTwoKey)),
       { requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' });
     assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-one' });
     assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/cancel-assistance-request');
-    statusStorage = new Map(storage);
   }, { initialStorage });
-
-  await withApi([response({ status: 'closed', cancelled: true })], async (api, calls, storage) => {
-    const saved = await api.getSavedPublicRequest('qr-one');
-    assert.deepEqual(saved, { requestToken: 'request-one', locationToken: null, retentionConsented: false });
-    const status = await api.getRequestStatus(saved.requestToken);
-    await api.retainPublicRequestStatus('qr-one');
-    assert.equal(status.cancelled, true);
-    assert.equal(calls.length, 1);
-    assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-one' });
-    assert.equal(JSON.parse(storage.get(qrOneKey)).requestToken, 'request-one');
-  }, { initialStorage: statusStorage });
 });
 
-test('expired terminal request receipts are removed after seven days', async () => {
+test('legacy terminal receipts remain until the backend confirms terminal status, then are cleared', async () => {
   const key = await requestStorageKey('qr-token');
   const initialStorage = new Map([[key, JSON.stringify({ requestToken: 'old-terminal-request', terminalAt: Date.now() - 8 * 24 * 60 * 60 * 1000 })]]);
-  await withApi([], async (api, calls, storage) => {
-    assert.equal(await api.getSavedPublicRequest('qr-token'), null);
+  await withApi([response({ status: 'closed', cancelled: false })], async (api, calls, storage) => {
+    assert.deepEqual(await api.getSavedPublicRequest('qr-token'), {
+      requestToken: 'old-terminal-request', locationToken: null, retentionConsented: false,
+    });
+    const status = await api.getRequestStatus('old-terminal-request');
+    assert.equal(status.status, 'closed');
+    await api.clearPublicRequest('qr-token', 'old-terminal-request');
     assert.equal(storage.has(key), false);
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+  }, { initialStorage });
+});
+
+test('an invalid status response never unlocks a second request submission', async () => {
+  const key = await requestStorageKey('qr-token');
+  const initialStorage = new Map([[key, JSON.stringify({
+    idempotencyKey: 'stable-idempotency', requestToken: 'request-proof', locationToken: 'location-proof',
+  })]]);
+  await withApi([response({ status: 'unknown', cancelled: false })], async (api, calls) => {
+    await assert.rejects(api.recordScanEvent('qr-token'), /invalid request status/i);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /public-assistance-status$/);
   }, { initialStorage });
 });
 
@@ -230,6 +232,32 @@ test('location sharing records explicit last-known consent and supports capabili
       ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', retainLastKnown: true }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'stop', locationToken: 'location-proof' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
+    ]);
+  }, { initialStorage });
+});
+
+test('historical retention requires a verified policy and stores only the consent version locally', async () => {
+  const key = await requestStorageKey('qr-token');
+  const initialStorage = new Map([[key, JSON.stringify({
+    idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+  })]]);
+  await withApi([
+    response({ policy: { enabled: true, policyVersion: 'fictional-v1', retentionDays: 30 } }),
+    response({ ok: true, consented: true }),
+  ], async (api, calls, storage) => {
+    const policy = await api.getLocationRetentionPolicy();
+    assert.deepEqual(policy, { enabled: true, policyVersion: 'fictional-v1', retentionDays: 30 });
+    assert.deepEqual(await api.consentLocationHistory('location-proof', policy.policyVersion, policy.retentionDays), {
+      ok: true, consented: true,
+    });
+    assert.deepEqual(JSON.parse(storage.get(key)), {
+      idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+      historyPolicyVersion: 'fictional-v1', historyRetentionDays: 30,
+    });
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.map(({ options }) => JSON.parse(options.body)), [
+      { action: 'policy' },
+      { action: 'history_consent', locationToken: 'location-proof', policyVersion: 'fictional-v1' },
     ]);
   }, { initialStorage });
 });

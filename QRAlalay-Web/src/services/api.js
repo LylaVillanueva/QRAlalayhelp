@@ -2,6 +2,7 @@ const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || import.meta.env.EXPO_
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const FUNCTIONS_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null;
 const REQUEST_STORAGE_PREFIX = 'qralalay.public-request.';
+const PUBLIC_REQUEST_STATUSES = new Set(['new', 'in_progress', 'escalated', 'closed']);
 
 function configuration() {
   if (!FUNCTIONS_URL || !SUPABASE_ANON_KEY) {
@@ -46,14 +47,15 @@ async function storageKeyFor(token) {
 }
 
 function legacyStorageKey(token) { return `${REQUEST_STORAGE_PREFIX}${token}`; }
-const TERMINAL_RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function isTerminalReceiptExpired(value) {
-  return Number.isFinite(value?.terminalAt) && Date.now() - value.terminalAt >= TERMINAL_RECEIPT_TTL_MS;
-}
-
 function newCapabilities() {
   return { idempotencyKey: crypto.randomUUID(), requestToken: randomCapability(), locationToken: randomCapability() };
+}
+
+function requirePublicRequestStatus(value) {
+  if (!value || !PUBLIC_REQUEST_STATUSES.has(value.status) || typeof value.cancelled !== 'boolean') {
+    throw new Error('The server returned an invalid request status. The existing request was kept; retry status before submitting again.');
+  }
+  return value;
 }
 
 async function capabilitiesFor(token) {
@@ -84,39 +86,19 @@ async function savedCapabilitiesFor(token) {
     const key = await storageKeyFor(token);
     const existing = localStorage.getItem(key) || sessionStorage.getItem(legacyStorageKey(token));
     const parsed = JSON.parse(existing || 'null');
-    if (parsed?.requestToken && !isTerminalReceiptExpired(parsed)) return parsed;
-    if (parsed?.requestToken) {
-      localStorage.removeItem(key);
-      sessionStorage.removeItem(legacyStorageKey(token));
-    }
+    if (parsed?.requestToken) return parsed;
   } catch { /* Session storage is optional. */ }
   return null;
 }
 
-async function retainStatusCapability(token) {
-  const saved = await savedCapabilitiesFor(token);
-  if (!saved?.requestToken) return;
-  try {
-    const key = await storageKeyFor(token);
-    localStorage.setItem(key, JSON.stringify({
-      requestToken: saved.requestToken,
-      terminalAt: Number.isFinite(saved.terminalAt) ? saved.terminalAt : Date.now(),
-    }));
-    sessionStorage.removeItem(legacyStorageKey(token));
-  } catch { /* Session storage is optional. */ }
-}
-
-async function retainStatusCapabilityForRequest(requestToken) {
+async function clearPublicRequestByCapability(requestToken) {
   for (const storage of [localStorage, sessionStorage]) {
     try {
       for (let index = storage.length - 1; index >= 0; index -= 1) {
         const key = storage.key(index);
         if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
         const parsed = JSON.parse(storage.getItem(key) || 'null');
-        if (parsed?.requestToken === requestToken) storage.setItem(key, JSON.stringify({
-          requestToken,
-          terminalAt: Number.isFinite(parsed.terminalAt) ? parsed.terminalAt : Date.now(),
-        }));
+        if (parsed?.requestToken === requestToken) storage.removeItem(key);
       }
     } catch { /* Continue with the other storage location. */ }
   }
@@ -131,16 +113,32 @@ export const api = {
       requestToken: saved.requestToken,
       locationToken: saved.locationToken ?? null,
       retentionConsented: saved.retainLastKnown === true,
+      ...(saved.historyPolicyVersion ? {
+        historyPolicyVersion: saved.historyPolicyVersion,
+        historyRetentionDays: Number.isInteger(saved.historyRetentionDays) ? saved.historyRetentionDays : null,
+      } : {}),
     } : null;
   },
 
-  retainPublicRequestStatus(token) { return retainStatusCapability(token); },
+  async clearPublicRequest(token, expectedRequestToken) {
+    const key = await storageKeyFor(token);
+    const legacyKey = legacyStorageKey(token);
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const storageKey of [key, legacyKey]) {
+        try {
+          const current = JSON.parse(storage.getItem(storageKey) || 'null');
+          if (!expectedRequestToken || current?.requestToken === expectedRequestToken) storage.removeItem(storageKey);
+        } catch { /* A storage adapter may reject one key while the other remains usable. */ }
+      }
+    }
+  },
 
   async recordScanEvent(token, body = {}) {
     let capabilities = await capabilitiesFor(token);
     let existing = null;
     try {
       existing = await invoke('public-assistance-status', { requestToken: capabilities.requestToken });
+      existing = requirePublicRequestStatus(existing);
     } catch (error) {
       if (error?.status !== 404 || error?.code !== 'REQUEST_NOT_FOUND') throw error;
     }
@@ -189,6 +187,20 @@ export const api = {
     if (result?.sharing && retainLastKnown) rememberLocationRetentionConsent(locationToken);
     return result;
   },
+  async getLocationRetentionPolicy() {
+    const result = await invoke('location-share', { action: 'policy' });
+    const policy = result?.policy;
+    if (!policy || typeof policy.enabled !== 'boolean'
+      || (policy.enabled && (typeof policy.policyVersion !== 'string' || !Number.isInteger(policy.retentionDays) || policy.retentionDays < 1))) {
+      throw new Error('The location retention policy could not be verified. Continue without sharing your location.');
+    }
+    return policy;
+  },
+  async consentLocationHistory(locationToken, policyVersion, retentionDays) {
+    const result = await invoke('location-share', { action: 'history_consent', locationToken, policyVersion });
+    if (result?.consented) rememberLocationHistoryConsent(locationToken, policyVersion, retentionDays);
+    return result;
+  },
   checkLocationShare: (locationToken) => invoke('location-share', { action: 'status', locationToken }),
   updateLocationShare: (locationToken, position) => invoke('location-share', {
     action: 'update', locationToken, latitude: position.latitude, longitude: position.longitude,
@@ -212,13 +224,15 @@ export const api = {
 
   async cancelScan(cancelToken) {
     const result = await invoke('cancel-assistance-request', { requestToken: cancelToken });
-    if (result?.cancelled) await retainStatusCapabilityForRequest(cancelToken);
+    if (result?.cancelled) await clearPublicRequestByCapability(cancelToken);
     return result;
   },
 
   // Status of the bystander's own request, authorized by the request token
   // created in this browser. Returns { status, createdAt, cancellableUntil, cancelled }.
-  getRequestStatus: (requestToken) => invoke('public-assistance-status', { requestToken }),
+  async getRequestStatus(requestToken) {
+    return requirePublicRequestStatus(await invoke('public-assistance-status', { requestToken }));
+  },
 
 };
 
@@ -234,4 +248,18 @@ function rememberLocationRetentionConsent(locationToken) {
       }
     }
   } catch { /* Browser storage is optional for non-critical display state. */ }
+}
+
+function rememberLocationHistoryConsent(locationToken, policyVersion, retentionDays) {
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      if (parsed?.locationToken === locationToken) {
+        localStorage.setItem(key, JSON.stringify({ ...parsed, historyPolicyVersion: policyVersion, historyRetentionDays: retentionDays }));
+        break;
+      }
+    }
+  } catch { /* Server authorization remains authoritative if browser storage is unavailable. */ }
 }

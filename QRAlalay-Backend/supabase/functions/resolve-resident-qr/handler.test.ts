@@ -9,14 +9,14 @@ Deno.test('QR profile resolution authenticates the caller and sends only the tok
   const prior = new Map(names.map((name) => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
   const residentId = '98400000-0000-4000-8000-000000000001';
-  let rpcBody: Record<string, unknown> | null = null;
+  const rpcBody: { value: Record<string, unknown> | null } = { value: null };
   Deno.env.set('SUPABASE_URL', 'https://supabase.test');
   Deno.env.set('SUPABASE_ANON_KEY', 'test-anon-key');
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'test-auth-user' }), { status: 200 });
     if (url.endsWith('/rest/v1/rpc/resolve_resident_qr')) {
-      rpcBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      rpcBody.value = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return new Response(JSON.stringify(residentId), { status: 200 });
     }
     throw new Error('Unexpected request');
@@ -28,7 +28,8 @@ Deno.test('QR profile resolution authenticates the caller and sends only the tok
     }));
     const body = await response.json();
     assert(response.status === 200 && body.data.residentId === residentId, 'authorized resolver returns only the internal resident ID');
-    assert(typeof rpcBody?.p_token_hash === 'string' && rpcBody.p_token_hash.length === 64, 'RPC receives the SHA-256 hash, never the QR token');
+    const capturedRpcBody = rpcBody.value;
+    assert(typeof capturedRpcBody?.p_token_hash === 'string' && capturedRpcBody.p_token_hash.length === 64, 'RPC receives the SHA-256 hash, never the QR token');
   } finally {
     globalThis.fetch = oldFetch;
     for (const [name, value] of prior) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
