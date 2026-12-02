@@ -37,8 +37,8 @@ values
 insert into qralalay.case_location_shares(location_token_hash,idempotency_key,case_id,started_at,stopped_at,expires_at,latitude,longitude,accuracy_meters,last_shared_at,retention_consent_at)
 values
   (repeat('a',64),'f6600000-0000-4000-8000-000000000001','f5500000-0000-4000-8000-000000000001',now()-interval '3 minutes',null,now()+interval '27 minutes',14.6001,120.9701,11,now(),now()-interval '3 minutes'),
-  (repeat('c',64),'f6600000-0000-4000-8000-000000000002','f5500000-0000-4000-8000-000000000001',now()-interval '8 minutes',null,now()+interval '22 minutes',14.6101,120.9801,16,now()-interval '5 minutes'),
-  (repeat('e',64),'f6600000-0000-4000-8000-000000000003','f5500000-0000-4000-8000-000000000001',now()-interval '2 minutes',now()-interval '1 minute',now()+interval '28 minutes',null,null,null,null),
+  (repeat('c',64),'f6600000-0000-4000-8000-000000000002','f5500000-0000-4000-8000-000000000001',now()-interval '8 minutes',null,now()+interval '22 minutes',14.6101,120.9801,16,now()-interval '5 minutes',null),
+  (repeat('e',64),'f6600000-0000-4000-8000-000000000003','f5500000-0000-4000-8000-000000000001',now()-interval '2 minutes',now()-interval '1 minute',now()+interval '28 minutes',null,null,null,null,null),
   (repeat('0',64),'f6600000-0000-4000-8000-000000000004','f5500000-0000-4000-8000-000000000001',null,null,now()+interval '29 minutes',null,null,null,null,null),
   (repeat('5',64),'f6600000-0000-4000-8000-000000000005','f5500000-0000-4000-8000-000000000001',now()-interval '8 minutes',now()-interval '3 minutes',now()+interval '22 minutes',14.6301,120.9901,19,now()-interval '3 minutes',now()-interval '8 minutes'),
   (repeat('6',64),'f6600000-0000-4000-8000-000000000006','f5500000-0000-4000-8000-000000000001',now()-interval '10 minutes',now()-interval '5 minutes',now()-interval '1 minute',14.6401,121.0001,22,now()-interval '5 minutes',now()-interval '10 minutes');
