@@ -13,6 +13,9 @@ jobs:
   supabase-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Keep Supabase's disposable local mail UI away from ports used by the hosted runner.
+      SUPABASE_LOCAL_SMTP_PORT: 54334
     steps:
       - uses: actions/checkout@v6
       - uses: supabase/setup-cli@v3
