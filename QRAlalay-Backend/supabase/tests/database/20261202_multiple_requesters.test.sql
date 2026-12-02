@@ -34,10 +34,12 @@ SELECT is((SELECT joined_existing FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000001',repeat('b',64),repeat('e',64),repeat('1',64),
   '[SYNTHETIC] Bystander 1',14.6001,120.9701,11,'SIMULATED LOCATION 1')),
   false,'retrying the same request session returns its original result');
+RESET ROLE;
 SELECT is((SELECT count(*)::integer FROM qralalay.case_request_credentials
   WHERE case_id=(SELECT id FROM qralalay.assistance_cases WHERE resident_id='e4400000-0000-4000-8000-000000000001')),
   1,'the idempotent retry does not create a duplicate requester');
 
+SET LOCAL ROLE service_role;
 SELECT is((SELECT joined_existing FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000002',repeat('c',64),repeat('f',64),repeat('2',64),
   '[SYNTHETIC] Bystander 2',NULL,NULL,NULL,NULL)),
@@ -46,6 +48,7 @@ SELECT is((SELECT case_status FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000002',repeat('c',64),repeat('f',64),repeat('2',64),
   '[SYNTHETIC] Bystander 2',NULL,NULL,NULL,NULL)),
   'new','the second request does not escalate the case');
+RESET ROLE;
 SELECT is((SELECT count(*)::integer FROM qralalay.assistance_cases
   WHERE resident_id='e4400000-0000-4000-8000-000000000001'),1,
   'request joining deduplicates to one incident');
@@ -53,6 +56,7 @@ SELECT is((SELECT count(*)::integer FROM qralalay.case_request_credentials
   WHERE case_id=(SELECT id FROM qralalay.assistance_cases WHERE resident_id='e4400000-0000-4000-8000-000000000001')),
   2,'the second requester retains a separate ownership credential');
 
+SET LOCAL ROLE service_role;
 SELECT is((SELECT joined_existing FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000003',repeat('d',64),repeat('0',64),repeat('3',64),
   '[SYNTHETIC] Bystander 3',NULL,NULL,NULL,NULL)),
@@ -61,17 +65,20 @@ SELECT is((SELECT case_status FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000003',repeat('d',64),repeat('0',64),repeat('3',64),
   '[SYNTHETIC] Bystander 3',NULL,NULL,NULL,NULL)),
   'new','three independent requests do not increase incident urgency automatically');
+RESET ROLE;
 SELECT is((SELECT count(*)::integer FROM qralalay.assistance_cases
   WHERE resident_id='e4400000-0000-4000-8000-000000000001'),1,
   'all three requests remain associated with one incident');
 SELECT is((SELECT count(*)::integer FROM qralalay.case_request_credentials
   WHERE case_id=(SELECT id FROM qralalay.assistance_cases WHERE resident_id='e4400000-0000-4000-8000-000000000001')),
   3,'all three bystanders retain separate ownership credentials');
+SET LOCAL ROLE service_role;
 SELECT throws_ok($test$SELECT * FROM public.create_public_assistance_request(
   repeat('a',64),'e6600000-0000-4000-8000-000000000001',repeat('b',64),repeat('e',64),repeat('9',64),
   '[SYNTHETIC] altered retry',14.6001,120.9701,11,'SIMULATED LOCATION 1')$test$,
   '22023','Idempotency key was used for another request',
   'a retry cannot reuse one request session with changed payload');
+RESET ROLE;
 SELECT ok((SELECT latitude=14.6001 AND longitude=120.9701 FROM qralalay.assistance_cases
   WHERE resident_id='e4400000-0000-4000-8000-000000000001'),
   'later request submission does not overwrite the first scan location');
