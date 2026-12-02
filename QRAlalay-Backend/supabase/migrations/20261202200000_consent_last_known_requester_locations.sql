@@ -6,6 +6,35 @@ alter table qralalay.case_location_shares
   add column retention_consent_at timestamptz,
   add column retention_withdrawn_at timestamptz;
 
+-- Expiry removes the complete retained location bundle, including its
+-- timestamp and accuracy metadata, while leaving non-sensitive audit events.
+create or replace function public.cleanup_expired_location_shares(p_limit integer default 500)
+returns integer
+language plpgsql security definer set search_path = ''
+as $function$
+declare
+  v_count integer;
+begin
+  if p_limit is null or p_limit not between 1 and 2000 then
+    raise exception using errcode='22023',message='Invalid cleanup batch size';
+  end if;
+  with expired as (
+    select s.location_token_hash from qralalay.case_location_shares s
+    where s.expires_at<=now() and (s.latitude is not null or s.longitude is not null
+      or s.accuracy_meters is not null or s.last_shared_at is not null or s.stopped_at is null)
+    order by s.expires_at for update skip locked limit p_limit
+  )
+  update qralalay.case_location_shares s set latitude=null,longitude=null,accuracy_meters=null,
+    last_shared_at=null,stopped_at=coalesce(s.stopped_at,s.expires_at)
+  from expired e where s.location_token_hash=e.location_token_hash;
+  get diagnostics v_count=row_count;
+  return v_count;
+end;
+$function$;
+
+comment on function public.cleanup_expired_location_shares(integer) is
+  'Physically erases expired location coordinates, accuracy, and last-shared timestamps in bounded batches; audit history is retained.';
+
 create or replace function public.consent_public_location_retention(p_location_token_hash text)
 returns boolean
 language plpgsql security definer set search_path = ''
