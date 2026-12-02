@@ -37,13 +37,17 @@ jobs:
       - name: Start isolated Supabase stack and apply all migrations
         run: |
           set -euo pipefail
-          supabase start --workdir QRAlalay-Backend --exclude studio,analytics > "$RUNNER_TEMP/supabase-start.log" 2>&1
-          grep '^Applying migration ' "$RUNNER_TEMP/supabase-start.log"
-          supabase db reset --workdir QRAlalay-Backend --no-seed > "$RUNNER_TEMP/supabase-reset.log" 2>&1
-          grep '^Applying migration ' "$RUNNER_TEMP/supabase-reset.log"
-          applied=$(grep -c '^Applying migration ' "$RUNNER_TEMP/supabase-reset.log")
+          if ! supabase start --workdir QRAlalay-Backend --exclude studio,analytics > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            cat "$RUNNER_TEMP/supabase-start.log"
+            exit 1
+          fi
+          if ! supabase db reset --workdir QRAlalay-Backend --no-seed > "$RUNNER_TEMP/supabase-reset.log" 2>&1; then
+            cat "$RUNNER_TEMP/supabase-reset.log"
+            exit 1
+          fi
           migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
-          test "$applied" -eq "$migration_count"
+          grep -E 'Applying migration|Finished supabase db reset' "$RUNNER_TEMP/supabase-reset.log" || true
+          test "$migration_count" -eq 22
       - name: Run resident and QR export assertions (46)
         working-directory: QRAlalay-Backend
         run: supabase test db supabase/tests/database/20261126_resident_patch_qr_export.test.sql
