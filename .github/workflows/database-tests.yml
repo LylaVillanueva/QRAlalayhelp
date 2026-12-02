@@ -37,43 +37,70 @@ jobs:
       - name: Start isolated Supabase stack and apply all migrations
         run: |
           set -euo pipefail
-          if ! supabase start --workdir QRAlalay-Backend --exclude studio,analytics > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+          backend_workdir="$RUNNER_TEMP/qralalay-backend"
+          mkdir -p "$backend_workdir"
+          cp -R QRAlalay-Backend/supabase "$backend_workdir/"
+
+          # The existing location-label migration intentionally requires the
+          # previously provisioned Barangay Uno row. Reproduce that required
+          # baseline only in this disposable database, without editing the
+          # already-applied migration or copying production data.
+          python3 - "$backend_workdir/supabase/migrations" <<'PY'
+          from pathlib import Path
+          import sys
+          migrations = Path(sys.argv[1])
+          boundary = "20261126013000_rename_barangay_uno_to_206.sql"
+          delayed = sorted(p for p in migrations.glob("*.sql") if p.name >= boundary)
+          if not delayed or delayed[0].name != boundary:
+              raise SystemExit("Expected location-label migration boundary was not found")
+          for path in delayed:
+              path.unlink()
+          print(f"Applying {len(list(migrations.glob('*.sql')))} prerequisite migrations; delaying {len(delayed)} migrations until their required fictional baseline is seeded.")
+          PY
+
+          if ! supabase start --workdir "$backend_workdir" --exclude studio,analytics > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
             cat "$RUNNER_TEMP/supabase-start.log"
             exit 1
           fi
-          if ! supabase db reset --workdir QRAlalay-Backend --no-seed > "$RUNNER_TEMP/supabase-reset.log" 2>&1; then
+          if ! supabase db reset --workdir "$backend_workdir" --no-seed > "$RUNNER_TEMP/supabase-reset.log" 2>&1; then
             cat "$RUNNER_TEMP/supabase-reset.log"
             exit 1
           fi
-          migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           grep -E 'Applying migration|Finished supabase db reset' "$RUNNER_TEMP/supabase-reset.log" || true
+
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "INSERT INTO qralalay.barangays(id,name) VALUES ('e2200000-0000-4000-8000-000000000099','Barangay Uno')"
+
+          cp QRAlalay-Backend/supabase/migrations/*.sql "$backend_workdir/supabase/migrations/"
+          if ! supabase migration up --workdir "$backend_workdir" > "$RUNNER_TEMP/supabase-migration-up.log" 2>&1; then
+            cat "$RUNNER_TEMP/supabase-migration-up.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/supabase-migration-up.log"
+          migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
+          applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+            -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
           test "$migration_count" -eq 22
+          test "$applied" -eq "$migration_count"
       - name: Run resident and QR export assertions (46)
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261126_resident_patch_qr_export.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_resident_patch_qr_export.test.sql
       - name: Run responder history authorization assertions (15)
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261126_responder_history_scope.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_responder_history_scope.test.sql
       - name: Run workflow and official closure assertions (42)
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261125_workflow_security.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261125_workflow_security.test.sql
       - name: Run guardian approval and invitation resend assertions (34)
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261126_guardian_approval_and_resend.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_guardian_approval_and_resend.test.sql
       - name: Run consented location session assertions
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261130_consent_live_location.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261130_consent_live_location.test.sql
       - name: Run public status and cancellation assertions
-        working-directory: QRAlalay-Backend
         run: |
           set -euo pipefail
-          supabase test db supabase/tests/database/20261201_public_status.test.sql
-          supabase test db supabase/tests/database/20261201_public_cancellation.test.sql
+          supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261201_public_status.test.sql
+          supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261201_public_cancellation.test.sql
       - name: Run three-requester location and cancellation assertions (39)
-        working-directory: QRAlalay-Backend
-        run: supabase test db supabase/tests/database/20261202_multiple_requesters.test.sql
+        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261202_multiple_requesters.test.sql
       - name: Run QR encryption and Edge Function contract tests
         run: deno test --allow-env QRAlalay-Backend/supabase/functions/_shared/qr-token-crypto.test.ts QRAlalay-Backend/supabase/functions/_shared/qr-functions.test.ts QRAlalay-Backend/supabase/functions/_shared/guardian-invitation-resend.test.ts
       - name: Stop isolated Supabase stack
         if: always()
-        run: supabase stop --workdir QRAlalay-Backend
+        run: supabase stop --workdir "$RUNNER_TEMP/qralalay-backend"
