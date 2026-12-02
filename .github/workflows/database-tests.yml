@@ -83,22 +83,35 @@ jobs:
           test "$migration_count" -eq 22
           test "$applied" -eq "$migration_count"
       - name: Run resident and QR export assertions (46)
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_resident_patch_qr_export.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261126_resident_patch_qr_export.test.sql
       - name: Run responder history authorization assertions (15)
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_responder_history_scope.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261126_responder_history_scope.test.sql
       - name: Run workflow and official closure assertions (42)
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261125_workflow_security.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261125_workflow_security.test.sql
       - name: Run guardian approval and invitation resend assertions (34)
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261126_guardian_approval_and_resend.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261126_guardian_approval_and_resend.test.sql
       - name: Run consented location session assertions
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261130_consent_live_location.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261130_consent_live_location.test.sql
       - name: Run public status and cancellation assertions
         run: |
           set -euo pipefail
-          supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261201_public_status.test.sql
-          supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261201_public_cancellation.test.sql
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261201_public_status.test.sql
+          supabase test db supabase/tests/database/20261201_public_cancellation.test.sql
       - name: Run three-requester location and cancellation assertions (39)
-        run: supabase test db --workdir "$RUNNER_TEMP/qralalay-backend" supabase/tests/database/20261202_multiple_requesters.test.sql
+        run: |
+          cd "$RUNNER_TEMP/qralalay-backend"
+          supabase test db supabase/tests/database/20261202_multiple_requesters.test.sql
       - name: Run QR encryption and Edge Function contract tests
         run: deno test --allow-env QRAlalay-Backend/supabase/functions/_shared/qr-token-crypto.test.ts QRAlalay-Backend/supabase/functions/_shared/qr-functions.test.ts QRAlalay-Backend/supabase/functions/_shared/guardian-invitation-resend.test.ts
       - name: Stop isolated Supabase stack
