@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { english } = require('./english.cjs');
+const { english, translations } = require('./english.cjs');
 
 const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const asModule = (text) => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
@@ -52,6 +52,31 @@ test('account photo field offers camera, gallery, preview, removal and consent',
   assert.match(field, /Retake photo/);
   assert.match(field, /Replace photo from gallery/);
   assert.match(field, /optional/);
+});
+
+test('OTP request acknowledgment does not promise delivery or reveal account existence', () => {
+  const { en, fil } = translations;
+  assert.equal(en.checkYourEmail, 'Check your email');
+  assert.equal(fil.checkYourEmail, 'Tingnan ang iyong email');
+  assert.match(en.checkYourEmailBody, /if one arrives/i);
+  assert.match(en.checkYourEmailBody, /same message whether or not/i);
+  assert.match(fil.checkYourEmailBody, /kung matanggap/i);
+  assert.match(fil.checkYourEmailBody, /pareho ang mensahe/i);
+  assert.doesNotMatch(en.checkYourEmail, /sent|delivered/i);
+  assert.doesNotMatch(fil.checkYourEmail, /naipadala|ipinadala/i);
+});
+
+test('privacy pages describe photo visibility consistently with the private storage rules', () => {
+  const mobile = source('constants/legalContent.js');
+  const website = fs.readFileSync(path.join(__dirname, '../../QRAlalay-Web/src/content/legal.js'), 'utf8');
+  for (const content of [mobile, website]) {
+    assert.match(content, /not included in public QR results/i);
+    assert.match(content, /same-barangay official/i);
+    assert.match(content, /verified linked guardian/i);
+    assert.match(content, /responder assigned to a case/i);
+    assert.match(content, /optional account photo/i);
+    assert.match(content, /time-limited/i);
+  }
 });
 
 test('stat tiles show one icon, one number and one label in pastel tones', () => {

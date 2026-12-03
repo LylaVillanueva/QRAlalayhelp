@@ -32,6 +32,7 @@ begin
     -- public or system routines have no actor.
     select p.id into v_actor from qralalay.profiles p
       where p.auth_user_id = auth.uid() and p.barangay_id = new.barangay_id and p.is_active
+        and p.role in ('official', 'responder')
       limit 1;
     -- A routine that escalates may explain why with
     -- set_config('qralalay.escalation_reason', '...', true).

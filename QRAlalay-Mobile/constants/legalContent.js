@@ -40,6 +40,11 @@ export const PRIVACY_POLICY = [
       'advertising, and we do not sell it.',
   },
   {
+    heading: 'Private photos',
+    body:
+      'Care Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Care Recipient: the Care Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
+  },
+  {
     heading: 'Who we share it with',
     body:
       'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. The MapLibre case map uses OpenFreeMap tiles; its provider receives the map area and coordinates needed to display tiles, not resident names, QR credentials, or assistance-request credentials. Get Directions opens an external Google Maps URL with the selected coordinates. Reverse geocoding uses the device platform service when available; the resulting address is displayed locally and is not stored by QRAlalay.',

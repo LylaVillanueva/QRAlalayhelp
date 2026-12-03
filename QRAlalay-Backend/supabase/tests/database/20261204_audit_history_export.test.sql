@@ -1,12 +1,13 @@
 begin;
-select plan(31);
+select plan(33);
 
 -- Synthetic fictional records only. The transaction rolls back every fixture.
 insert into auth.users(id,email,email_confirmed_at) values
   ('d1100000-0000-4000-8000-000000000001','audit-export-official@example.test',now()),
   ('d1100000-0000-4000-8000-000000000002','audit-export-guardian@example.test',now()),
   ('d1100000-0000-4000-8000-000000000003','audit-export-other@example.test',now()),
-  ('d1100000-0000-4000-8000-000000000004','audit-export-inactive@example.test',now());
+  ('d1100000-0000-4000-8000-000000000004','audit-export-inactive@example.test',now()),
+  ('d1100000-0000-4000-8000-000000000005','audit-export-responder@example.test',now());
 insert into qralalay.barangays(id,name,is_active) values
   ('d2200000-0000-4000-8000-000000000001','Synthetic Export Barangay',true),
   ('d2200000-0000-4000-8000-000000000002','Synthetic Other Barangay',true);
@@ -18,7 +19,9 @@ insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_acti
   ('d3300000-0000-4000-8000-000000000003','d1100000-0000-4000-8000-000000000003',
    'd2200000-0000-4000-8000-000000000002','Synthetic Other Official','official',true),
   ('d3300000-0000-4000-8000-000000000004','d1100000-0000-4000-8000-000000000004',
-   'd2200000-0000-4000-8000-000000000001','Synthetic Inactive Official','official',false);
+   'd2200000-0000-4000-8000-000000000001','Synthetic Inactive Official','official',false),
+  ('d3300000-0000-4000-8000-000000000005','d1100000-0000-4000-8000-000000000005',
+   'd2200000-0000-4000-8000-000000000001','Synthetic Responder','responder',true);
 insert into qralalay.residents(id,barangay_id,full_name,created_by) values
   ('d4400000-0000-4000-8000-000000000001','d2200000-0000-4000-8000-000000000001',
    'Synthetic Care Recipient','d3300000-0000-4000-8000-000000000001');
@@ -73,6 +76,9 @@ select throws_ok($test$select * from public.list_audit_history_page()$test$,
 select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000004',true);
 select throws_ok($test$select * from public.list_audit_history_page()$test$,
   '42501','Active official profile required','an inactive official cannot read the audit history');
+select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000005',true);
+select throws_ok($test$select * from public.list_audit_history_page()$test$,
+  '42501','Active official profile required','an active responder cannot read the official audit history');
 
 select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000001',true);
 select is((select count(*)::integer from public.list_audit_history_page()), 200,
@@ -142,8 +148,17 @@ select is((select count(*)::integer from qralalay.audit_logs where action = 'ass
 select ok((select bool_and(actor_id is null) from (select actor_id from qralalay.audit_logs where action = 'assistance_case.escalated'
   and target_id = 'd5500000-0000-4000-8000-000000000001' and detail = 'Responder requested backup') x),
   'an escalation without a signed-in staff member has no actor');
-select ok(not has_function_privilege('authenticated','qralalay.log_case_escalation()','execute'),
-  'clients cannot call the escalation logger directly');
+select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000002',true);
+select set_config('qralalay.escalation_reason','',true);
+update qralalay.assistance_cases set status = 'in_progress' where id = 'd5500000-0000-4000-8000-000000000001';
+update qralalay.assistance_cases set status = 'escalated' where id = 'd5500000-0000-4000-8000-000000000001';
+select is((select count(*)::integer from qralalay.audit_logs where action = 'assistance_case.escalated'
+  and target_id = 'd5500000-0000-4000-8000-000000000001'
+  and detail = 'Status changed from in_progress to escalated' and actor_id is null), 1,
+  'an active guardian is not attributed as escalation staff');
+select ok(not has_function_privilege('anon','qralalay.log_case_escalation()','execute')
+  and not has_function_privilege('authenticated','qralalay.log_case_escalation()','execute'),
+  'anonymous and signed-in clients cannot call the escalation logger directly');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000001',true);

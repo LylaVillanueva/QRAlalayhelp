@@ -1,6 +1,16 @@
 begin;
 select plan(22);
 
+-- The public contact RPC deliberately identifies the one study-area
+-- configuration by name. Isolate this test from the migration harness's
+-- synthetic baseline (and from any pre-existing rows) inside this rollback
+-- transaction, then provide its own explicit fixture.
+update qralalay.barangays
+set name='[TEST displaced study-area fixture] '||id::text
+where name='Barangay 206' and is_active;
+insert into qralalay.barangays(id,name,is_active) values
+ ('f3200000-0000-4000-8000-000000000001','Barangay 206',true);
+
 insert into auth.users(id,email,email_confirmed_at) values
  ('f3100000-0000-4000-8000-000000000001','public-contact-official@example.test',now()),
  ('f3100000-0000-4000-8000-000000000002','public-contact-guardian@example.test',now()),
@@ -8,14 +18,14 @@ insert into auth.users(id,email,email_confirmed_at) values
 insert into qralalay.barangays(id,name,is_active) values
  ('f3200000-0000-4000-8000-000000000002','Other Contact Barangay',true);
 insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_active) values
- ('f3300000-0000-4000-8000-000000000001','f3100000-0000-4000-8000-000000000001','e2200000-0000-4000-8000-000000000099','[SYNTHETIC] Contact Official','official',true),
- ('f3300000-0000-4000-8000-000000000002','f3100000-0000-4000-8000-000000000002','e2200000-0000-4000-8000-000000000099','[SYNTHETIC] Contact Guardian','guardian',true),
+ ('f3300000-0000-4000-8000-000000000001','f3100000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Official','official',true),
+ ('f3300000-0000-4000-8000-000000000002','f3100000-0000-4000-8000-000000000002','f3200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Guardian','guardian',true),
  ('f3300000-0000-4000-8000-000000000003','f3100000-0000-4000-8000-000000000003','f3200000-0000-4000-8000-000000000002','[SYNTHETIC] Other Official','official',true);
 insert into qralalay.residents(id,barangay_id,full_name,created_by)
-values ('f3400000-0000-4000-8000-000000000001','e2200000-0000-4000-8000-000000000099','[SYNTHETIC] Contact Resident','f3300000-0000-4000-8000-000000000001');
+values ('f3400000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Resident','f3300000-0000-4000-8000-000000000001');
 insert into qralalay.barangay_contacts(id,barangay_id,label,phone,availability,is_primary,is_active,verified_by,verified_at) values
- ('f3500000-0000-4000-8000-000000000001','e2200000-0000-4000-8000-000000000099','Confirmed test contact','+639000000001','Test office hours',true,true,'f3300000-0000-4000-8000-000000000001',now()),
- ('f3500000-0000-4000-8000-000000000002','e2200000-0000-4000-8000-000000000099','Unverified test contact','+639000000002',null,false,false,null,null),
+ ('f3500000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','Confirmed test contact','+639000000001','Test office hours',true,true,'f3300000-0000-4000-8000-000000000001',now()),
+ ('f3500000-0000-4000-8000-000000000002','f3200000-0000-4000-8000-000000000001','Unverified test contact','+639000000002',null,false,false,null,null),
  ('f3500000-0000-4000-8000-000000000003','f3200000-0000-4000-8000-000000000002','Other barangay contact','+639000000003',null,true,true,'f3300000-0000-4000-8000-000000000003',now());
 
 select ok(has_function_privilege('anon','public.list_public_study_area_contacts()','execute'),
@@ -45,9 +55,9 @@ select ok(not has_function_privilege('authenticated','qralalay.enqueue_profile_e
  'clients cannot manufacture profile notifications');
 
 insert into qralalay.device_tokens(barangay_id,user_id,expo_token,is_active)
-values('e2200000-0000-4000-8000-000000000099','f3300000-0000-4000-8000-000000000002','ExpoPushToken[syntheticActiveGuardianToken]',true);
+values('f3200000-0000-4000-8000-000000000001','f3300000-0000-4000-8000-000000000002','ExpoPushToken[syntheticActiveGuardianToken]',true);
 insert into qralalay.guardian_links(barangay_id,resident_id,guardian_id,relationship,status)
-values('e2200000-0000-4000-8000-000000000099','f3400000-0000-4000-8000-000000000001',
+values('f3200000-0000-4000-8000-000000000001','f3400000-0000-4000-8000-000000000001',
  'f3300000-0000-4000-8000-000000000002','guardian','pending');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f3100000-0000-4000-8000-000000000001',true);
@@ -80,7 +90,7 @@ select is((select count(*)::integer from qralalay.notifications n where n.recipi
  'the read timestamp is saved on the recipient notification');
 
 insert into qralalay.device_tokens(barangay_id,user_id,expo_token,is_active)
-values('e2200000-0000-4000-8000-000000000099',current_setting('qralalay.test_invited_profile_id')::uuid,
+values('f3200000-0000-4000-8000-000000000001',current_setting('qralalay.test_invited_profile_id')::uuid,
  'ExpoPushToken[syntheticInactiveGuardianToken]',true);
 insert into qralalay.notification_outbox(notification_id,device_token_id)
 select n.id,dt.id from qralalay.notifications n join qralalay.device_tokens dt on dt.user_id=n.recipient_id
