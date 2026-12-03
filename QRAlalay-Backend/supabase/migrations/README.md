@@ -1,21 +1,25 @@
 # Supabase migration state
 
-Project B `jmzpqfgbjigbxkuofaae` had 24 applied migrations through `20261202200000_consent_last_known_requester_locations.sql` before the new lifecycle change. `20261202210000_policy_gated_historical_location_records.sql` is the 25th local migration and must be applied only after isolated tests and a fresh recoverable backup. It creates a private, default-disabled history policy; it does not backfill or extend retention for existing real locations. Do not repair migration history or modify earlier migrations.
+## Verified Project B ledger
 
-## Current security catalog findings
+Read-only verification of Supabase Project B (`jmzpqfgbjigbxkuofaae`) on 2026-12-03 found **27 applied migrations**, from `20261124171158_qralalay_foundation` through `20261203160000_public_contacts_and_profile_notifications`. The remote ledger is the deployment source of truth; local files alone do not mean a migration is deployed.
 
-- `public` has `USAGE` for `anon`, `authenticated`, and `service_role`, with no client `CREATE` privilege.
-- `qralalay` is not usable by `anon` or `authenticated`; `service_role` has `USAGE`. No client role has schema `CREATE`.
-- All 19 checked application tables/partitions have RLS enabled. `anon` and `authenticated` have no direct table CRUD grants. Expected server-only table permissions remain limited to `service_role`; internal tables use privileged server-side functions.
-- No global default ACL rows were present. Existing `public` and platform schema defaults are scoped to those schemas; there is no `qralalay` schema default ACL grant to clients. This does not establish a general policy for future objects: continue explicit grants/revokes and inspect new function ACLs in migrations.
-- Application RPC execution grants are role-scoped; no public application RPC was found executable by `anon`. The only anon-executable routine is platform event trigger `public.rls_auto_enable()`, owned by `postgres`, with `search_path=pg_catalog`; it is registered for DDL events and is not an app RPC. No corrective ACL migration is indicated by this finding.
+The local repository has two later migrations that were not present in that verified remote ledger:
 
-These checks do not assert that every business workflow has passed live acceptance. The new guardian workflow migration must pass the isolated SQL and Edge Function tests before deployment.
+1. `20261203180000_require_resident_photo.sql`
+2. `20261203190000_record_resident_photo_consent.sql`
 
-## Guardian approval and resend scope
+Do not alter or reapply any of the 27 applied migrations. Both pending migrations require a passing isolated database workflow, a fresh recoverable production backup, separate backup of private Storage objects, a review of affected legacy photo records, and a reviewed dry run before production deployment. No Project B migration was applied as part of the verification recorded here.
 
-- `20261126012000`: official-only relationship approval at registration/linking, in-place confirmation for existing pending links, account activation/email confirmation gates, and rate-limited audited resend preparation.
-- Updated `invite-account`: accepts the explicit approved-registration contract while retaining its existing pending-link path for older clients.
-- New `resend-guardian-invitation`: resends only an existing linked, inactive, unconfirmed guardian account; it does not create or replace Auth users.
+## Resident photo requirements
 
-The migration and functions require approval before production deployment. No hosted resource was changed for this work.
+- `20261203180000` checks that an active resident's photo path resolves to a non-empty supported image object in the private `profile-photos` bucket before resident edits or QR issuance. It leaves existing QR cards unchanged and permits removal for archived residents.
+- `20261203190000` records an operator attestation before a resident photo upload. The append-only record identifies the resident and planned private path, consent source, confirmation method, notice version, recording official, and server timestamp; it adds an audit event. The RPC is scoped by the active profile, barangay, and existing photo authorization. Direct client table access is revoked.
+- The consent record documents the operator's confirmation; it is not independent evidence, does not establish legal validity, and does not assign a personal information controller.
+- The public QR response does not include resident photos. The existing privacy-request photo removal path for archived residents remains available.
+
+## Isolated release test workflow
+
+`.github/workflows/database-tests.yml` applies every local migration to a disposable Supabase stack on a GitHub-hosted runner and runs all database suites and Edge Function tests. The currently declared totals are **29 migrations, 16 database suites, and 461 pgTAP assertions**. The workflow uses no hosted Supabase credentials and must pass before any production deployment.
+
+The workflow temporarily delays the Barangay label migration until it seeds its required fictional baseline. That baseline is created only in the disposable test database. Do not copy production data into this test environment.

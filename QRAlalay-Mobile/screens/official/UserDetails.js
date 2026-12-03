@@ -17,15 +17,15 @@ import TabBar from "../../components/tabs/TabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 
 const ROLES = [
-  { label: 'Guardian', value: 'Guardian' },
-  { label: 'Barangay Responder', value: 'Barangay Responder' },
-  { label: 'Barangay Official', value: 'Barangay Official' },
+  { labelKey: 'roleGuardian', value: 'Guardian' },
+  { labelKey: 'roleResponder', value: 'Barangay Responder' },
+  { labelKey: 'roleOfficial', value: 'Barangay Official' },
 ];
 
 const POSITIONS = [
-  { label: 'Barangay Captain', value: 'Barangay Captain' },
-  { label: 'Barangay Secretary', value: 'Barangay Secretary' },
-  { label: 'Barangay Kagawad', value: 'Barangay Kagawad' },
+  { labelKey: 'barangayCaptain', value: 'Barangay Captain' },
+  { labelKey: 'barangaySecretary', value: 'Barangay Secretary' },
+  { labelKey: 'barangayKagawad', value: 'Barangay Kagawad' },
 ];
 
 // Strips a leading +63 (or 0) so the box only shows the 10 local digits.
@@ -34,6 +34,20 @@ function localPhone(phone) {
   const digits = String(phone).replace(/[^0-9]/g, '');
   const withoutCountry = digits.startsWith('63') ? digits.slice(2) : digits;
   return withoutCountry.startsWith('0') ? withoutCountry.slice(1) : withoutCountry;
+}
+
+function roleLabel(role, t) {
+  const key = role === 'Guardian' || role === 'guardian' ? 'roleGuardian'
+    : role === 'Barangay Responder' || role === 'responder' || role === 'barangay_responder' ? 'roleResponder'
+      : role === 'Barangay Official' || role === 'official' || role === 'barangay_official' ? 'roleOfficial' : null;
+  return key ? t(key) : role;
+}
+
+function positionLabel(position, t) {
+  const key = position === 'Barangay Captain' ? 'barangayCaptain'
+    : position === 'Barangay Secretary' ? 'barangaySecretary'
+      : position === 'Barangay Kagawad' ? 'barangayKagawad' : null;
+  return key ? t(key) : position;
 }
 
 export default function UserDetails({ route, navigation }) {
@@ -60,7 +74,7 @@ export default function UserDetails({ route, navigation }) {
     return () => { active = false; };
   }, [user?.id, user?.status]);
 
-  if (!user) return <SafeAreaView><Text onPress={() => navigation.goBack()}>‹ Back</Text><Text>Account not found.</Text></SafeAreaView>;
+  if (!user) return <SafeAreaView><Text onPress={() => navigation.goBack()}>{t('back')}</Text><Text>{t('accountNotFound')}</Text></SafeAreaView>;
 
   const wardNames = (user.wardIds || []).map((wardId) => residents.find((resident) => resident.id === wardId)?.name).filter(Boolean);
 
@@ -68,19 +82,19 @@ export default function UserDetails({ route, navigation }) {
     if (saving) return;
     setSaving(true);
     try { await action(); }
-    catch (err) { Alert.alert('Could not update account', err.message || 'Please try again.'); }
+    catch (err) { Alert.alert(t('couldNotUpdateAccount'), err.message || t('pleaseTryAgain')); }
     finally { setSaving(false); }
   }
 
   async function saveEdit() {
     const trimmedName = draft?.name?.trim() || '';
     if (!trimmedName) {
-      Alert.alert('Missing information', 'Full name is required.');
+      Alert.alert(t('missingInformation'), t('fullNameRequired'));
       return;
     }
     const digits = localPhone(draft?.phone);
     if (digits && !/^9\d{9}$/.test(digits)) {
-      Alert.alert('Invalid phone number', 'Enter 10 digits starting with 9, or leave it blank.');
+      Alert.alert(t('invalidPhone'), t('invalidPhoneOptionalBody'));
       return;
     }
     const nextDraft = {
@@ -126,71 +140,71 @@ export default function UserDetails({ route, navigation }) {
   async function resendGuardianInvitation() {
     await run(async () => {
       const result = await api.resendGuardianInvitation(user.id);
-      Alert.alert(result.authAccepted ? 'Resend request accepted' : 'Invitation status needs review', result.authAccepted
-        ? 'Supabase accepted the resend request. Email delivery is not confirmed. The guardian must confirm their email, and an official must activate the account.'
-        : 'Supabase did not confirm that it accepted the resend request. Check Auth and email-provider logs before trying again.');
+      Alert.alert(result.authAccepted ? t('resendRequestAccepted') : t('invitationNeedsReviewTitle'), result.authAccepted
+        ? t('resendAcceptedDeliveryUnconfirmed')
+        : t('resendRequestNeedsInvestigation'));
     });
   }
 
   const guardianAccountStatus = user.role === 'Guardian'
-    ? !emailStatus ? 'Status unavailable'
-      : !emailStatus.hasAuthUser ? 'Invitation needs attention'
-      : !emailStatus.emailConfirmed ? 'Awaiting email confirmation'
-      : user.status !== 'Active' ? 'Awaiting account activation'
-      : 'Active guardian'
+    ? !emailStatus ? t('accountStatusUnavailable')
+      : !emailStatus.hasAuthUser ? t('invitationNeedsAttention')
+      : !emailStatus.emailConfirmed ? t('awaitingEmailConfirmation')
+      : user.status !== 'Active' ? t('awaitingActivation')
+      : t('activeGuardian')
     : null;
 
   function toggleStatus() {
     if (user.status === 'Active') {
-      Alert.alert('Deactivate account', `Deactivate ${user.name}'s account? They will no longer be able to sign in.`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Deactivate', style: 'destructive', onPress: () => run(() => deactivateUser(user.id)) },
+      Alert.alert(t('deactivateAccount'), t('deactivateAccountBody', { name: user.name }), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('deactivate'), style: 'destructive', onPress: () => run(() => deactivateUser(user.id)) },
       ]);
     } else if (emailStatus && !emailStatus.hasAuthUser) {
-      Alert.alert('Invitation needs attention', 'No Supabase Auth account is linked to this profile yet. Check the invitation status and email delivery before activating it. Do not create a second account for the same email.');
+      Alert.alert(t('invitationNeedsAttention'), t('noAuthAccountForActivation'));
     } else if (emailStatus && !emailStatus.emailConfirmed) {
-      Alert.alert('Email not confirmed', `${user.name}'s email address has not been confirmed. Ask them to find and open the invitation link, then activate the account.`);
+      Alert.alert(t('emailNotConfirmed'), t('emailMustBeConfirmedBody', { name: user.name }));
     } else {
-      Alert.alert('Activate account', `Activate ${user.name}'s account so they can sign in? Guardian relationships are reviewed from resident information.`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Activate', onPress: () => run(() => activateUser(user.id)) },
+      Alert.alert(t('activateAccount'), t('activateAccountBody', { name: user.name }), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('activate'), onPress: () => run(() => activateUser(user.id)) },
       ]);
     }
   }
 
-  if (editing) return <EditView draft={draft} setDraft={setDraft} onSave={saveEdit} onCancel={() => setEditing(false)} saving={saving} />;
+  if (editing) return <EditView draft={draft} setDraft={setDraft} onSave={saveEdit} onCancel={() => setEditing(false)} saving={saving} t={t} />;
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title="Account details" onBack={() => navigation.goBack()} />
+      <BrandHeader title={t('accountDetails')} onBack={() => navigation.goBack()} />
       <View style={styles.content}>
         <View style={[styles.residentCard, styles.shadow]}>
           <Avatar uri={user.photoUrl} name={user.name} style={styles.residentPhoto} onChangePress={changeUserPhoto} />
           <View style={{ flex: 1, margin: 0 }}>
             <Text style={styles.contextTitle}>{user.name}</Text>
-            <Text style={styles.small}>Role: {user.role}</Text>
-            <Text style={styles.small}>{user.email || 'No email on file'}</Text>
+            <Text style={styles.small}>{t('roleLabel')}: {roleLabel(user.role, t)}</Text>
+            <Text style={styles.small}>{user.email || t('noEmailOnFile')}</Text>
           </View>
         </View>
 
         <View style={styles.statusHeader}>
-          <Text style={styles.statusLabel}>Account Status: </Text>
+          <Text style={styles.statusLabel}>{t('accountStatus')}: </Text>
           <View style={[styles.statusPill, user.status === 'Active' ? styles.active : styles.inactive]}>
-            <Text style={[styles.statusText, user.status === 'Active' ? styles.activeText : styles.inactiveText]}>{user.status}</Text>
+            <Text style={[styles.statusText, user.status === 'Active' ? styles.activeText : styles.inactiveText]}>{user.status === 'Active' ? t('active') : t('inactive')}</Text>
           </View>
           {emailStatus && !emailStatus.hasAuthUser && user.role !== 'Guardian' && (
             <View style={[styles.statusPill, styles.inactive]}>
-              <Text style={[styles.statusText, styles.inactiveText]}>Auth account not linked</Text>
+              <Text style={[styles.statusText, styles.inactiveText]}>{t('authAccountNotLinked')}</Text>
             </View>
           )}
           {emailStatus?.hasAuthUser && user.role !== 'Guardian' && (
             <View style={[styles.statusPill, emailStatus.emailConfirmed ? styles.active : styles.inactive]}>
-              <Text style={[styles.statusText, emailStatus.emailConfirmed ? styles.activeText : styles.inactiveText]}>{emailStatus.emailConfirmed ? 'Email confirmed' : 'Email not confirmed'}</Text>
+              <Text style={[styles.statusText, emailStatus.emailConfirmed ? styles.activeText : styles.inactiveText]}>{emailStatus.emailConfirmed ? t('emailConfirmed') : t('emailNotConfirmed')}</Text>
             </View>
           )}
           {guardianAccountStatus && (
-            <View style={[styles.statusPill, guardianAccountStatus === 'Active guardian' ? styles.active : styles.inactive]}>
-              <Text style={[styles.statusText, guardianAccountStatus === 'Active guardian' ? styles.activeText : styles.inactiveText]}>{guardianAccountStatus}</Text>
+            <View style={[styles.statusPill, guardianAccountStatus === t('activeGuardian') ? styles.active : styles.inactive]}>
+              <Text style={[styles.statusText, guardianAccountStatus === t('activeGuardian') ? styles.activeText : styles.inactiveText]}>{guardianAccountStatus}</Text>
             </View>
           )}
         </View>
@@ -198,46 +212,46 @@ export default function UserDetails({ route, navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.section}>Profile Information</Text>
+        <Text style={styles.section}>{t('profileInformation')}</Text>
         <View style={styles.infoCard}>
-          <InfoRow label="Mobile Number" value={user.phone} />
+          <InfoRow label={t('mobileNumber')} value={user.phone} />
           <Divider />
-          <InfoRow label="Role" value={user.role} />
+          <InfoRow label={t('role')} value={roleLabel(user.role, t)} />
           {user.position ? (
             <>
               <Divider />
-              <InfoRow label="Position" value={user.position} />
+              <InfoRow label={t('position')} value={positionLabel(user.position, t)} />
             </>
           ) : null}
           <Divider />
-          <InfoRow label="Barangay" value={user.barangay} />
+          <InfoRow label={t('barangay')} value={user.barangay} />
           <Divider />
-          <InfoRow label="Home Address" value={user.address} />
+          <InfoRow label={t('homeAddress')} value={user.address} />
           {user.role === 'Guardian' ? (
             <>
               <Divider />
-              <InfoRow label="Ward(s)" value={wardNames.length ? wardNames.join(', ') : 'No ward linked'} />
+              <InfoRow label={t('wardNames')} value={wardNames.length ? wardNames.join(', ') : t('noWardLinked')} />
             </>
           ) : null}
         </View>
 
         {changingRole ? (
           <View style={styles.roleCard}>
-            <Text style={styles.sectionSmall}>Change User Role</Text>
-            <Text style={styles.warning}>Changing the role updates this account's access and permissions.</Text>
+            <Text style={styles.sectionSmall}>{t('changeUserRole')}</Text>
+            <Text style={styles.warning}>{t('changeRoleAccessHint')}</Text>
 
             <View style={styles.fieldWrap}>
-              <Text style={styles.fieldLabel}>Role</Text>
+              <Text style={styles.fieldLabel}>{t('role')}</Text>
               <Dropdown
                 style={styles.pickerWrap}
                 placeholderStyle={styles.dropdownPlaceholder}
                 selectedTextStyle={styles.dropdownText}
                 itemTextStyle={styles.dropdownText}
                 fontFamily="Poppins_400Regular"
-                data={ROLES}
+                data={ROLES.map((item) => ({ ...item, label: t(item.labelKey) }))}
                 labelField="label"
                 valueField="value"
-                placeholder="Kindly select role"
+                placeholder={t('selectRole')}
                 value={draft?.role}
                 onChange={(item) => setDraft((p) => ({
                   ...p,
@@ -250,17 +264,17 @@ export default function UserDetails({ route, navigation }) {
 
             {draft?.role === 'Barangay Official' && (
               <View style={styles.fieldWrap}>
-                <Text style={styles.fieldLabel}>Position</Text>
+                <Text style={styles.fieldLabel}>{t('position')}</Text>
                 <Dropdown
                   style={styles.pickerWrap}
                   placeholderStyle={styles.dropdownPlaceholder}
                   selectedTextStyle={styles.dropdownText}
                   itemTextStyle={styles.dropdownText}
                   fontFamily="Poppins_400Regular"
-                  data={POSITIONS}
+                  data={POSITIONS.map((item) => ({ ...item, label: t(item.labelKey) }))}
                   labelField="label"
                   valueField="value"
-                  placeholder="Kindly select position"
+                  placeholder={t('selectPosition')}
                   value={draft.position || POSITIONS[1].value}
                   onChange={(item) => setDraft((p) => ({ ...p, position: item.value }))}
                   iconColor={colors.textSecondary}
@@ -269,48 +283,48 @@ export default function UserDetails({ route, navigation }) {
             )}
 
             <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={handleRoleAction} disabled={saving}>
-              <Text style={[styles.actionText, styles.dangerText]}>{saving ? 'Saving...' : 'Change Role'}</Text>
+              <Text style={[styles.actionText, styles.dangerText]}>{saving ? t('saving') : t('changeRole')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionButton, styles.plainButton]} onPress={() => setChangingRole(false)} disabled={saving}>
-              <Text style={styles.actionText}>Cancel</Text>
+              <Text style={styles.actionText}>{t('cancel')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
-            <Text style={styles.section}>Account Actions</Text>
+            <Text style={styles.section}>{t('accountActions')}</Text>
             <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft({ ...user, position: user.position || (user.role === 'Barangay Official' ? POSITIONS[1].value : '') }); setEditing(true); }}>
               <FontAwesome5 name="user-edit" size={14} color={colors.primary} style={{ marginTop: -4 }} />
-              <Text style={styles.actionText}> Edit User</Text>
+              <Text style={styles.actionText}> {t('editUser')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.actionButton} onPress={() => { setDraft({ ...user, position: user.position || (user.role === 'Barangay Official' ? POSITIONS[1].value : '') }); setChangingRole(true); }}>
               <FontAwesome5 name="user-cog" size={14} color={colors.primary} style={{ marginTop: -4 }} />
-              <Text style={styles.actionText}> Change Role</Text>
+              <Text style={styles.actionText}> {t('changeRole')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={toggleStatus} disabled={saving}>
               <FontAwesome5 name="user-lock" size={14} color={colors.alertInk} style={{ marginTop: -4 }} />
-              <Text style={styles.dangerText}> {user.status === 'Active' ? 'Deactivate Account' : 'Activate Account'}</Text>
+              <Text style={styles.dangerText}> {user.status === 'Active' ? t('deactivateAccount') : t('activateAccount')}</Text>
             </TouchableOpacity>
             {user.role === 'Guardian' && user.status !== 'Active' && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed && (user.wardIds || []).length > 0 && (
               <TouchableOpacity style={styles.actionButton} onPress={resendGuardianInvitation} disabled={saving}>
                 <FontAwesome5 name="envelope" size={14} color={colors.primary} />
-                <Text style={styles.actionText}>{saving ? ' Please wait…' : ' Resend Invitation'}</Text>
+                <Text style={styles.actionText}>{saving ? ` ${t('pleaseWait')}` : ` ${t('resendInvitation')}`}</Text>
               </TouchableOpacity>
             )}
           </>
         )}
       </ScrollView>
-      <ReasonPromptModal visible={rolePrompt} title={`Why change ${user.name}'s role to ${draft?.role || ''}?`}
-        placeholder="Record the reason for this role change" confirmLabel="Change Role" submitting={saving}
+      <ReasonPromptModal visible={rolePrompt} title={t('changeRolePromptTitle', { name: user.name, role: roleLabel(draft?.role || '', t) })}
+        placeholder={t('changeRoleReasonPlaceholder')} confirmLabel={t('changeRole')} submitting={saving}
         onCancel={() => setRolePrompt(false)} onSubmit={saveRole} />
       <TabBar />
     </SafeAreaView>
   );
 }
 
-function EditView({ draft, setDraft, onSave, onCancel, saving }) {
+function EditView({ draft, setDraft, onSave, onCancel, saving, t }) {
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title="Edit user" subtitle="Personal information" onBack={onCancel} />
+      <BrandHeader title={t('editUser')} subtitle={t('personalInformation')} onBack={onCancel} />
       <View style={styles.content}>
         
         <View style={styles.progressRow}>
@@ -319,15 +333,15 @@ function EditView({ draft, setDraft, onSave, onCancel, saving }) {
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.editScroll}>
-        <Field label="Full Name" required value={draft.name} onChangeText={(v) => setDraft((p) => ({ ...p, name: v }))} placeholder="Full name" />
+        <Field label={t('fullName')} required value={draft.name} onChangeText={(v) => setDraft((p) => ({ ...p, name: v }))} placeholder={t('fullName')} />
 
         <View style={styles.fieldWrap}>
-          <Text style={styles.fieldLabel}>Mobile Number</Text>
+          <Text style={styles.fieldLabel}>{t('mobileNumber')}</Text>
           <View style={styles.phoneRow}>
             <View style={styles.countryCode}><Text style={styles.countryCodeText}>+63</Text></View>
             <TextInput
               style={styles.phoneInput}
-              placeholder="9XX-XXX-XXXX"
+              placeholder={t('mobilePlaceholder')}
               keyboardType="number-pad"
               maxLength={10}
               value={localPhone(draft.phone)}
@@ -339,26 +353,26 @@ function EditView({ draft, setDraft, onSave, onCancel, saving }) {
           </View>
         </View>
 
-        <Field label="Home Address" value={draft.address} onChangeText={(v) => setDraft((p) => ({ ...p, address: v }))} placeholder="Home address" />
+        <Field label={t('homeAddress')} value={draft.address} onChangeText={(v) => setDraft((p) => ({ ...p, address: v }))} placeholder={t('homeAddress')} />
 
         <View style={styles.fieldWrap}>
-          <Text style={styles.fieldLabel}>Sign-in Email</Text>
-          <Text style={styles.subheading}>{draft.email || 'Not available'} · only the account owner can change it</Text>
+          <Text style={styles.fieldLabel}>{t('signInEmail')}</Text>
+          <Text style={styles.subheading}>{draft.email || t('notAvailable')} · {t('emailOwnerOnly')}</Text>
         </View>
 
         {draft.role === 'Barangay Official' && (
           <View style={styles.fieldWrap}>
-            <Text style={styles.fieldLabel}>Position</Text>
+              <Text style={styles.fieldLabel}>{t('position')}</Text>
             <Dropdown
               style={styles.pickerWrap}
               placeholderStyle={styles.dropdownPlaceholder}
               selectedTextStyle={styles.dropdownText}
               itemTextStyle={styles.dropdownText}
               fontFamily="Poppins_400Regular"
-              data={POSITIONS}
+              data={POSITIONS.map((item) => ({ ...item, label: t(item.labelKey) }))}
               labelField="label"
               valueField="value"
-              placeholder="Kindly select position"
+              placeholder={t('selectPosition')}
               value={draft.position || POSITIONS[1].value}
               onChange={(item) => setDraft((p) => ({ ...p, position: item.value }))}
               iconColor={colors.textSecondary}
@@ -369,12 +383,12 @@ function EditView({ draft, setDraft, onSave, onCancel, saving }) {
 
       <View style={styles.bottomBar}>
         <TouchableOpacity style={[styles.button, styles.shadow]} onPress={onSave} disabled={saving}>
-          <Text style={styles.buttonText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
+          <Text style={styles.buttonText}>{saving ? t('saving') : t('saveChanges')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.cancelBtnFull} onPress={onCancel} disabled={saving}>
-          <Text style={styles.cancelTextFull}>Cancel</Text>
+          <Text style={styles.cancelTextFull}>{t('cancel')}</Text>
         </TouchableOpacity>
-        <Text style={styles.pageLabel}>page 1</Text>
+        <Text style={styles.pageLabel}>{t('pageNumber', { number: 1 })}</Text>
       </View>
     </SafeAreaView>
   );

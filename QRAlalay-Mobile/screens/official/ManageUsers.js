@@ -19,13 +19,17 @@ export default function ManageUsers({ navigation }) {
 
   const filteredUsers = useMemo(() => users.filter((user) => {
     const matchesQuery = `${user.name} ${user.phone} ${user.email || ''}`.toLowerCase().includes(query.toLowerCase());
-    const matchesFilter = filter === 'all' || (filter === 'inactive' ? user.status !== 'Active' : user.role === filter);
+    const matchesFilter = filter === 'all'
+      || (filter === 'inactive' ? user.status !== 'Active'
+        : filter === 'active' ? user.status === 'Active'
+          : user.role === filter);
     return matchesQuery && matchesFilter;
   }), [users, query, filter]);
 
   const inactive = users.filter((user) => user.status !== 'Active').length;
   const filters = [
     { key: 'all', label: t('all'), count: users.length },
+    { key: 'active', label: t('active'), count: users.filter((user) => user.status === 'Active').length },
     ...Object.entries(ROLE_KEYS).map(([role, key]) => ({ key: role, label: t(key), count: users.filter((user) => user.role === role).length })),
     ...(inactive ? [{ key: 'inactive', label: t('inactive'), count: inactive }] : []),
   ];

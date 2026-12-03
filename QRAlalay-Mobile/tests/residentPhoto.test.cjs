@@ -19,9 +19,12 @@ test('the resident photo field is required, offers camera and gallery, and can r
   assert.match(field, /"Retake" : "Take photo"/);
   assert.match(field, /"Replace" : "Upload"/);
   assert.match(field, /accessibilityRole="alert"/);
-  assert.match(field, /Not shown on the public QR page/);
-  // A newly picked photo also needs the consent confirmation.
-  assert.match(field, /value && onConsentChange \?/);
+  assert.match(field, /is not shown on the public QR page/);
+  // Consent source, method and authority confirmation are required before opening the picker.
+  assert.match(field, /const consentReady = !!consent && !!consentSource && !!consentMethod/);
+  assert.match(field, /disabled=\{busy \|\| disabled \|\| \(onConsentChange && !consentReady\)\}/);
+  assert.match(field, /authorized_representative/);
+  assert.match(field, /written_consent/);
   assert.match(field, /accessibilityRole="checkbox"/);
 });
 
@@ -44,6 +47,17 @@ test('registration confirms the stored photo before issuing the QR card', () => 
   assert.match(enroll, /if \(!result\?\.photo_url\) throw/);
   // The photo is sent with the registration and stored before any guardian link.
   assert.match(enroll, /api\.enrollResident\(\{\s*existingResidentId,\s*photo,/);
+  assert.match(enroll, /photoConsent:\s*\{/);
+});
+
+test('resident-photo consent is recorded before private upload and links to the exact photo path', () => {
+  const api = read('services/supabaseApi.js');
+  const save = api.slice(api.indexOf('async function savePhoto'), api.indexOf('function mapProfile'));
+  assert.ok(save.indexOf("rpc('record_resident_photo_consent'") < save.indexOf(".upload(nextPath"));
+  assert.match(api, /p_photo_path: nextPath/);
+  assert.match(api, /p_notice_version: RESIDENT_PHOTO_CONSENT_NOTICE_VERSION/);
+  assert.match(api, /p_consent_confirmed: true/);
+  assert.match(api, /p_source_and_authority_confirmed: true/);
 });
 
 test('a failed photo upload resumes the saved resident instead of registering twice', () => {
@@ -77,7 +91,8 @@ test('editing a resident without a photo requires one, uploaded before the detai
 });
 
 test('resident photos can be replaced but not removed, and a new QR card needs a photo', () => {
-  assert.match(profile, /allowRemove: false/);
+  assert.match(photos, /hasPhoto, allowRemove: false/);
+  assert.match(profile, /requestResidentPhotoConsent/);
   assert.match(photos, /hasPhoto && allowRemove \?/);
   const issue = profile.slice(profile.indexOf('async function issueCard()'), profile.indexOf('api.generateQr('));
   assert.match(issue, /if \(!resident\.photoUrl\)/);

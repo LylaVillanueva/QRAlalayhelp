@@ -43,12 +43,12 @@ async function pick(source, t = english) {
  * (pass allowRemove: false where a photo is required, e.g. residents)
  * with the new photo (base64 JPEG) or null to remove it.
  */
-export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = english }) {
+export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = english, consent = null }) {
   const run = async (source) => {
     try {
       const image = source === 'remove' ? null : await pick(source, t);
       if (image === null && source !== 'remove') return;
-      await save(image);
+      await save(image, consent);
     } catch (err) {
       Alert.alert(t('photoNotSaved'), err.message || t('pleaseTryAgain'));
     }
@@ -65,4 +65,55 @@ export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = eng
     ...(!(hasPhoto && allowRemove) || Platform.OS !== 'android' ? [{ text: t('cancel'), style: 'cancel' }] : []),
   ];
   Alert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true });
+}
+
+// Resident photos use a separate confirmation flow from account avatars. The
+// recording official selects the consent source and how it was confirmed, then
+// attests that the source was checked before the picker is opened.
+export function changeResidentPhoto({ title, hasPhoto, save, allowedSources = ['resident', 'authorized_representative'], t = english }) {
+  const chooseMethod = (source) => {
+    const finish = (method) => {
+      const consent = { source, method, authorityConfirmed: true };
+      const openPicker = () => changePhoto({
+        title, hasPhoto, allowRemove: false, t, consent,
+        save: (image, evidence) => save(image, evidence),
+      });
+      const prompt = "Confirm that consent was received before capture or upload. For an authorized representative, confirm that their authority was checked.";
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (window.confirm(prompt)) openPicker();
+        return;
+      }
+      Alert.alert('Confirm photo consent', prompt, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Consent confirmed', onPress: openPicker },
+      ]);
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+      const answer = window.prompt('How was consent confirmed? Enter 1 for in-person verbal or 2 for written consent reviewed.');
+      if (answer === '1') finish('in_person_verbal');
+      else if (answer === '2') finish('written_consent');
+      return;
+    }
+    Alert.alert('How was consent confirmed?', undefined, [
+      { text: 'In person, verbally', onPress: () => finish('in_person_verbal') },
+      { text: 'Written consent reviewed', onPress: () => finish('written_consent') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  if (allowedSources.length === 1) {
+    chooseMethod(allowedSources[0]);
+    return;
+  }
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+    const answer = window.prompt('Who gave consent? Enter 1 for the resident or 2 for an authorized representative.');
+    if (answer === '1' && allowedSources.includes('resident')) chooseMethod('resident');
+    else if (answer === '2' && allowedSources.includes('authorized_representative')) chooseMethod('authorized_representative');
+    return;
+  }
+  Alert.alert('Who gave consent?', undefined, [
+    ...(allowedSources.includes('resident') ? [{ text: 'Resident', onPress: () => chooseMethod('resident') }] : []),
+    ...(allowedSources.includes('authorized_representative') ? [{ text: 'Authorized representative', onPress: () => chooseMethod('authorized_representative') }] : []),
+    { text: 'Cancel', style: 'cancel' },
+  ]);
 }

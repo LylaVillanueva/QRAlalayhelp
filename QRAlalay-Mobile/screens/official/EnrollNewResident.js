@@ -59,6 +59,8 @@ export default function EnrollNewResident({ navigation, session }) {
   // once the photo is stored and linked to the saved resident.
   const [photo, setPhoto] = useState(null);
   const [photoConsent, setPhotoConsent] = useState(false);
+  const [photoConsentSource, setPhotoConsentSource] = useState('');
+  const [photoConsentMethod, setPhotoConsentMethod] = useState('');
   const [photoError, setPhotoError] = useState(null);
   // Set when the resident was saved but the photo step failed. A retry
   // reuses the saved resident (no duplicate) and no QR card is issued until
@@ -138,7 +140,6 @@ export default function EnrollNewResident({ navigation, session }) {
 
   function choosePhoto(image) {
     setPhoto(image);
-    setPhotoConsent(false);
     setPhotoError(null);
   }
 
@@ -155,6 +156,11 @@ export default function EnrollNewResident({ navigation, session }) {
       return false;
     }
     if (!photoConsent) {
+      setPhotoError(t('photoConsentNeeded'));
+      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      return false;
+    }
+    if (!photoConsentSource || !photoConsentMethod) {
       setPhotoError(t('photoConsentNeeded'));
       Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
       return false;
@@ -234,7 +240,11 @@ export default function EnrollNewResident({ navigation, session }) {
   // Stores the photo for a saved resident and confirms it before the QR card
   // is issued. Used when the backend registration did not store it already.
   async function attachPhoto(residentId) {
-    const result = await api.setResidentPhoto(residentId, photo);
+    const result = await api.setResidentPhoto(residentId, photo, {
+      source: photoConsentSource,
+      method: photoConsentMethod,
+      authorityConfirmed: true,
+    });
     if (!result?.photo_url) throw Object.assign(new Error(t('photoNotStored')), { code: RESIDENT_PHOTO_UPLOAD_FAILED });
     return result.photo_url;
   }
@@ -283,6 +293,11 @@ export default function EnrollNewResident({ navigation, session }) {
       const resident = await api.enrollResident({
         existingResidentId,
         photo,
+        photoConsent: {
+          source: photoConsentSource,
+          method: photoConsentMethod,
+          authorityConfirmed: true,
+        },
         fullName: fullName(),
         residentType: form.role || undefined,
         dateOfBirth: form.birthdate || undefined,
@@ -408,7 +423,9 @@ export default function EnrollNewResident({ navigation, session }) {
         {step === 1 ? (
           <>
             <ResidentPhotoField value={photo} onChange={choosePhoto} error={photoError} disabled={loading}
-              consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }} />
+              consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }}
+              consentSource={photoConsentSource} onConsentSourceChange={setPhotoConsentSource}
+              consentMethod={photoConsentMethod} onConsentMethodChange={setPhotoConsentMethod} />
 
             <View style={styles.fieldWrap}>
               <Text style={styles.fieldLabel}>{t('residentType')}<Text style={styles.required}>*</Text></Text>
@@ -458,7 +475,9 @@ export default function EnrollNewResident({ navigation, session }) {
               <Text style={styles.pendingBody}>{t('pendingPhotoBody', { name: createdResident?.full_name || t('theResident') })}</Text>
             </View>
             <ResidentPhotoField value={photo} onChange={choosePhoto} error={photoError} disabled={loading} residentName={createdResident?.full_name}
-              consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }} />
+              consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }}
+              consentSource={photoConsentSource} onConsentSourceChange={setPhotoConsentSource}
+              consentMethod={photoConsentMethod} onConsentMethodChange={setPhotoConsentMethod} />
           </>
         ) : (
           <>

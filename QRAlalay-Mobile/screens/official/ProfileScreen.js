@@ -1,5 +1,5 @@
 import { typography, spacing, colors, font, radius } from '../../constants/theme';
-import { changePhoto } from '../../utils/photos';
+import { changeResidentPhoto as requestResidentPhotoConsent } from '../../utils/photos';
 import Avatar from "../../components/Avatar";
 import QrCardPanel, { QrAction, QrActionGrid, QrOwnerSummary } from "../../components/QrCardPanel";
 import BrandHeader from "../../components/BrandHeader";
@@ -81,22 +81,15 @@ export default function ProfileScreen({ route, navigation }) {
 
   // Officials of this barangay and the resident's guardian can change it.
   // The official first confirms the resident or guardian agreed to the photo.
-  const changeResidentPhoto = () => Alert.alert(t('residentPhoto'), t('photoConsentAsk'), [
-    { text: t('cancel'), style: 'cancel' },
-    { text: t('yesTheyAgreed'), onPress: pickResidentPhoto },
-  ]);
-  const pickResidentPhoto = () => changePhoto({
+  const changeResidentPhoto = () => requestResidentPhotoConsent({
     t,
     title: t('photoOfName', { name: resident.name }),
     hasPhoto: !!resident.photoUrl,
-    // Resident photos are required: they can be retaken or replaced, not removed.
-    allowRemove: false,
-    save: async (image) => {
-      const result = await setResidentPhoto(resident.id, image);
+    save: async (image, consent) => {
+      const result = await setResidentPhoto(resident.id, image, consent);
       setResident((current) => ({ ...current, photoUrl: result?.photo_url || null }));
     },
   });
-
   // ---- QR card -----------------------------------------------------------
   async function issueCard() {
     closeModal();

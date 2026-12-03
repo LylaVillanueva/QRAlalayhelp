@@ -323,7 +323,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
   );
 }
 
-// "juan.delacruz@gmail.com" -> "ju•••••••••@gmail.com" (a reminder, not an input).
+// Show only a short account prefix and domain as a reminder, never as editable input.
 function maskEmail(value) {
   const [user, domain] = String(value || '').split('@');
   if (!domain) return value;

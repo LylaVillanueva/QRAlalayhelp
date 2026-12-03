@@ -7,20 +7,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Dropdown } from 'react-native-element-dropdown';
 import { useAppData } from "../../contexts/AppDataContext";
 import { Field } from "../../components/ui";
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 
 const ROLES = [
-  { label: 'Guardian', value: 'Guardian' },
-  { label: 'Barangay Responder', value: 'Barangay Responder' },
-  { label: 'Barangay Official', value: 'Barangay Official' },
+  { labelKey: 'roleGuardian', value: 'Guardian' },
+  { labelKey: 'roleResponder', value: 'Barangay Responder' },
+  { labelKey: 'roleOfficial', value: 'Barangay Official' },
 ];
 
 const POSITIONS = [
-  { label: 'Barangay Captain', value: 'Barangay Captain' },
-  { label: 'Barangay Secretary', value: 'Barangay Secretary' },
-  { label: 'Barangay Kagawad', value: 'Barangay Kagawad' },
+  { labelKey: 'barangayCaptain', value: 'Barangay Captain' },
+  { labelKey: 'barangaySecretary', value: 'Barangay Secretary' },
+  { labelKey: 'barangayKagawad', value: 'Barangay Kagawad' },
 ];
 
 export default function AddUser({ route, navigation }) {
+  const { t } = useAccessibilitySettings();
   const { addUser, account } = useAppData();
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
@@ -36,15 +38,15 @@ export default function AddUser({ route, navigation }) {
     // Sign-in is by email code (phone sign-in is not configured), so the
     // email is required and the mobile number is optional contact detail.
     if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim()) {
-      Alert.alert('Missing information', 'Please enter the full name and email address.');
+      Alert.alert(t('missingInformation'), t('userNameEmailRequired'));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      Alert.alert('Invalid email', 'Please enter a valid email address.');
+      Alert.alert(t('invalidEmail'), t('invalidEmailBody'));
       return;
     }
     if (form.phone && !/^9\d{9}$/.test(form.phone)) {
-      Alert.alert('Invalid phone number', 'Enter 10 digits starting with 9. The +63 prefix is added automatically.');
+      Alert.alert(t('invalidPhone'), t('invalidPhoneBody'));
       return;
     }
 
@@ -62,15 +64,15 @@ export default function AddUser({ route, navigation }) {
       });
 
       const inviteMessage = created?.invitationSent === false
-        ? `The pending profile for ${fullName} was created, but the invitation was not sent yet. Check account status before activating it.`
-        : `Supabase Auth accepted the invitation request for ${form.email.trim()}; this does not confirm inbox delivery. Ask ${fullName} to check inbox and spam and open the separate invitation link. The account stays inactive until the email is confirmed and an official activates it.`;
+        ? t('pendingProfileInvitationMissing', { name: fullName })
+        : t('inviteRequestAcceptedNotice', { email: form.email.trim(), name: fullName });
       Alert.alert(
-        'User created',
-        `${inviteMessage}${form.role === 'Guardian' ? ' Link wards from each resident\'s profile.' : ''}`,
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
+        t('userCreated'),
+        `${inviteMessage}${form.role === 'Guardian' ? ` ${t('linkGuardianAfterCreate')}` : ''}`,
+        [{ text: t('ok'), onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      Alert.alert('Could not create user', err.message);
+      Alert.alert(t('couldNotCreateUser'), err.message);
     } finally {
       setSubmitting(false);
     }
@@ -79,36 +81,36 @@ export default function AddUser({ route, navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>ADD USER ACCOUNT</Text>
-        <Text style={styles.subheading}>step 1 : Personal Information</Text>
+        <Text style={styles.back} onPress={() => navigation.goBack()}>{t('back')}</Text>
+        <Text style={styles.heading}>{t('addUserAccount')}</Text>
+        <Text style={styles.subheading}>{t('personalInfoStep')}</Text>
         <View style={styles.progressRow}>
           <View style={[styles.progressBar, styles.progressBarActive]} />
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Field label="Enter First Name" required value={form.firstName} onChangeText={(v) => update('firstName', v)} />
-        <Field label="Enter Last Name" required value={form.lastName} onChangeText={(v) => update('lastName', v)} />
-        <Field label="Email Address" required value={form.email} onChangeText={(v) => update('email', v)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
-        <Text style={styles.fieldLabel}>Phone Number (optional)</Text>
+        <Field label={t('enterFirstName')} required value={form.firstName} onChangeText={(v) => update('firstName', v)} />
+        <Field label={t('enterLastName')} required value={form.lastName} onChangeText={(v) => update('lastName', v)} />
+        <Field label={t('emailAddress')} required value={form.email} onChangeText={(v) => update('email', v)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+        <Text style={styles.fieldLabel}>{t('optionalPhoneNumber')}</Text>
         <View style={styles.phoneRow}>
             <View style={styles.countryCode}><Text style={styles.countryCodeText}>+63</Text></View>
             <TextInput style={styles.phoneInput} placeholder="9XX-XXX-XXXX" keyboardType="number-pad" maxLength={10} value={form.phone} onChangeText={(v) => update('phone', v.replace(/[^0-9]/g, ''))} />
         </View>
 
         <View style={styles.fieldWrap}>
-          <Text style={styles.fieldLabel}>Select User Role<Text style={styles.required}>*</Text></Text>
+          <Text style={styles.fieldLabel}>{t('selectUserRole')}<Text style={styles.required}>*</Text></Text>
           <Dropdown
             style={styles.pickerWrap}
             placeholderStyle={styles.dropdownPlaceholder}
             selectedTextStyle={styles.dropdownText}
             itemTextStyle={styles.dropdownText}
             fontFamily="Poppins_400Regular"
-            data={ROLES}
+            data={ROLES.map((item) => ({ ...item, label: t(item.labelKey) }))}
             labelField="label"
             valueField="value"
-            placeholder="Kindly select type"
+            placeholder={t('selectType')}
             value={form.role}
             onChange={(item) => update('role', item.value)}
             iconColor={colors.textSecondary}
@@ -117,17 +119,17 @@ export default function AddUser({ route, navigation }) {
 
         {form.role === 'Barangay Official' && (
           <View style={styles.fieldWrap}>
-            <Text style={styles.fieldLabel}>Position</Text>
+              <Text style={styles.fieldLabel}>{t('position')}</Text>
             <Dropdown
               style={styles.pickerWrap}
               placeholderStyle={styles.dropdownPlaceholder}
               selectedTextStyle={styles.dropdownText}
               itemTextStyle={styles.dropdownText}
               fontFamily="Poppins_400Regular"
-              data={POSITIONS}
+              data={POSITIONS.map((item) => ({ ...item, label: t(item.labelKey) }))}
               labelField="label"
               valueField="value"
-              placeholder="Kindly select position"
+              placeholder={t('selectPosition')}
               value={form.position}
               onChange={(item) => update('position', item.value)}
               iconColor={colors.textSecondary}
@@ -137,17 +139,17 @@ export default function AddUser({ route, navigation }) {
 
 
         <View style={styles.fieldWrap}>
-          <Text style={styles.fieldLabel}>Barangay</Text>
+          <Text style={styles.fieldLabel}>{t('barangay')}</Text>
           <View style={styles.readOnlyField}>
             <Text style={styles.readOnlyFieldText}>{form.barangay}</Text>
           </View>
         </View>
 
         <TouchableOpacity style={[styles.button, styles.shadow]} disabled={submitting} onPress={handleCreate}>
-          <Text style={styles.buttonText}>{submitting ? 'Creating...' : 'Create User'}</Text>
+          <Text style={styles.buttonText}>{submitting ? t('creating') : t('createUser')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => navigation.goBack()}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{t('cancel')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

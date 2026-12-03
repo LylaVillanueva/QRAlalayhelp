@@ -72,6 +72,7 @@ function fixture() {
 
 // A tiny valid JPEG header, and a storage double that records uploads.
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]).toString('base64');
+const PHOTO_CONSENT = { source: 'resident', method: 'in_person_verbal', authorityConfirmed: true };
 function withPhotoStorage(mock, { failUpload = false, unsigned = false } = {}) {
   const rpc = mock.supabase.rpc;
   mock.supabase.rpc = async (name, args) => {
@@ -521,6 +522,7 @@ test('new guardian registration records approved relationship and sends an invit
   const { supabaseApi } = await loadSupabaseApi(mock);
   const resident = await supabaseApi.enrollResident({
     photo: JPEG, fullName: 'Fictional Resident', residentType: 'Senior Citizen', relationshipApproved: true,
+    photoConsent: PHOTO_CONSENT,
     newGuardian: { fullName: 'Fictional Guardian', email: 'guardian@example.test', relation: 'Child' },
   });
   const invite = mock.calls.find((item) => item.name === 'invite-account');
@@ -544,7 +546,7 @@ test('existing guardian registration uses the approval RPC at registration time'
   mock.residentId = 'res-2';
   withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
-  await supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-9', guardianName: 'Fictional Guardian', relationship: 'Spouse', relationshipApproved: true });
+  await supabaseApi.enrollResident({ photo: JPEG, photoConsent: PHOTO_CONSENT, fullName: 'Fictional Resident', guardianId: 'guardian-9', guardianName: 'Fictional Guardian', relationship: 'Spouse', relationshipApproved: true });
   assert.deepEqual(mock.calls.find((item) => item.rpc === 'approve_guardian_relationship').args, {
     p_resident_id: 'res-2', p_guardian_profile_id: 'guardian-9', p_relationship: 'Spouse', p_context: 'registration',
   });
@@ -556,7 +558,7 @@ test('registration does not create a guardian link without official approval', a
   withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
   await assert.rejects(
-    () => supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: false }),
+    () => supabaseApi.enrollResident({ photo: JPEG, photoConsent: PHOTO_CONSENT, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: false }),
     (error) => error.residentId === true && error.photoUrl === 'https://storage.example.test/signed' && /Confirm the guardian relationship/.test(error.message),
   );
   assert.equal(mock.calls.some((item) => item.rpc === 'create_guardian_link'), false);
@@ -573,7 +575,7 @@ test('guardian screens use one explicit approval action and show honest account 
   assert.ok(residentProfile.includes('Guardian linked'));
   assert.ok(residentProfile.includes('Awaiting email confirmation'));
   assert.ok(residentProfile.includes('Awaiting account activation'));
-  assert.ok(guardianAccount.includes('Resend Invitation'));
+  assert.ok(guardianAccount.includes('Resend invitation'));
   for (const screen of [enrollmentScreen, residentProfile]) {
     assert.equal(screen.includes('Verify Relationship'), false);
     assert.equal(screen.includes('confirmVerify'), false);
@@ -621,7 +623,7 @@ test('a new guardian without an email is refused but the resident is kept', asyn
   withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
   await assert.rejects(
-    () => supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', newGuardian: { fullName: 'No Email', phone: '+639170000000' } }),
+    () => supabaseApi.enrollResident({ photo: JPEG, photoConsent: PHOTO_CONSENT, fullName: 'Fictional Resident', newGuardian: { fullName: 'No Email', phone: '+639170000000' } }),
     (error) => error.residentId === 'res-9' && /email address/.test(error.message),
   );
   assert.equal(mock.calls.some((item) => item.name === 'invite-account'), false);
@@ -885,10 +887,10 @@ test('registration stores the photo before linking a guardian', async () => {
   };
   withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
-  const resident = await supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true });
+  const resident = await supabaseApi.enrollResident({ photo: JPEG, photoConsent: PHOTO_CONSENT, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true });
   const order = mock.calls.map((item) => item.rpc || (item.upload && 'upload')).filter(Boolean)
-    .filter((name) => ['create_resident_with_birth_date', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship'].includes(name));
-  assert.deepEqual(order, ['create_resident_with_birth_date', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship']);
+    .filter((name) => ['create_resident_with_birth_date', 'record_resident_photo_consent', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship'].includes(name));
+  assert.deepEqual(order, ['create_resident_with_birth_date', 'record_resident_photo_consent', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship']);
   assert.equal(resident.photo_url, 'https://storage.example.test/signed');
 });
 
@@ -909,7 +911,7 @@ test('a failed photo upload keeps the saved resident, links no guardian and can 
   };
   withPhotoStorage(mock, { failUpload: true });
   const { supabaseApi } = await loadSupabaseApi(mock);
-  const input = { photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true };
+  const input = { photo: JPEG, photoConsent: PHOTO_CONSENT, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true };
   await assert.rejects(supabaseApi.enrollResident(input),
     (error) => error.code === 'RESIDENT_PHOTO_UPLOAD_FAILED' && error.residentId === 'res-new');
   assert.equal(mock.calls.some((item) => item.rpc === 'approve_guardian_relationship'), false);
@@ -931,7 +933,7 @@ test('a photo the database reports as not stored is shown as an upload problem',
     ? { data: null, error: { code: '22023', message: 'Resident photo not stored' } }
     : { data: [{ resident_id: 'res-1', photo_path: null }], error: null });
   const { supabaseApi } = await loadSupabaseApi(mock);
-  await assert.rejects(supabaseApi.setResidentPhoto('res-1', JPEG),
+  await assert.rejects(supabaseApi.setResidentPhoto('res-1', JPEG, PHOTO_CONSENT),
     { code: 'RESIDENT_PHOTO_NOT_STORED', message: 'The photo did not finish uploading. Please try again.' });
   assert.ok(mock.calls.some((item) => item.remove), 'the orphaned upload is removed');
 });

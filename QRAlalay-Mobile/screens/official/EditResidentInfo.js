@@ -33,6 +33,8 @@ export default function EditResidentScreen({ route, navigation }) {
   // must get one before their details can be saved.
   const [photo, setPhoto] = useState(null);
   const [photoConsent, setPhotoConsent] = useState(false);
+  const [photoConsentSource, setPhotoConsentSource] = useState('');
+  const [photoConsentMethod, setPhotoConsentMethod] = useState('');
   const [photoError, setPhotoError] = useState(null);
   const [photoSaved, setPhotoSaved] = useState(false);
 
@@ -49,7 +51,7 @@ export default function EditResidentScreen({ route, navigation }) {
       Alert.alert(t('residentPhoto'), t('photoRequired'));
       return;
     }
-    if (photo && !photoSaved && !photoConsent) {
+    if (photo && !photoSaved && (!photoConsent || !photoConsentSource || !photoConsentMethod)) {
       setPhotoError(t('photoConsentNeeded'));
       Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
       return;
@@ -65,7 +67,11 @@ export default function EditResidentScreen({ route, navigation }) {
       if (photo && !photoSaved) {
         // Upload and confirm the photo first: the backend refuses detail edits
         // for an active resident with no photo on file.
-        const result = await api.setResidentPhoto(resident.id, photo);
+        const result = await api.setResidentPhoto(resident.id, photo, {
+          source: photoConsentSource,
+          method: photoConsentMethod,
+          authorityConfirmed: true,
+        });
         if (!result?.photo_url) throw new Error(t('photoNotStored'));
         setPhotoSaved(true);
       }
@@ -94,7 +100,9 @@ export default function EditResidentScreen({ route, navigation }) {
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <ResidentPhotoField value={photo} existingUri={resident.photoUrl} residentName={resident.name} error={photoError} disabled={saving}
             consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }}
-            onChange={(image) => { setPhoto(image); setPhotoSaved(false); setPhotoConsent(false); setPhotoError(null); }} />
+            consentSource={photoConsentSource} onConsentSourceChange={(value) => { setPhotoConsentSource(value); setPhotoConsent(false); }}
+            consentMethod={photoConsentMethod} onConsentMethodChange={(value) => { setPhotoConsentMethod(value); setPhotoConsent(false); }}
+            onChange={(image) => { setPhoto(image); setPhotoSaved(false); setPhotoError(null); }} />
           <Field label={t('fullName')} required value={draft.name} onChangeText={(v) => set('name', v)} autoCapitalize="words" />
           <Field label={t('birthday')} value={draft.birthDate} onChangeText={(v) => set('birthDate', v)} placeholder={t('datePlaceholder')} keyboardType="numbers-and-punctuation" />
           <Field label={t('homeAddress')} value={draft.address} onChangeText={(v) => set('address', v)} multiline />

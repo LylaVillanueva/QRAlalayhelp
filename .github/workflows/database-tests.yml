@@ -33,9 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           migration_count=$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
-          test "$migration_count" -eq 27
+          test "$migration_count" -eq 29
           database_suite_count=$(find supabase/tests/database -maxdepth 1 -type f -name '*.test.sql' | wc -l | tr -d ' ')
-          test "$database_suite_count" -eq 15
+          test "$database_suite_count" -eq 16
           assertion_count=$(python3 - <<'PY'
           from pathlib import Path
           import re
@@ -50,7 +50,7 @@ jobs:
           PY
           )
           echo "Verified $migration_count migrations, $database_suite_count database suites, and $assertion_count planned assertions."
-          test "$assertion_count" -eq 429
+          test "$assertion_count" -eq 461
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261125_workflow_security.test.sql | head -1)" -eq 52
@@ -59,6 +59,7 @@ jobs:
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_case_requester_locations.test.sql | head -1)" -eq 37
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_historical_location_policy.test.sql | head -1)" -eq 42
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261203_public_contacts_profile_notifications.test.sql | head -1)" -eq 22
+          test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261203_require_resident_photo.test.sql | head -1)" -eq 32
           cmp supabase/templates/invite.html ../docs/design/email-templates/invite.html
           cmp supabase/templates/magic_link.html ../docs/design/email-templates/sign-in-code.html
           grep -Fq '{{ .ConfirmationURL }}' supabase/templates/invite.html
@@ -109,9 +110,9 @@ jobs:
           migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
-          test "$migration_count" -eq 27
+          test "$migration_count" -eq 29
           test "$applied" -eq "$migration_count"
-      - name: Run all 15 database suites (429 pgTAP assertions)
+      - name: Run all 16 database suites (461 pgTAP assertions)
         shell: bash
         run: |
           set -euo pipefail

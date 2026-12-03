@@ -6,15 +6,19 @@ export const RESIDENT_PHOTO_REQUIRED = 'RESIDENT_PHOTO_REQUIRED';
 export const RESIDENT_PHOTO_REQUIRED_MESSAGE = 'Please add a resident photo to continue.';
 export const RESIDENT_PHOTO_NOT_STORED = 'RESIDENT_PHOTO_NOT_STORED';
 export const RESIDENT_PHOTO_NOT_STORED_MESSAGE = 'The photo did not finish uploading. Please try again.';
+export const RESIDENT_PHOTO_CONSENT_REQUIRED = 'RESIDENT_PHOTO_CONSENT_REQUIRED';
+export const RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE = 'Record confirmed consent before uploading this photo.';
 // The resident record exists but the photo step failed. The screen keeps the
 // resident id so a retry attaches the photo instead of creating a duplicate.
 export const RESIDENT_PHOTO_UPLOAD_FAILED = 'RESIDENT_PHOTO_UPLOAD_FAILED';
+export const RESIDENT_PHOTO_CONSENT_NOTICE_VERSION = 'resident-photo-consent-v1';
 
 // Translation key for a known photo error, so screens can show it in the
 // user's language. Other errors keep the server's message.
 export function photoErrorKey(code) {
   if (code === RESIDENT_PHOTO_REQUIRED) return 'photoRequired';
   if (code === RESIDENT_PHOTO_NOT_STORED) return 'photoNotStored';
+  if (code === RESIDENT_PHOTO_CONSENT_REQUIRED) return 'photoConsentNeeded';
   return null;
 }
 

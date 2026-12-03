@@ -29,10 +29,7 @@ export const PRIVACY_POLICY = [
     heading: 'What we collect',
     body:
       'Account holders: full name, phone number or email (used as a login identifier), and role. ' +
-      'Residents (entered by barangay staff): full name, birth date, home address, medical notes, and whether the ' +
-      'resident is a senior citizen or person with disability — this last category is treated as sensitive personal ' +
-      'information under the Data Privacy Act and is only entered by barangay staff, never by the public. Guardian records ' +
-      'also include guardian relationship and contact details. Public scans show only the card status, issuing barangay, and information the barangay has approved for public disclosure, plus confirmed barangay contact numbers. ' +
+      'Residents (entered by authorized staff): full name, birth date, phone number, home address, resident category, assistance instructions, public-disclosure settings, and a private photo. Resident category and assistance instructions may reveal sensitive information and require careful handling. Guardian records also include the approved relationship and contact details. Public scans show card status, issuing barangay, confirmed barangay contact numbers, and a display name or assistance instructions only when public disclosure has been approved. ' +
       'When someone requests assistance, the request may include a note, landmark, and the scanner’s device location if they explicitly consent. Live location updates are sent only while the app is active, the session is valid, and sharing has not been stopped; stopping live updates immediately ends new collection. Under the current configuration, authorized officials, assigned responders, and verified linked guardians may see the latest shared point only until the original 30-minute session expires, after which precise coordinates are physically removed. No movement history is collected. Longer-term historical location retention is not enabled. If a longer period is approved, its purpose, duration, access and separate consent will be explained first. Privacy questions or requests can be sent to the contact below. Manual landmarks and case audit records follow the case record retention period, which remains under review. The service also processes technical request data to prevent abuse and keep an audit trail.',
   },
   {
@@ -45,7 +42,7 @@ export const PRIVACY_POLICY = [
   {
     heading: 'Who we share it with',
     body:
-      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. Opening the case map sends its viewport location to the map provider. Reverse geocoding uses the device platform service when available; the resulting address is displayed locally and is not stored by QRAlalay.',
+      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. The MapLibre case map uses OpenFreeMap tiles; its provider receives the map area and coordinates needed to display tiles, not resident names, QR credentials, or assistance-request credentials. Get Directions opens an external Google Maps URL with the selected coordinates. Reverse geocoding uses the device platform service when available; the resulting address is displayed locally and is not stored by QRAlalay.',
   },
   {
     heading: 'What an anonymous scanner sees',
@@ -68,7 +65,7 @@ export const PRIVACY_POLICY = [
   {
     heading: 'Security',
     body:
-      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization; guardian relationships require verification and responders receive scoped case access.',
+      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization. An authorized official approves a guardian relationship when linking it; a guardian must also satisfy email-confirmation and account-activation requirements before resident access is available. Responders receive scoped case access.',
   },
 ];
 

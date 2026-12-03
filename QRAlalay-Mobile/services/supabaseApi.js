@@ -4,7 +4,8 @@ import { sessionStorage } from './sessionStorage';
 import * as Crypto from 'expo-crypto';
 import {
   RESIDENT_PHOTO_NOT_STORED, RESIDENT_PHOTO_NOT_STORED_MESSAGE, RESIDENT_PHOTO_REQUIRED, RESIDENT_PHOTO_REQUIRED_MESSAGE,
-  RESIDENT_PHOTO_UPLOAD_FAILED,
+  RESIDENT_PHOTO_UPLOAD_FAILED, RESIDENT_PHOTO_CONSENT_REQUIRED, RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE,
+  RESIDENT_PHOTO_CONSENT_NOTICE_VERSION,
 } from '../constants/residentPhoto';
 
 const ROLE_FROM_DB = { official: 'barangay_official', guardian: 'guardian', responder: 'barangay_responder', resident: 'resident' };
@@ -27,6 +28,11 @@ function fail(error) {
     const missing = new Error(RESIDENT_PHOTO_NOT_STORED_MESSAGE);
     missing.code = RESIDENT_PHOTO_NOT_STORED;
     throw missing;
+  }
+  if (error.message === 'Resident photo consent required') {
+    const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+    required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+    throw required;
   }
   const result = new Error(error.message || 'The Supabase request failed.');
   result.code = error.code;
@@ -100,7 +106,7 @@ function photoBytes(base64) {
   return bytes;
 }
 
-async function savePhoto(folder, targetId, image, rpcName, profileId = targetId) {
+async function savePhoto(folder, targetId, image, rpcName, profileId = targetId, consent = null) {
   let currentRows = folder === 'profiles'
     ? await supabase.rpc('get_my_profile_with_photos')
     : await supabase.rpc('list_accessible_residents_with_photos');
@@ -118,6 +124,23 @@ async function savePhoto(folder, targetId, image, rpcName, profileId = targetId)
   if (image) {
     const bytes = photoBytes(image);
     nextPath = `${folder}/${targetId}/${randomUuid()}.jpg`;
+    if (folder === 'residents') {
+      if (!consent?.authorityConfirmed || !['resident', 'authorized_representative'].includes(consent.source)
+        || !['in_person_verbal', 'written_consent'].includes(consent.method)) {
+        const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+        required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+        throw required;
+      }
+      await rpc('record_resident_photo_consent', {
+        p_resident_id: targetId,
+        p_photo_path: nextPath,
+        p_consent_source: consent.source,
+        p_confirmation_method: consent.method,
+        p_notice_version: RESIDENT_PHOTO_CONSENT_NOTICE_VERSION,
+        p_consent_confirmed: true,
+        p_source_and_authority_confirmed: true,
+      });
+    }
     const { error } = await supabase.storage.from(PROFILE_PHOTO_BUCKET).upload(nextPath, bytes, {
       contentType: 'image/jpeg', cacheControl: '3600', upsert: false,
     });
@@ -852,6 +875,12 @@ export const supabaseApi = {
       required.code = RESIDENT_PHOTO_REQUIRED;
       throw required;
     }
+    if (!input.photoConsent?.authorityConfirmed || !['resident', 'authorized_representative'].includes(input.photoConsent.source)
+      || !['in_person_verbal', 'written_consent'].includes(input.photoConsent.method)) {
+      const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+      required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+      throw required;
+    }
     const residentId = input.existingResidentId || await rpc('create_resident_with_birth_date', {
       p_full_name: input.fullName,
       p_phone: input.phone || null,
@@ -865,7 +894,7 @@ export const supabaseApi = {
     });
     let photoUrl;
     try {
-      ({ photo_url: photoUrl } = await this.setResidentPhoto(residentId, input.photo));
+      ({ photo_url: photoUrl } = await this.setResidentPhoto(residentId, input.photo, input.photoConsent));
     } catch (photoError) {
       photoError.photoCode = photoError.code;
       photoError.code = RESIDENT_PHOTO_UPLOAD_FAILED;
@@ -1070,8 +1099,8 @@ export const supabaseApi = {
     const result = await savePhoto('profiles', profileId, image, 'set_profile_photo_path');
     return result;
   },
-  async setResidentPhoto(residentId, image) {
-    return savePhoto('residents', residentId, image, 'set_resident_photo_path');
+  async setResidentPhoto(residentId, image, consent) {
+    return savePhoto('residents', residentId, image, 'set_resident_photo_path', residentId, consent);
   },
   resetCache() {
     profileCache = null;

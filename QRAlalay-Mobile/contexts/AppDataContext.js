@@ -142,7 +142,7 @@ export function AppDataProvider({ children, session }) {
       markGuardianUnreachable: (id, reason) => mutate(() => api.markGuardianUnreachable(id, reason)),
       markResponderUnreachable: (id, reason) => mutate(() => api.markResponderUnreachable(id, reason)),
       // image: base64 JPEG from lib/photos.js, or null to remove the photo.
-      setResidentPhoto: (id, image) => mutate(() => api.setResidentPhoto(id, image)),
+      setResidentPhoto: (id, image, consent) => mutate(() => api.setResidentPhoto(id, image, consent)),
       setAccountPhoto: (id, image) => mutate(() => (id === account?.id ? api.setMyPhoto(image) : api.setAccountPhoto(id, image))),
       saveBarangayContact: (contact) => mutate(() => api.saveBarangayContact(contact)),
       verifyBarangayContact: (id, confirmed) => mutate(() => api.verifyBarangayContact(id, confirmed)),

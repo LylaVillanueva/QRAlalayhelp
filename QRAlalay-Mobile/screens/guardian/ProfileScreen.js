@@ -1,10 +1,10 @@
 import { typography, spacing, colors, font } from '../../constants/theme';
-import { changePhoto } from '../../utils/photos';
+import { changeResidentPhoto as requestResidentPhotoConsent } from '../../utils/photos';
 import Avatar from "../../components/Avatar";
 import useResidentProfile from "../../hooks/useResidentProfile";
 import ScreenState from "../../components/ScreenState";
 import React from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,20 +28,16 @@ export default function ProfileScreen({ route, navigation }) {
 
   // A verified guardian can replace the photo (never remove it: resident
   // photos are required), after confirming consent.
-  const pickResidentPhoto = () => changePhoto({
+  const changeResidentPhoto = () => requestResidentPhotoConsent({
     t,
     title: t('photoOfName', { name: resident.name }),
     hasPhoto: !!resident.photoUrl,
-    allowRemove: false,
-    save: async (image) => {
-      const result = await setResidentPhoto(resident.id, image);
+    allowedSources: ['authorized_representative'],
+    save: async (image, consent) => {
+      const result = await setResidentPhoto(resident.id, image, consent);
       setResident((current) => ({ ...current, photoUrl: result?.photo_url || null }));
     },
   });
-  const changeResidentPhoto = () => Alert.alert(t('residentPhoto'), t('photoConsentAsk'), [
-    { text: t('cancel'), style: 'cancel' },
-    { text: t('yesTheyAgreed'), onPress: pickResidentPhoto },
-  ]);
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>

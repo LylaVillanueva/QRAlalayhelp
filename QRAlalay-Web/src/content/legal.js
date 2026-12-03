@@ -74,7 +74,7 @@ export const LEGAL_PAGES = {
       },
       {
         heading: 'Map and address services',
-        body: 'The mobile app’s case map sends the displayed map area and selected coordinates to Google Maps on Android. The device platform’s reverse-geocoding service may receive coordinates to return a nearby address; QRAlalay displays that result locally and does not store it. A map pin may be approximate and does not establish the resident’s exact location.',
+        body: 'The mobile case map uses MapLibre with OpenFreeMap map tiles. The map provider receives the map area and coordinates needed to display the map; QRAlalay does not send resident names, QR credentials, or assistance-request credentials to the tile provider. Opening Get Directions launches an external Google Maps URL with the selected coordinates, so Google Maps receives those coordinates. The device platform’s reverse-geocoding service may receive coordinates to return a nearby address; QRAlalay displays that result locally and does not store it. A map pin may be approximate and does not establish the resident’s exact location.',
       },
       {
         heading: 'Your browser',
