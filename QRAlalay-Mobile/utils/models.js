@@ -1,3 +1,5 @@
+import { categoryForAction } from './auditLog';
+import { AUDIT_ACTION_TITLE_KEYS } from '../constants/auditTypes';
 export const ROLE_LABELS = { guardian: 'Guardian', barangay_official: 'Barangay Official', barangay_responder: 'Barangay Responder' };
 
 export function mapResident(row) {
@@ -84,7 +86,7 @@ function readableLocation(address, latitude, longitude, createdAt) {
 function escalationReason(row) {
   if (row.escalation_reason) return row.escalation_reason;
   const reasons = [];
-  if (row.report_count > 1) reasons.push(`${row.report_count} separate reports for this resident`);
+  if (row.report_count > 1) reasons.push(`${row.report_count} separate reports for this care recipient`);
   if (row.status === 'confirmed_not_safe') reasons.push('A party reported Not Safe');
   return reasons.join(' · ');
 }
@@ -96,7 +98,7 @@ export function mapIncident(row, residents = [], users = []) {
   // they have, the map opens that newer position instead of the scan spot.
   const hasLiveLocation = row.live_latitude != null && row.live_longitude != null;
   return { ...row, status: incidentStatus(row), backendStatus: row.status,
-    residentId: row.resident_id, residentName: row.resident_name || resident?.name || 'Resident',
+    residentId: row.resident_id, residentName: row.resident_name || resident?.name || 'Care recipient',
     residentType: row.resident_type || resident?.type || 'Resident', residentCode: row.resident_code || resident?.code || '', guardianName: resident?.guardianName || '',
     responderId: row.assigned_responder_id, responderName: row.assigned_responder_name,
     residentPhotoUrl: row.resident_photo_url || resident?.photoUrl || null,
@@ -148,17 +150,13 @@ export function mapAuditLog(row, users = [], residents = [], incidents = []) {
   const resident = residents.find((item) => item.id === residentId);
   const targetUser = USER_TARGETS.includes(targetType) ? users.find((user) => user.id === targetId) : null;
   const action = row.action || '';
-  const category = action.includes('closed') || action.includes('resolved') ? 'alertClosed'
-    : action.includes('escalat') ? 'alertEscalated'
-    : action.includes('assign') && CASE_TARGETS.includes(targetType) ? 'assignment'
-    : CASE_TARGETS.includes(targetType) ? 'alert'
-    : RESIDENT_TARGETS.includes(targetType) ? 'resident'
-    : USER_TARGETS.includes(targetType) ? 'user' : 'system';
+  const category = categoryForAction(action);
   const readable = action.replace(/[._]/g, ' ').trim();
   const result = row.result && row.result !== 'success' ? row.result : '';
   const metadata = Object.entries(row.metadata || {}).map(([key, value]) => `${key}: ${String(value)}`).join(' • ');
   return { ...row, id: row.audit_id || row.id, category, residentId,
     title: readable ? readable.charAt(0).toUpperCase() + readable.slice(1) : 'Activity',
+    titleKey: AUDIT_ACTION_TITLE_KEYS[action] || null,
     subject: resident?.name || targetUser?.name || (targetType ? targetType.replace(/_/g, ' ') : 'System'),
     detail: result || metadata,
     actor: row.actor_name || actor?.name || 'System', actorRole: actor?.role || ROLE_LABELS[row.actor_role] || '',

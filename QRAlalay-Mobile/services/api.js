@@ -200,6 +200,14 @@ const legacyApi = {
     return authedRequest(`/audit-logs${qs ? `?${qs}` : ''}`);
   },
 
+  // The legacy REST backend has no paged history: it returns its whole list
+  // once, and an empty page after that.
+  listAuditHistoryPage: async ({ after = null } = {}) => {
+    if (after) return [];
+    const result = await authedRequest('/audit-logs');
+    return Array.isArray(result) ? result : result?.items || [];
+  },
+
   getDashboardStats: () => authedRequest('/dashboard/stats'),
 
   subscribeToUpdates: () => () => {},

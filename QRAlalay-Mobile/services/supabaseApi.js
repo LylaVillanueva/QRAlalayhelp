@@ -118,7 +118,7 @@ async function savePhoto(folder, targetId, image, rpcName, profileId = targetId,
     current = rows(currentRows.data).find((row) => row.profile_id === targetId);
   }
   if (!current && folder === 'profiles') throw new Error('The profile is not available to this account.');
-  if (!current && folder === 'residents') throw new Error('The resident is not available to this account.');
+  if (!current && folder === 'residents') throw new Error('The care recipient is not available to this account.');
   const previousPath = current.photo_path || null;
   let nextPath = null;
   if (image) {
@@ -676,6 +676,18 @@ export const supabaseApi = {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
   },
 
+  // One page of the official's barangay activity history, newest first by
+  // default. `after` is the last row of the previous page. Returns display
+  // fields only (no metadata, tokens or coordinates).
+  async listAuditHistoryPage({ from = null, to = null, after = null, oldestFirst = false, limit = 500 } = {}) {
+    const iso = (value) => (value == null ? null : new Date(value).toISOString());
+    return rows(await rpc('list_audit_history_page', {
+      p_from: iso(from), p_to: iso(to),
+      p_after_created_at: after ? after.createdAt : null, p_after_id: after ? after.id : null,
+      p_oldest_first: !!oldestFirst, p_limit: limit,
+    }));
+  },
+
   // assign_responder refuses a case that still has a pending or accepted
   // assignment; replacing that responder must go through reassign_responder
   // with a recorded reason. A declined assignment has ended, so plain assign works.
@@ -929,7 +941,7 @@ export const supabaseApi = {
       if (input.newGuardian) {
         // Email only: phone sign-in is not configured, so a phone-only
         // guardian could never sign in.
-        if (!input.newGuardian.email) throw new Error('The resident was created, but a guardian invitation needs an email address.');
+        if (!input.newGuardian.email) throw new Error('The care recipient was registered, but a guardian invitation needs an email address.');
         if (input.relationshipApproved !== true) throw new Error('Confirm the guardian relationship before saving.');
         // The backend records approval with the invitation. Account activation
         // and confirmed email remain independent access requirements.
@@ -947,7 +959,7 @@ export const supabaseApi = {
         if (error) {
           const detailed = await functionFailure(error).catch((reason) => reason);
           detailed.code = detailed.code || 'GUARDIAN_INVITATION_FAILED';
-          detailed.message = `Resident created, but the guardian invitation could not be sent: ${detailed.message}`;
+          detailed.message = `Care recipient registered, but the guardian invitation could not be sent: ${detailed.message}`;
           if (detailed.code === 'INVITATION_DELIVERY_FAILED') {
             detailed.guardianRelationshipStatus = 'verified';
             detailed.guardianInvitationStatus = 'not_accepted';
@@ -970,7 +982,7 @@ export const supabaseApi = {
       guardianError.residentId = residentId;
       guardianError.residentName = input.fullName;
       if (!/^Resident created/.test(guardianError.message || '')) {
-        guardianError.message = `Resident created, but the guardian could not be linked: ${guardianError.message}`;
+        guardianError.message = `Care recipient registered, but the guardian could not be linked: ${guardianError.message}`;
       }
       throw guardianError;
     }
