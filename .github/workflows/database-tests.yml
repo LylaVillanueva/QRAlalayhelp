@@ -59,10 +59,10 @@ jobs:
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_case_requester_locations.test.sql | head -1)" -eq 37
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261202_historical_location_policy.test.sql | head -1)" -eq 42
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261203_public_contacts_profile_notifications.test.sql | head -1)" -eq 22
-          cmp QRAlalay-Backend/supabase/templates/invite.html docs/design/email-templates/invite.html
-          cmp QRAlalay-Backend/supabase/templates/magic_link.html docs/design/email-templates/sign-in-code.html
-          grep -Fq '{{ .ConfirmationURL }}' QRAlalay-Backend/supabase/templates/invite.html
-          grep -Fq '{{ .Token }}' QRAlalay-Backend/supabase/templates/magic_link.html
+          cmp supabase/templates/invite.html ../docs/design/email-templates/invite.html
+          cmp supabase/templates/magic_link.html ../docs/design/email-templates/sign-in-code.html
+          grep -Fq '{{ .ConfirmationURL }}' supabase/templates/invite.html
+          grep -Fq '{{ .Token }}' supabase/templates/magic_link.html
       - name: Start isolated Supabase stack and apply all migrations
         run: |
           set -euo pipefail
