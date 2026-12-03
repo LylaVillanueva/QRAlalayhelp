@@ -1,10 +1,16 @@
-import { typography, spacing, colors } from '../../constants/theme';
+import { typography, spacing, colors, font, radius } from '../../constants/theme';
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../services/api';
+import BrandHeader from '../../components/BrandHeader';
+import ResidentPhotoField from '../../components/ResidentPhotoField';
+import { ActionButton } from '../../components/CaseParts';
+import ScreenState from '../../components/ScreenState';
+import { photoErrorKey } from '../../constants/residentPhoto';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 
 function isValidIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -14,6 +20,7 @@ function isValidIsoDate(value) {
 }
 
 export default function EditResidentScreen({ route, navigation }) {
+  const { t } = useAccessibilitySettings();
   const resident = route.params?.resident;
 
   const [draft, setDraft] = useState({
@@ -22,92 +29,110 @@ export default function EditResidentScreen({ route, navigation }) {
     address: resident?.address || '',
   });
   const [saving, setSaving] = useState(false);
+  // New photo (base64 JPEG). Residents registered before photos were required
+  // must get one before their details can be saved.
+  const [photo, setPhoto] = useState(null);
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const [photoError, setPhotoError] = useState(null);
+  const [photoSaved, setPhotoSaved] = useState(false);
 
   if (!resident) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.content}>
-          <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-          <Text style={styles.heading}>Resident not found</Text>
-          <Text style={styles.subheading}>Return to the resident profile and try again.</Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <ScreenState error={t('residentNotFound')} onBack={() => navigation.goBack()} />;
   }
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
 
   async function handleSave() {
     if (saving) return;
-    if (!draft.name?.trim()) { Alert.alert('Full name required'); return; }
+    if (!resident.photoUrl && !photo) {
+      setPhotoError(t('photoRequired'));
+      Alert.alert(t('residentPhoto'), t('photoRequired'));
+      return;
+    }
+    if (photo && !photoSaved && !photoConsent) {
+      setPhotoError(t('photoConsentNeeded'));
+      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      return;
+    }
+    if (!draft.name?.trim()) { Alert.alert(t('fullNameRequired')); return; }
     const trimmedBirthDate = draft.birthDate.trim();
     if (trimmedBirthDate && !isValidIsoDate(trimmedBirthDate)) {
-      Alert.alert('Invalid date', 'Use a valid YYYY-MM-DD date for the date of birth.'); return;
+      Alert.alert(t('invalidDate'), t('invalidDateBody')); return;
     }
-    
+
     setSaving(true);
     try {
+      if (photo && !photoSaved) {
+        // Upload and confirm the photo first: the backend refuses detail edits
+        // for an active resident with no photo on file.
+        const result = await api.setResidentPhoto(resident.id, photo);
+        if (!result?.photo_url) throw new Error(t('photoNotStored'));
+        setPhotoSaved(true);
+      }
       await api.updateResident(resident.id, {
         fullName: draft.name.trim(),
         homeAddress: draft.address,
         ...(trimmedBirthDate !== (resident.birthDate || '') ? { dateOfBirth: trimmedBirthDate || null } : {}),
       });
       // ProfileScreen reloads from the backend when it regains focus.
-      Alert.alert('Resident updated', 'The resident information has been saved.');
+      Alert.alert(t('residentUpdated'), t('residentUpdatedBody'));
       navigation.goBack();
     } catch (err) {
-      Alert.alert('Could not save resident', err.code === 'BACKEND_UPDATE_PENDING'
-        ? 'Saving resident edits needs a backend update that is not deployed yet. No information was changed.'
-        : err.message);
+      Alert.alert(t('couldNotSaveResident'), err.code === 'BACKEND_UPDATE_PENDING'
+        ? t('editBackendPendingBody')
+        : photoErrorKey(err.code) ? t(photoErrorKey(err.code)) : err.message);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>Edit Resident Information</Text>
-        <Text style={styles.subheading}>Personal Information</Text>
-      </View>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('editResident')} subtitle={resident.name} onBack={() => navigation.goBack()} />
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {/* Editable Fields */}
-        <Field label="Full Name" required value={draft.name} onChangeText={(v) => set('name', v)} />
-        <Field label="Date of Birth" value={draft.birthDate} onChangeText={(v) => set('birthDate', v)} placeholder="YYYY-MM-DD" />
-        <Field label="Address" value={draft.address} onChangeText={(v) => set('address', v)} />
-        
-        <Field  label="Guardian Name" value={resident.guardianName} editable={false} style={styles.readOnlyInput}/>
-        <Field label="Guardian Contact" value={resident.guardianContact} editable={false} style={styles.readOnlyInput}/>
-      </ScrollView>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <ResidentPhotoField value={photo} existingUri={resident.photoUrl} residentName={resident.name} error={photoError} disabled={saving}
+            consent={photoConsent} onConsentChange={(value) => { setPhotoConsent(value); if (value) setPhotoError(null); }}
+            onChange={(image) => { setPhoto(image); setPhotoSaved(false); setPhotoConsent(false); setPhotoError(null); }} />
+          <Field label={t('fullName')} required value={draft.name} onChangeText={(v) => set('name', v)} autoCapitalize="words" />
+          <Field label={t('birthday')} value={draft.birthDate} onChangeText={(v) => set('birthDate', v)} placeholder={t('datePlaceholder')} keyboardType="numbers-and-punctuation" />
+          <Field label={t('homeAddress')} value={draft.address} onChangeText={(v) => set('address', v)} multiline />
+
+          {resident.guardianName ? (
+            <View style={styles.readOnly} accessible accessibilityLabel={`${t('guardian')}: ${resident.guardianName}${resident.guardianContact ? `, ${resident.guardianContact}` : ''}`}>
+              <Text style={styles.readOnlyLabel}>{t('guardian')}</Text>
+              <Text style={styles.readOnlyValue}>{resident.guardianName}{resident.guardianContact ? ` · ${resident.guardianContact}` : ''}</Text>
+              <Text style={styles.readOnlyHint}>{t('guardianChangeHint')}</Text>
+            </View>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={[styles.button, styles.shadow]} onPress={handleSave} disabled={saving}>
-          <Text style={styles.buttonText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.cancelButton} onPress={() => navigation.goBack()} disabled={saving}>
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
+        <ActionButton label={saving ? t('saving') : t('saveChanges')} icon="check" onPress={handleSave} disabled={saving} />
+        <ActionButton label={t('cancel')} variant="secondary" onPress={() => navigation.goBack()} disabled={saving} />
       </View>
     </SafeAreaView>
   );
 }
 
-function Field({ label, value, onChangeText, placeholder, keyboardType, required, editable = true, style }) {
+function Field({ label, value, onChangeText, placeholder, keyboardType, required, multiline, autoCapitalize }) {
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>
         {label}{required && <Text style={styles.required}>*</Text>}
       </Text>
-      <TextInput 
-        style={[styles.input, style]} 
-        value={value || ''} 
-        onChangeText={onChangeText} 
-        placeholder={placeholder} 
-        placeholderTextColor={colors.textMuted} 
-        keyboardType={keyboardType} 
-        editable={editable}
+      <TextInput
+        style={[styles.input, multiline && styles.multiline]}
+        value={value || ''}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textMuted}
+        keyboardType={keyboardType}
+        multiline={multiline}
+        autoCapitalize={autoCapitalize}
+        accessibilityLabel={label}
       />
     </View>
   );
@@ -115,29 +140,16 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, required
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.screen, paddingBottom: 0, paddingTop: 4 },
   scrollView: { flex: 1 },
-  scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 20 },
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, minHeight: 44, paddingVertical: 4, marginTop: 0 },
-  heading: { fontSize: typography.title, fontFamily: 'Poppins_600SemiBold', marginBottom: 4 },
-  subheading: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 8 },
-  
-  progressRow: { flexDirection: 'row', marginBottom: 24 },
-  progressBar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, marginRight: 6 },
-  progressBarActive: { backgroundColor: colors.primary },
-
+  scrollContent: { padding: spacing.screen, paddingTop: 8, paddingBottom: 24 },
   fieldWrap: { marginBottom: spacing.field },
-  fieldLabel: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 10 },
+  fieldLabel: { fontSize: typography.body, fontFamily: font.regular, color: colors.textSecondary, marginBottom: 10 },
   required: { color: colors.alertInk },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.surfaceSunken, fontFamily: 'Poppins_400Regular', fontSize: typography.body, minHeight: spacing.control },
-  
-  readOnlyInput: { backgroundColor: colors.border, color: colors.textSecondary},
-
-  bottomBar: { paddingHorizontal: spacing.screen, paddingTop: 12, paddingBottom: 20, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
-  shadow: { shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0, shadowRadius: 4, elevation: 0 },
-  button: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
-  buttonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
-  cancelButton: { borderWidth: 0, borderColor: colors.border, backgroundColor: colors.primarySoft, borderRadius: 10, paddingVertical: 16, alignItems: 'center', minHeight: spacing.control, justifyContent: 'center' },
-  cancelText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_400Regular' },
-  pageLabel: { textAlign: 'center', color: colors.textMuted, marginTop: 8, fontSize: typography.caption, fontFamily: 'Poppins_400Regular' },
+  input: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.surfaceSunken, fontFamily: font.regular, fontSize: typography.body, minHeight: spacing.control, color: colors.textPrimary },
+  multiline: { paddingTop: 14, minHeight: 88, textAlignVertical: 'top' },
+  readOnly: { borderRadius: radius.md, backgroundColor: colors.surface, padding: 14, gap: 2 },
+  readOnlyLabel: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
+  readOnlyValue: { fontSize: typography.detail, fontFamily: font.medium, color: colors.textPrimary },
+  readOnlyHint: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary, marginTop: 4 },
+  bottomBar: { paddingHorizontal: spacing.screen, paddingTop: 12, paddingBottom: 16, gap: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });

@@ -10,9 +10,11 @@ import { View, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import Text from './AppText';
 import TextInput from './AppTextInput';
 import { FontAwesome5 } from '@expo/vector-icons';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
-export function BackLink({ onPress, label = '‹ Back' }) {
-  return <Text style={styles.back} onPress={onPress} accessibilityRole="button" accessibilityLabel="Go back">{label}</Text>;
+export function BackLink({ onPress, label }) {
+  const { t } = useAccessibilitySettings();
+  return <Text style={styles.back} onPress={onPress} accessibilityRole="button" accessibilityLabel={t('goBack')}>{label || t('back')}</Text>;
 }
 
 export function Card({ children, style }) {
@@ -84,7 +86,8 @@ export function Field({ label, required, value, onChangeText, placeholder, keybo
 }
 
 export function InfoRow({ label, value }) {
-  return <View style={styles.infoRow} accessible accessibilityLabel={`${label}: ${value || 'Not available'}`}>
+  const { t } = useAccessibilitySettings();
+  return <View style={styles.infoRow} accessible accessibilityLabel={`${label}: ${value || t('notAvailable')}`}>
     <Text style={styles.infoLabel}>{label}</Text>
     <Text style={styles.infoValue}>{value || '—'}</Text>
   </View>;
@@ -99,7 +102,7 @@ export function StatusBadge({ status, label }) {
 }
 
 const styles = StyleSheet.create({
-  back: { marginTop: 0, marginBottom: 4, paddingVertical: 4, minHeight: 44, fontSize: typography.body, fontFamily: font.regular, color: colors.primary },
+  back: { marginTop: 0, marginBottom: 4, paddingVertical: 4, minHeight: 48, fontSize: typography.body, fontFamily: font.regular, color: colors.primary },
   card: { borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
   sectionTitle: { fontSize: typography.section, fontFamily: font.semibold, color: colors.ink, marginTop: spacing.section, marginBottom: 12 },
   compactSectionTitle: { marginTop: 14, marginBottom: 6 },

@@ -1,19 +1,26 @@
 import { Alert, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { translate } from '../constants/translations';
+
+// Callers pass `t` from useAccessibilitySettings() so prompts follow the
+// language setting; English is the fallback.
+const english = (key, params) => translate('en', key, params);
 
 // Photos are shrunk on the phone before upload: a 600px JPEG is plenty for a
 // profile picture and keeps uploads small on slow mobile data.
 const MAX_SIDE = 600;
 
-async function pick(source) {
+export async function pickPhoto(source, t = english) {
+  return pick(source, t);
+}
+
+async function pick(source, t = english) {
   const permission = source === 'camera'
     ? await ImagePicker.requestCameraPermissionsAsync()
     : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    Alert.alert('Permission needed', source === 'camera'
-      ? 'Allow camera access in your phone settings to take a photo.'
-      : 'Allow photo access in your phone settings to choose a photo.');
+    Alert.alert(t('permissionNeeded'), source === 'camera' ? t('allowCameraAccess') : t('allowPhotoAccess'));
     return null;
   }
   const options = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 };
@@ -33,16 +40,17 @@ async function pick(source) {
 
 /**
  * Shows "Take photo / Choose from library / Remove photo" and runs `save`
+ * (pass allowRemove: false where a photo is required, e.g. residents)
  * with the new photo (base64 JPEG) or null to remove it.
  */
-export function changePhoto({ title = 'Profile photo', hasPhoto, save }) {
+export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = english }) {
   const run = async (source) => {
     try {
-      const image = source === 'remove' ? null : await pick(source);
+      const image = source === 'remove' ? null : await pick(source, t);
       if (image === null && source !== 'remove') return;
       await save(image);
     } catch (err) {
-      Alert.alert('Photo not saved', err.message || 'Please try again.');
+      Alert.alert(t('photoNotSaved'), err.message || t('pleaseTryAgain'));
     }
   };
   if (Platform.OS === 'web') {
@@ -51,10 +59,10 @@ export function changePhoto({ title = 'Profile photo', hasPhoto, save }) {
   }
   // Android's native AlertDialog supports at most 3 buttons; rely on tap-outside/back to cancel when Remove is present.
   const buttons = [
-    { text: 'Take photo', onPress: () => run('camera') },
-    { text: 'Choose from library', onPress: () => run('library') },
-    ...(hasPhoto ? [{ text: 'Remove photo', style: 'destructive', onPress: () => run('remove') }] : []),
-    ...(!hasPhoto || Platform.OS !== 'android' ? [{ text: 'Cancel', style: 'cancel' }] : []),
+    { text: t('takePhoto'), onPress: () => run('camera') },
+    { text: t('chooseFromLibrary'), onPress: () => run('library') },
+    ...(hasPhoto && allowRemove ? [{ text: t('removePhoto'), style: 'destructive', onPress: () => run('remove') }] : []),
+    ...(!(hasPhoto && allowRemove) || Platform.OS !== 'android' ? [{ text: t('cancel'), style: 'cancel' }] : []),
   ];
-  Alert.alert(title, undefined, buttons, { cancelable: true });
+  Alert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true });
 }

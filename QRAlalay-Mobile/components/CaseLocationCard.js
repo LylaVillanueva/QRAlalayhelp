@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import Text from './AppText';
 import { colors, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 const {
   OPENFREEMAP_ATTRIBUTION,
   boundsForLocations,
@@ -26,15 +27,15 @@ const NativeMarker = MapLibre?.Marker;
 const MAP_STYLE_URL = resolveMapStyleUrl(process.env.EXPO_PUBLIC_MAP_STYLE_URL);
 const MAP_LOAD_TIMEOUT_MS = 15000;
 
-function stateLabel(location) {
-  if (location?.source === 'scan') return 'QR scan location · not live';
+function stateLabel(location, t) {
+  if (location?.source === 'scan') return t('locScanNotLive');
   const state = locationState(location);
-  if (state === 'live') return 'Live';
-  if (state === 'stale') return 'Stale';
-  if (state === 'last_known') return 'Sharing stopped · last known';
-  if (state === 'historical') return 'Historical location · last reported';
-  if (state === 'stopped') return 'Stopped';
-  return 'Unavailable';
+  if (state === 'live') return t('locLive');
+  if (state === 'stale') return t('locStale');
+  if (state === 'last_known') return t('locLastKnown');
+  if (state === 'historical') return t('locHistorical');
+  if (state === 'stopped') return t('locStopped');
+  return t('locUnavailable');
 }
 
 function stateStyle(location) {
@@ -45,9 +46,9 @@ function stateStyle(location) {
   return styles.statusMuted;
 }
 
-function requesterTitle(location) {
-  if (location?.source === 'scan') return 'Initial QR scan';
-  return location?.requesterNumber == null ? 'Requester location' : `Requester ${location.requesterNumber}`;
+function requesterTitle(location, t) {
+  if (location?.source === 'scan') return t('locInitialScan');
+  return location?.requesterNumber == null ? t('locRequester') : t('locRequesterN', { number: location.requesterNumber });
 }
 
 function readableAddress(value) {
@@ -63,6 +64,7 @@ function coordinatesText(latitude, longitude) {
 }
 
 export default function CaseLocationCard({ alert, allowRequesterLocations = false }) {
+  const { t } = useAccessibilitySettings();
   const [locations, setLocations] = useState([]);
   const [selectedKey, setSelectedKey] = useState(null);
   const [address, setAddress] = useState('');
@@ -254,27 +256,27 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     const url = directionsUrlForLocation(selectedLocation);
     if (!url) return;
     try { await Linking.openURL(url); }
-    catch { Alert.alert('Could not open directions', 'Copy the displayed coordinates into a navigation app.'); }
+    catch { Alert.alert(t('locDirectionsFailed'), t('locDirectionsFailedBody')); }
   }
 
   return <View style={styles.card}>
     <View style={styles.headingRow}>
-      <Text style={styles.title}>Location</Text>
+      <Text style={styles.title}>{t('location')}</Text>
       {allowRequesterLocations && <Text style={styles.requestCount}>
-        {activeRequestCount} active assistance {activeRequestCount === 1 ? 'request' : 'requests'}
+        {t(activeRequestCount === 1 ? 'locActiveRequestOne' : 'locActiveRequests', { count: activeRequestCount })}
       </Text>}
     </View>
-    <Text style={styles.disclaimer}>Pins show a consenting bystander’s device location. They are not confirmed resident locations and may differ from where the resident is.</Text>
+    <Text style={styles.disclaimer}>{t('locDisclaimer')}</Text>
 
     {mapLocations.length > 0 && (!NativeMap || !NativeCamera || !NativeMarker) ? <View style={styles.mapFallback}>
-      <Text style={styles.mapFallbackTitle}>Map preview unavailable</Text>
-      <Text style={styles.meta}>Install QRAlalay’s native Android or iOS build to view the interactive map. The location list, coordinates and directions remain available here.</Text>
+      <Text style={styles.mapFallbackTitle}>{t('locMapPreviewUnavailable')}</Text>
+      <Text style={styles.meta}>{t('locMapPreviewUnavailableBody')}</Text>
     </View> : null}
     {mapLocations.length > 0 && NativeMap && NativeCamera && NativeMarker && mapUnavailable ? <View style={styles.mapFallback}>
-      <Text style={styles.mapFallbackTitle}>Map tiles are unavailable</Text>
-      <Text style={styles.meta}>The saved locations remain available below. Retry the map when network access is available.</Text>
+      <Text style={styles.mapFallbackTitle}>{t('locTilesUnavailable')}</Text>
+      <Text style={styles.meta}>{t('locTilesUnavailableBody')}</Text>
       <TouchableOpacity style={styles.retryButton} accessibilityRole="button" onPress={retryMap}>
-        <Text style={styles.buttonText}>Retry map</Text>
+        <Text style={styles.buttonText}>{t('locRetryMap')}</Text>
       </TouchableOpacity>
     </View> : null}
     {mapLocations.length > 0 && NativeMap && NativeCamera && NativeMarker && !mapUnavailable ? <NativeMap
@@ -304,7 +306,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           selected={selected}
           onPress={() => selectLocation(location)}
           accessibilityRole="button"
-          accessibilityLabel={`${requesterTitle(location)}, ${stateLabel(location)}`}>
+          accessibilityLabel={`${requesterTitle(location, t)}, ${stateLabel(location, t)}`}>
           <View style={[styles.marker, { backgroundColor: markerColor }, selected && styles.markerSelected]}>
             <Text style={styles.markerNumber}>{markerNumber}</Text>
           </View>
@@ -322,17 +324,17 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           style={[styles.requesterRow, selected && styles.requesterRowSelected]}
           accessibilityRole="button"
           accessibilityState={{ selected }}
-          accessibilityLabel={`${requesterTitle(location)} location ${stateLabel(location)}`}
+          accessibilityLabel={`${requesterTitle(location, t)}, ${stateLabel(location, t)}`}
           onPress={() => selectLocation(location)}>
           <View style={styles.requesterCopy}>
-            <Text style={styles.requesterTitle}>{requesterTitle(location)}</Text>
-            <Text style={[styles.status, stateStyle(location)]}>{stateLabel(location)}</Text>
-            {hasPoint && location.accuracyMeters != null && <Text style={styles.meta}>Accuracy: about {Math.round(location.accuracyMeters)} m</Text>}
-            {location.lastSharedAt && <Text style={styles.meta}>Last updated: {new Date(location.lastSharedAt).toLocaleString()}</Text>}
-            {location.locationDescription && <Text style={styles.meta}>Landmark: {location.locationDescription}</Text>}
-            {!hasPoint && <Text style={styles.meta}>No location is available for this sharing session.</Text>}
+            <Text style={styles.requesterTitle}>{requesterTitle(location, t)}</Text>
+            <Text style={[styles.status, stateStyle(location)]}>{stateLabel(location, t)}</Text>
+            {hasPoint && location.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(location.accuracyMeters) })}</Text>}
+            {location.lastSharedAt && <Text style={styles.meta}>{t('locLastUpdated', { time: new Date(location.lastSharedAt).toLocaleString() })}</Text>}
+            {location.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: location.locationDescription })}</Text>}
+            {!hasPoint && <Text style={styles.meta}>{t('locNoSessionLocation')}</Text>}
           </View>
-          {selected && <Text style={styles.selectedLabel}>Selected</Text>}
+          {selected && <Text style={styles.selectedLabel}>{t('locSelected')}</Text>}
         </TouchableOpacity>;
       })}
       {scanLocation && <TouchableOpacity
@@ -341,39 +343,39 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         accessibilityState={{ selected: locationKey(selectedLocation) === 'scan' }}
         onPress={() => selectLocation(scanLocation)}>
         <View style={styles.requesterCopy}>
-          <Text style={styles.requesterTitle}>{requesterTitle(scanLocation)}</Text>
-          <Text style={[styles.status, styles.statusMuted]}>{stateLabel(scanLocation)}</Text>
-          {scanLocation.accuracyMeters != null && <Text style={styles.meta}>Accuracy: about {Math.round(scanLocation.accuracyMeters)} m</Text>}
-          {scanLocation.lastSharedAt && <Text style={styles.meta}>Captured: {new Date(scanLocation.lastSharedAt).toLocaleString()}</Text>}
+          <Text style={styles.requesterTitle}>{requesterTitle(scanLocation, t)}</Text>
+          <Text style={[styles.status, styles.statusMuted]}>{stateLabel(scanLocation, t)}</Text>
+          {scanLocation.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(scanLocation.accuracyMeters) })}</Text>}
+          {scanLocation.lastSharedAt && <Text style={styles.meta}>{t('locCaptured', { time: new Date(scanLocation.lastSharedAt).toLocaleString() })}</Text>}
         </View>
-        {locationKey(selectedLocation) === 'scan' && <Text style={styles.selectedLabel}>Selected</Text>}
+        {locationKey(selectedLocation) === 'scan' && <Text style={styles.selectedLabel}>{t('locSelected')}</Text>}
       </TouchableOpacity>}
     </View>}
 
-    {refreshUnavailable && <Text style={styles.error}>Could not refresh location details. Showing the last available result.</Text>}
-    {loading && locations.length === 0 ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>Loading shared locations…</Text></View> : null}
+    {refreshUnavailable && <Text style={styles.error}>{t('locRefreshFailed')}</Text>}
+    {loading && locations.length === 0 ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View> : null}
     {!selectedLocation || !selectedHasCoordinates ? <>
-      <Text style={[styles.status, stateStyle(selectedLocation)]}>{selectedLocation ? stateLabel(selectedLocation) : 'Unavailable'}</Text>
-      <Text style={styles.meta}>No coordinates are currently available. Use the request’s manually provided landmark when responding.</Text>
-      {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.address}>Landmark: {alert.location}</Text>}
+      <Text style={[styles.status, stateStyle(selectedLocation)]}>{selectedLocation ? stateLabel(selectedLocation, t) : t('locUnavailable')}</Text>
+      <Text style={styles.meta}>{t('locNoCoordinates')}</Text>
+      {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.address}>{t('locLandmark', { landmark: alert.location })}</Text>}
     </> : <>
-      {!allowRequesterLocations && <Text style={[styles.status, stateStyle(selectedLocation)]}>{stateLabel(selectedLocation)}</Text>}
+      {!allowRequesterLocations && <Text style={[styles.status, stateStyle(selectedLocation)]}>{stateLabel(selectedLocation, t)}</Text>}
       <Text style={styles.address}>{selectedLocation.source === 'scan'
-        ? 'Initial QR scan location (not live)'
-        : selectedLocation.locationStatus === 'historical' ? 'Historical location · last reported'
-        : address || (addressUnavailable ? 'Street address unavailable' : 'Finding nearby address…')}</Text>
-      {selectedLocation.locationDescription && <Text style={styles.meta}>Landmark: {selectedLocation.locationDescription}</Text>}
-      {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.meta}>Scan note: {alert.location}</Text>}
-      {selectedLocation.accuracyMeters != null && <Text style={styles.meta}>Accuracy: about {Math.round(selectedLocation.accuracyMeters)} m</Text>}
-      {timestamp && <Text style={styles.meta}>{selectedLocation.source === 'scan' ? 'Captured' : selectedLocation.locationStatus === 'historical' ? 'Last reported' : 'Last updated'}: {timestamp.toLocaleString()}</Text>}
-      <Text style={styles.coordinates}>Coordinates: {coordinatesText(selectedLocation.latitude, selectedLocation.longitude)}</Text>
+        ? t('locInitialScanNotLive')
+        : selectedLocation.locationStatus === 'historical' ? t('locHistorical')
+        : address || (addressUnavailable ? t('locAddressUnavailable') : t('locFindingAddress'))}</Text>
+      {selectedLocation.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: selectedLocation.locationDescription })}</Text>}
+      {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.meta}>{t('locScanNote', { note: alert.location })}</Text>}
+      {selectedLocation.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(selectedLocation.accuracyMeters) })}</Text>}
+      {timestamp && <Text style={styles.meta}>{t(selectedLocation.source === 'scan' ? 'locCaptured' : selectedLocation.locationStatus === 'historical' ? 'locLastReported' : 'locLastUpdated', { time: timestamp.toLocaleString() })}</Text>}
+      <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(selectedLocation.latitude, selectedLocation.longitude) })}</Text>
       <TouchableOpacity
         style={[styles.button, !selectedHasCoordinates && styles.buttonDisabled]}
         accessibilityRole="button"
         accessibilityState={{ disabled: !selectedHasCoordinates }}
         disabled={!selectedHasCoordinates}
         onPress={directions}>
-        <Text style={styles.buttonText}>Directions to selected location</Text>
+        <Text style={styles.buttonText}>{t('locDirections')}</Text>
       </TouchableOpacity>
     </>}
   </View>;
@@ -394,7 +396,7 @@ const styles = StyleSheet.create({
   mapFallback: { minHeight: 110, justifyContent: 'center', alignItems: 'center', gap: 6, padding: 12,
     borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
   mapFallbackTitle: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
-  retryButton: { minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 10,
+  retryButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10,
     backgroundColor: colors.primarySoft, paddingHorizontal: 14, marginTop: 4 },
   mapAttribution: { fontSize: 10, lineHeight: 14, color: colors.textSecondary, textAlign: 'right' },
   marker: { minWidth: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.surface,
@@ -412,8 +414,8 @@ const styles = StyleSheet.create({
   meta: { fontSize: typography.caption, color: colors.textSecondary },
   coordinates: { fontSize: typography.caption, color: colors.textSecondary },
   error: { color: colors.warningInk, fontSize: typography.caption },
-  loading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primary, paddingHorizontal: 12 },
+  loading: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: colors.primarySoft, borderWidth: 0, borderColor: colors.primary, paddingHorizontal: 12 },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
 });

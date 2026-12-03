@@ -9,6 +9,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import { colors, font, typography, radius } from '../constants/theme';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 // High error correction (H, ~30% recoverable) because the heart sits directly
 // on the centre of the pattern (no white box). It covers under 5% of the
@@ -18,19 +19,20 @@ const QR_SIZE = 220;
 const LOGO_SIZE = Math.round(QR_SIZE * 0.22);
 
 export default function QrCardPanel({ value, qrRef, code, children }) {
+  const { t } = useAccessibilitySettings();
   return <View style={styles.panel}>
     <View style={styles.headingRow}>
       <FontAwesome5 name="qrcode" size={18} color={colors.primary} />
-      <Text style={styles.heading} accessibilityRole="header">Resident QR card</Text>
+      <Text style={styles.heading} accessibilityRole="header">{t('residentQrCard')}</Text>
     </View>
-    <View style={styles.qrWell} accessible accessibilityRole="image" accessibilityLabel={value ? 'Resident QR card' : undefined}>
+    <View style={styles.qrWell} accessible accessibilityRole="image" accessibilityLabel={value ? t('residentQrCard') : undefined}>
       {value
         ? <QRCode value={value} size={QR_SIZE} ecl={QR_ECL} color="#000000" backgroundColor="#FFFFFF" quietZone={12}
             logo={require('../assets/qralalay-heart.png')} logoSize={LOGO_SIZE} logoMargin={0} logoBackgroundColor="transparent"
             getRef={(node) => { if (qrRef) qrRef.current = node; }} />
         : children}
     </View>
-    {code ? <Text style={styles.code}>QRAlalay ID: <Text style={styles.codeValue}>{code}</Text></Text> : null}
+    {code ? <Text style={styles.code}>{t('qralalayId')} <Text style={styles.codeValue}>{code}</Text></Text> : null}
   </View>;
 }
 

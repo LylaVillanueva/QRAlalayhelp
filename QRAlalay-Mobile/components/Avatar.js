@@ -4,6 +4,7 @@ import { Image, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { radius } from '../constants/theme';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 const placeholder = require('../assets/profile.png');
 
@@ -19,7 +20,9 @@ function squareStyle(style) {
   return [flat, { width: side, height: side, borderRadius: Math.max(radius.sm - 2, Math.round(side * 0.16)), overflow: 'hidden' }];
 }
 
-export default function Avatar({ uri, style, name, onChangePress, changeLabel = 'Change photo' }) {
+export default function Avatar({ uri, style, name, onChangePress, changeLabel }) {
+  const { t } = useAccessibilitySettings();
+  const label = changeLabel || t('changePhoto');
   const image = (
     <Image
       source={uri ? { uri } : placeholder}
@@ -28,7 +31,7 @@ export default function Avatar({ uri, style, name, onChangePress, changeLabel = 
       style={squareStyle(style)}
       accessible={!!name}
       accessibilityRole="image"
-      accessibilityLabel={name ? (uri ? `Photo of ${name}` : `No photo of ${name}`) : undefined}
+      accessibilityLabel={name ? (uri ? t('photoOfName', { name }) : t('noPhotoOfName', { name })) : undefined}
     />
   );
   if (!onChangePress) return image;
@@ -39,11 +42,11 @@ export default function Avatar({ uri, style, name, onChangePress, changeLabel = 
         style={styles.change}
         onPress={onChangePress}
         accessibilityRole="button"
-        accessibilityLabel={name ? `${changeLabel} for ${name}` : changeLabel}
+        accessibilityLabel={name ? t('changePhotoFor', { name }) : label}
         hitSlop={8}
       >
         <FontAwesome5 name="camera" size={12} color={colors.primary} />
-        <Text style={styles.changeText}>{changeLabel}</Text>
+        <Text style={styles.changeText}>{label}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -51,6 +54,6 @@ export default function Avatar({ uri, style, name, onChangePress, changeLabel = 
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center' },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingVertical: 6, paddingHorizontal: 10, minHeight: 36 },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingVertical: 6, paddingHorizontal: 10, minHeight: 48 },
   changeText: { fontSize: 13, fontFamily: 'Poppins_500Medium', color: colors.primary },
 });

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { english } = require('./english.cjs');
+const read = (file) => english(fs.readFileSync(path.join(__dirname, file), 'utf8'));
 
 test('Call Barangay uses only active verified scoped contact data and offers 911 when none exists', () => {
   const screen = read('../screens/guardian/EmergencyHelpScreen.js');
@@ -38,7 +39,7 @@ test('public QR help only displays backend-provided confirmed contacts and keeps
 test('unauthenticated public emergency help opens only saved verified local numbers or the independent 911 dialer', () => {
   const screen = read('../screens/shared/PublicEmergencyHelpScreen.js');
   assert.match(screen, /readLastVerifiedContacts/);
-  assert.match(screen, /Call Barangay/);
+  assert.match(screen, /Call barangay/i);
   assert.match(screen, /Call 911/);
   assert.match(screen, /Linking\.openURL\(url\)/);
   assert.match(screen, /last saved confirmed public number/);

@@ -79,7 +79,7 @@ export default function StartScreen({ setSession }) {
           <View style={styles.hero}>
             <View>
               <Image source={require('../../assets/qralalay-heart.png')} style={styles.heart} resizeMode="contain"
-                accessibilityIgnoresInvertColors accessibilityLabel="QRAlalay logo" />
+                accessibilityIgnoresInvertColors accessibilityLabel={t('qralalayLogo')} />
               <Svg width={44} height={36} viewBox="0 0 44 36" style={styles.sparkle} accessible={false}>
                 <Path d="M6 30 14 18M20 26 24 10M30 30 40 20" stroke={colors.warning} strokeWidth={4} strokeLinecap="round" />
               </Svg>
@@ -97,8 +97,8 @@ export default function StartScreen({ setSession }) {
           <CommunityIllustration width="100%" height={180} style={styles.illustration} />
 
           <View style={styles.sheet}>
-            <TouchableOpacity style={styles.continue} onPress={() => setView('login')} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Continue to sign in">
-              <Text style={styles.continueText}>Continue</Text>
+            <TouchableOpacity style={styles.continue} onPress={() => setView('login')} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={t('continueToSignIn')}>
+              <Text style={styles.continueText}>{t('continue')}</Text>
               <FontAwesome5 name="arrow-right" size={18} color={colors.onPrimary} />
             </TouchableOpacity>
           </View>

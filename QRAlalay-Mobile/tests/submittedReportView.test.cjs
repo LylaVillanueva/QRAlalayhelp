@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { english } = require('./english.cjs');
+const read = (file) => english(fs.readFileSync(path.join(__dirname, file), 'utf8'));
 
 test('submitted responder report reloads authorized persisted revisions in a read-only view', () => {
   const screen = read('../screens/responder/SubmittedIncidentReportScreen.js');

@@ -7,15 +7,17 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import CommunityIllustration from './CommunityIllustration';
 import { colors, font, typography, radius } from '../constants/theme';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 export function Greeting({ name, role }) {
-  const first = String(name || '').trim().split(/\s+/)[0] || 'Kapitbahay';
+  const { t } = useAccessibilitySettings();
+  const first = String(name || '').trim().split(/\s+/)[0] || t('neighbor');
   return <View style={styles.greeting}>
     <View style={{ flex: 1 }}>
-      <Text style={styles.hello} accessibilityRole="header">Magandang araw, {first}!</Text>
+      <Text style={styles.hello} accessibilityRole="header">{t('greeting', { name: first })}</Text>
       {role ? <Text style={styles.role}>{role}</Text> : null}
     </View>
-    <CommunityIllustration width={118} height={66} />
+    <CommunityIllustration width={92} height={52} />
   </View>;
 }
 
@@ -42,9 +44,9 @@ export function StatGrid({ items }) {
 }
 
 const styles = StyleSheet.create({
-  greeting: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 14 },
+  greeting: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   hello: { fontFamily: font.bold, fontSize: typography.section, color: colors.textPrimary, letterSpacing: -0.3, lineHeight: 30 },
-  role: { fontFamily: font.regular, fontSize: typography.caption + 1, color: colors.textSecondary, marginTop: 2 },
+  role: { fontFamily: font.regular, fontSize: typography.caption, color: colors.textSecondary, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 6 },
   stat: { flexGrow: 1, flexBasis: '30%', minWidth: 96, minHeight: 112, borderRadius: radius.lg, borderWidth: 0, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
     shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },

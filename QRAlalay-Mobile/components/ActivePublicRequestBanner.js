@@ -6,8 +6,15 @@ import Text from './AppText';
 import { colors, typography } from '../constants/theme';
 import { activePublicRequests } from '../services/activePublicRequests';
 import { api } from '../services/api';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
+
+const STATE_KEYS = {
+  active: 'shareStateActive', paused: 'shareStatePaused', stale: 'shareStateStale',
+  stopped: 'shareStateStopped', unavailable: 'shareStateUnavailable',
+};
 
 export default function ActivePublicRequestBanner({ navigation, ownerId }) {
+  const { t } = useAccessibilitySettings();
   const [requests, setRequests] = useState([]);
   const [stoppingId, setStoppingId] = useState(null);
   const refresh = useCallback(() => {
@@ -45,35 +52,33 @@ export default function ActivePublicRequestBanner({ navigation, ownerId }) {
       if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       await activePublicRequests.update(request.id, ownerId, { locationState: 'stopped' });
       setRequests(await activePublicRequests.list(ownerId));
-      Alert.alert('Location sharing stopped', request.historyPolicyVersion
-        ? `QRAlalay will no longer receive GPS updates from this device for this request. The last shared location may remain part of the assistance record for authorized assistance, documentation and auditing for up to ${request.historyRetentionDays} days under the separately consented policy.`
-        : request.locationRetentionConsented
-          ? 'QRAlalay will no longer receive GPS updates from this device for this request. The last shared location may remain available to authorized assistance personnel only until the original 30-minute session expires. Longer historical retention is not active.'
-        : 'QRAlalay will no longer receive GPS updates from this device for this request.');
+      Alert.alert(t('shareStateStopped'), request.historyPolicyVersion
+        ? t('shareStoppedHistory', { days: request.historyRetentionDays })
+        : request.locationRetentionConsented ? t('shareStoppedSession') : t('shareStoppedBody'));
     } catch {
-      Alert.alert('Could not stop sharing', 'QRAlalay could not confirm that sharing stopped. Reopen the request when your connection is available. The session expires automatically.');
+      Alert.alert(t('shareStopFailed'), t('shareStopFailedBody'));
     } finally { setStoppingId(null); }
   }
 
   if (!requests.length) return null;
   return <View style={styles.wrap}>
-    <Text style={styles.heading}>Your active assistance request{requests.length > 1 ? 's' : ''}</Text>
+    <Text style={styles.heading} accessibilityRole="header">{t(requests.length > 1 ? 'yourActiveRequests' : 'yourActiveRequest')}</Text>
     {requests.map((request) => <View key={request.id} style={styles.card}>
       <View style={styles.titleRow}>
         <FontAwesome5 name="hands-helping" size={18} color={colors.primary} />
-        <Text style={styles.title}>{request.publicName || 'Resident assistance request'}</Text>
+        <Text style={styles.title}>{request.publicName || t('residentAssistanceRequest')}</Text>
       </View>
       <Text style={styles.status}>
-        {request.locationState === 'active' ? 'Location sharing active' : request.locationState === 'paused' ? 'Location updates paused' : request.locationState === 'stale' ? 'Location update needs attention' : request.locationState === 'stopped' ? 'Location sharing stopped' : request.locationState === 'unavailable' ? 'Location unavailable; request remains active' : 'Assistance request active'}
+        {t(STATE_KEYS[request.locationState] || 'shareStateRequestActive')}
       </Text>
-      {request.lastLocationAt ? <Text style={styles.small}>Last successful update: {new Date(request.lastLocationAt).toLocaleString()}</Text> : null}
+      {request.lastLocationAt ? <Text style={styles.small}>{t('lastSuccessfulUpdate', { time: new Date(request.lastLocationAt).toLocaleString() })}</Text> : null}
       <View style={styles.actions}>
         <TouchableOpacity style={styles.returnButton} accessibilityRole="button" onPress={() => navigation.push('BystanderLanding', { requestId: request.id })}>
-          <Text style={styles.returnText}>Return to Request</Text>
+          <Text style={styles.returnText}>{t('returnToRequest')}</Text>
         </TouchableOpacity>
         {request.locationShareToken && !['off', 'stopped'].includes(request.locationState) ? <TouchableOpacity
           style={styles.stopButton} accessibilityRole="button" disabled={stoppingId === request.id} onPress={() => stopSharing(request)}>
-          <Text style={styles.stopText}>{stoppingId === request.id ? 'Stopping…' : 'Stop Sharing Live Location'}</Text>
+          <Text style={styles.stopText}>{stoppingId === request.id ? t('stopping') : t('stopSharingLocation')}</Text>
         </TouchableOpacity> : null}
       </View>
     </View>)}
@@ -89,8 +94,8 @@ const styles = StyleSheet.create({
   status: { marginTop: 8, fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.primary },
   small: { marginTop: 5, fontSize: typography.caption, color: colors.textSecondary },
   actions: { marginTop: 10, gap: 8 },
-  returnButton: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  returnButton: { minHeight: 48, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
   returnText: { color: colors.onPrimary, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
-  stopButton: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  stopButton: { minHeight: 48, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
   stopText: { color: colors.primary, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
 });

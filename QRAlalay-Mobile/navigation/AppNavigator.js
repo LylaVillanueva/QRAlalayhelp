@@ -6,6 +6,7 @@ import { createNavigationContainerRef, NavigationContainer, useFocusEffect } fro
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { roleScreens } from "./screenRegistry";
 import { useAppData } from "../contexts/AppDataContext";
+import { useAccessibilitySettings } from "../contexts/AccessibilitySettingsContext";
 import ScreenState from "../components/ScreenState";
 import StartScreen from "../screens/auth/StartScreen";
 import BystanderPublicWeb from '../screens/shared/BystanderPublicWeb';
@@ -17,14 +18,15 @@ const linking = { prefixes: [], config: { screens: { BystanderLanding: { path: '
 
 function LiveScreen({ component: Component, session, setSession, ...props }) {
   const { loading, error, hasLoaded, refresh } = useAppData();
+  const { t } = useAccessibilitySettings();
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
   if (loading) return <ScreenState loading />;
   if (error && !hasLoaded) return <View style={{ flex: 1 }}>
     <ScreenState error={error} onRetry={refresh} />
-    <Text style={{ padding: 24, textAlign: 'center', color: colors.alertInk }} onPress={() => setSession(null)}>Log out</Text>
+    <Text style={{ padding: 24, textAlign: 'center', color: colors.alertInk }} accessibilityRole="button" onPress={() => setSession(null)}>{t('logOut')}</Text>
   </View>;
   return <View style={{ flex: 1 }}>
-    {error && <Text style={{ padding: 12, color: colors.alertInk, backgroundColor: colors.alertSoft }} onPress={refresh}>Could not refresh. Showing last loaded data. Tap to retry.</Text>}
+    {error && <Text style={{ padding: 12, color: colors.alertInk, backgroundColor: colors.alertSoft }} accessibilityRole="button" onPress={refresh}>{t('refreshFailedBanner')}</Text>}
     <Component {...props} session={session} setSession={setSession} />
   </View>;
 }

@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from '../../components/AppText';
 import { colors, spacing, typography } from '../../constants/theme';
 import { api } from '../../services/api';
+import BrandHeader from '../../components/BrandHeader';
+import { ActionButton } from '../../components/CaseParts';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 
 export default function QrScanResultScreen({ route, navigation, session }) {
+  const { t } = useAccessibilitySettings();
   const token = route.params?.token;
   const legacyResidentId = route.params?.residentId;
   const role = session?.user?.role;
@@ -24,7 +28,7 @@ export default function QrScanResultScreen({ route, navigation, session }) {
           if (current) { setResidentId(resident?.id || legacyResidentId); setPublicResident({ displayName: resident?.fullName || resident?.name }); }
           return;
         }
-        if (!token) throw new Error('This QR code is not recognized.');
+        if (!token) throw new Error(t('qrNotRecognized'));
         const publicView = await api.getPublicQrView(token);
         if (current) setPublicResident(publicView);
         try {
@@ -36,7 +40,7 @@ export default function QrScanResultScreen({ route, navigation, session }) {
           // backend withholds resident identity unless the caller is in scope.
         }
       } catch (requestError) {
-        if (current) setError(requestError?.message || 'This QR code is not available.');
+        if (current) setError(requestError?.message || t('qrNotAvailable'));
       } finally { if (current) setLoading(false); }
     })();
     return () => { current = false; };
@@ -49,43 +53,39 @@ export default function QrScanResultScreen({ route, navigation, session }) {
 
   function requestAssistance() {
     if (!token) {
-      Alert.alert('Assistance request unavailable', 'This older QR code cannot start a public assistance request. Contact the barangay directly.');
+      Alert.alert(t('qrRequestUnavailable'), t('qrRequestUnavailableBody'));
       return;
     }
     navigation.push('BystanderLanding', { token });
   }
 
-  return <SafeAreaView style={styles.container}>
+  return <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+    <BrandHeader title={t('qrScanned')} onBack={() => navigation.goBack()} />
     <ScrollView contentContainerStyle={styles.content}>
-      <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} accessibilityRole="button">
-        <Text style={styles.backText}>‹ Back to scanner</Text>
-      </TouchableOpacity>
       <View style={styles.iconCircle}><FontAwesome5 name="qrcode" size={26} color={colors.primary} /></View>
-      <Text style={styles.title}>QR code scanned</Text>
-      {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.body}>Checking this QR code…</Text></View> : null}
+      {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.body}>{t('checkingQr')}</Text></View> : null}
       {!loading && error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {!loading && !error && <>
-        <Text style={styles.body}>Active resident card{publicResident?.barangayName ? ` · ${publicResident.barangayName}` : ''}</Text>
+        <Text style={styles.body}>{t('activeResidentCard')}{publicResident?.barangayName ? ` · ${publicResident.barangayName}` : ''}</Text>
         {publicResident?.displayName ? <Text style={styles.name}>{publicResident.displayName}</Text> : null}
-        <Text style={styles.note}>Scanning does not create an assistance case. Choose an action below.</Text>
-        {residentId ? <TouchableOpacity style={styles.primaryButton} onPress={openProfile} accessibilityRole="button">
-          <Text style={styles.primaryText}>View authorized resident profile</Text>
-        </TouchableOpacity> : null}
-        {token ? <TouchableOpacity style={styles.secondaryButton} onPress={requestAssistance} accessibilityRole="button">
-          <Text style={styles.secondaryText}>Request Assistance</Text>
-        </TouchableOpacity> : null}
+        <Text style={styles.note}>{t('scanNoCaseNote')}</Text>
+        <View style={styles.actions}>
+          {token ? <ActionButton label={t('requestAssistanceButton')} icon="hands-helping" variant="danger" onPress={requestAssistance} /> : null}
+          {residentId ? <ActionButton label={t('viewResidentProfile')} icon="id-card" onPress={openProfile} /> : null}
+        </View>
       </>}
-      <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate('ScannerScreen')} accessibilityRole="button">
-        <Text style={styles.secondaryText}>Scan Another QR</Text>
-      </TouchableOpacity>
+      <ActionButton label={t('scanAnother')} icon="qrcode" variant="secondary" style={styles.scanAgain}
+        onPress={() => navigation.navigate('ScannerScreen')} />
     </ScrollView>
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
+  actions: { gap: 10 },
+  scanAgain: { marginTop: 10 },
   container: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, padding: spacing.screen, alignItems: 'stretch', justifyContent: 'center' },
-  back: { minHeight: 44, justifyContent: 'center' },
+  back: { minHeight: 48, justifyContent: 'center' },
   backText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
   iconCircle: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginVertical: 14 },
   title: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', color: colors.textPrimary, textAlign: 'center', marginBottom: 10 },

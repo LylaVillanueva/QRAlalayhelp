@@ -60,10 +60,8 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
     if (!isValidIdentifier(id)) {
       setShowEmailForm(true);
       Alert.alert(
-        method === 'email' ? 'Invalid Email' : 'Invalid Phone Number',
-        method === 'email'
-          ? 'Please enter a valid email address.'
-          : 'Please enter a valid 10-digit mobile number, e.g. 9171234567.'
+        method === 'email' ? t('invalidEmail') : t('invalidPhone'),
+        method === 'email' ? t('invalidEmailBody') : t('invalidPhoneBody')
       );
       return;
     }
@@ -76,12 +74,12 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
       setOtp(['', '', '', '', '', '']);
       setOtpSent(true);
       Alert.alert(
-        'Check your email',
-        'If this address has a QRAlalay account, a 6-digit sign-in code was requested. A newly invited user must first open the separate invitation link to confirm the email address. If the invite or code is missing, ask your barangay office to check the account and email delivery.'
+        t('checkYourEmail'),
+        t('checkYourEmailBody')
       );
     } catch (err) {
       setShowEmailForm(true);
-      Alert.alert('Unable to send code', err?.message || 'Check your internet connection and try again.');
+      Alert.alert(t('unableSendCode'), err?.message || t('checkConnection'));
     } finally {
       setLoading(false);
     }
@@ -115,13 +113,13 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
     const code = otp.join('');
 
     if (code.length < 6) {
-      Alert.alert('Incomplete code', 'Please enter all 6 digits.');
+      Alert.alert(t('incompleteCode'), t('incompleteCodeBody'));
       return;
     }
 
     // Verify the code with the backend and use the backend's user profile.
     if (!preparedOtp.current) {
-      Alert.alert('Code expired', 'Please tap Resend code to request a new 6-digit sign-in code.');
+      Alert.alert(t('codeExpired'), t('codeExpiredBody'));
       return;
     }
     setLoading(true);
@@ -145,11 +143,11 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
         setShowEmailForm(true);
         setOtp(['', '', '', '', '', '']);
         Alert.alert(
-          'Not registered',
-          'This email or phone number is not registered with QRAlalay. Contact your barangay office to get an account set up.'
+          t('notRegisteredTitle'),
+          t('notRegisteredBody')
         );
       } else {
-        Alert.alert('Verification Failed', err?.message || 'Network error');
+        Alert.alert(t('verificationFailed'), err?.message || t('networkError'));
       }
     } finally {
       setLoading(false);
@@ -188,7 +186,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader title={otpSent ? 'Enter your code' : t('signIn')} onBack={goBack} canvas={colors.surface} />
+      <BrandHeader title={otpSent ? t('enterYourCode') : t('signIn')} onBack={goBack} canvas={colors.surface} />
       {/* Android is edge-to-edge on SDK 57, so the window no longer resizes for
           the keyboard; padding works on both platforms. */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
@@ -197,12 +195,12 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
           {sending ? (
             <View style={styles.sendingRow} accessibilityLiveRegion="polite">
               <ActivityIndicator color={colors.primary} />
-              <Text style={styles.intro}>Sending a sign-in code to {maskEmail(identifier)}…</Text>
+              <Text style={styles.intro}>{t('sendingCodeTo', { email: maskEmail(identifier) })}</Text>
             </View>
           ) : otpSent ? (
             <>
-              <Text style={styles.intro}>We sent a 6-digit code to</Text>
-              <Text style={styles.sentTo} accessibilityLabel={`Code sent to ${identifier}`}>{maskEmail(identifier)}</Text>
+              <Text style={styles.intro}>{t('weSentCode')}</Text>
+              <Text style={styles.sentTo} accessibilityLabel={t('codeSentTo', { email: identifier })}>{maskEmail(identifier)}</Text>
               <View style={styles.otpRow}>
                 {otp.map((digit, index) => (
                   <TextInput
@@ -215,29 +213,30 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     keyboardType="number-pad"
                     maxLength={index === 0 ? 6 : 1}
                     textAlign="center"
-                    accessibilityLabel={`Digit ${index + 1} of 6`}
+                    accessibilityLabel={t('digitOfSix', { n: index + 1 })}
                     returnKeyType={index === 5 ? 'done' : 'next'}
                     onSubmitEditing={index === 5 ? handleVerifyOtp : undefined}
                   />
                 ))}
               </View>
               <View style={styles.linkRow}>
-                <Text style={styles.link} onPress={handleContinue} accessibilityRole="button">Resend code</Text>
-                <Text style={styles.link} onPress={changeEmail} accessibilityRole="button">Change email</Text>
+                <Text style={styles.link} onPress={handleContinue} accessibilityRole="button">{t('resendCodeLink')}</Text>
+                <Text style={styles.link} onPress={changeEmail} accessibilityRole="button">{t('changeEmail')}</Text>
               </View>
             </>
           ) : (
             <>
               <View style={styles.welcomeBlock}>
                 <Image source={require('../../assets/qralalay-heart.png')} style={styles.heart} resizeMode="contain" accessible={false} />
-                <Text style={styles.welcome} accessibilityRole="header">Welcome!</Text>
+                <Text style={styles.welcome} accessibilityRole="header">{t('welcome')}</Text>
                 <BrandDots size={9} gap={7} style={styles.welcomeDots} />
-                <Text style={styles.introCentered}>Sign in with the email your barangay registered. We will send you a 6-digit code, so you do not need a password.</Text>
+                <Text style={styles.tagline} lang="fil">{t('tagline')}</Text>
               </View>
               {PHONE_SIGN_IN_ENABLED && (
                 <View style={styles.methodToggle}>
                   <TouchableOpacity
                     style={[styles.methodButton, method === 'email' && styles.methodButtonActive]}
+                    accessibilityRole="radio" accessibilityState={{ checked: method === 'email' }}
                     onPress={() => switchMethod('email')}
                   >
                     <Text style={[styles.methodButtonText, method === 'email' && styles.methodButtonTextActive]}>
@@ -246,6 +245,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.methodButton, method === 'phone' && styles.methodButtonActive]}
+                    accessibilityRole="radio" accessibilityState={{ checked: method === 'phone' }}
                     onPress={() => switchMethod('phone')}
                   >
                     <Text style={[styles.methodButtonText, method === 'phone' && styles.methodButtonTextActive]}>
@@ -256,13 +256,13 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
               )}
               {method === 'email' ? (
                 <>
-                  <Text style={styles.label} nativeID="emailLabel">Email address</Text>
+                  <Text style={styles.label} nativeID="emailLabel">{t('registeredEmail')}</Text>
                   <View style={styles.inputWrap}>
                   <FontAwesome5 name="envelope" size={16} color={colors.primary} />
                   <TextInput
                     style={styles.input}
                     accessibilityLabelledBy="emailLabel"
-                    accessibilityLabel="Email address"
+                    accessibilityLabel={t('emailAddress')}
                     placeholder="name@example.com"
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -274,6 +274,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     onChangeText={setEmail}
                   />
                   </View>
+                  <Text style={styles.hint}>{t('emailCodeHint')}</Text>
                 </>
               ) : (
                 <>
@@ -285,6 +286,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     <TextInput
                       style={styles.phoneInput}
                       placeholder="9XX-XXX-XXXX"
+                      accessibilityLabel={t('enterPhoneNumber')}
                       keyboardType="number-pad"
                       maxLength={10}
                       value={phone}
@@ -310,8 +312,8 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
                     ? t('verifying')
                     : t('verify')
                   : loading
-                  ? 'Sending code…'
-                  : 'Sign in'}
+                  ? t('sendingCode')
+                  : t('signIn')}
               </Text>
             </TouchableOpacity>
           )}
@@ -330,6 +332,8 @@ function maskEmail(value) {
 }
 
 const styles = StyleSheet.create({
+  tagline: { fontSize: typography.caption + 1, fontFamily: 'Poppins_500Medium', color: colors.primary, textAlign: 'center', marginTop: 4 },
+  hint: { fontSize: typography.caption, lineHeight: 20, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginTop: 8 },
   container: { flex: 1, backgroundColor: colors.surface },
   welcomeBlock: { alignItems: 'center', marginBottom: 22 },
   heart: { width: 112, height: 112 },

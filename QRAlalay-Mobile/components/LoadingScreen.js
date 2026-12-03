@@ -7,11 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { BrandCurve } from './BrandHeader';
 import { colors, brandDots } from '../constants/theme';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 const CANVAS = '#F4F9FC'; // same light canvas as the welcome screen
 
 export default function LoadingScreen() {
   const insets = useSafeAreaInsets();
+  const { t } = useAccessibilitySettings();
   const [reduce, setReduce] = useState(false);
   const pulse = useRef(new Animated.Value(0)).current;
   const dots = useRef(brandDots.map(() => new Animated.Value(0))).current;
@@ -39,7 +41,7 @@ export default function LoadingScreen() {
 
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
 
-  return <View style={styles.container} accessible accessibilityRole="progressbar" accessibilityLabel="Loading QRAlalay">
+  return <View style={styles.container} accessible accessibilityRole="progressbar" accessibilityLabel={t('loadingQralalay')}>
     <StatusBar style="light" />
     <View style={[styles.band, { height: insets.top + 34 }]}><BrandCurve color={CANVAS} /></View>
     <View style={styles.center}>
@@ -51,7 +53,7 @@ export default function LoadingScreen() {
         {brandDots.map((color, i) => <Animated.View key={color} style={[styles.dot, { backgroundColor: color,
           transform: [{ translateY: dots[i].interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }] }]} />)}
       </View>
-      <Text style={styles.status}>Loading…</Text>
+      <Text style={styles.status}>{t('loading')}</Text>
     </View>
     <View style={[styles.footer, { paddingBottom: insets.bottom + 18 }]}>
       <Text style={styles.footerText}>Barangay 206 · Tondo, Manila</Text>

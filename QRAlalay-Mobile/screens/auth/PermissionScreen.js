@@ -35,7 +35,7 @@ export default function PermissionScreen({ onAgree, onBack }) {
       if (notifResult.granted) registerDeviceForPush();
       onAgree?.();
     } catch (err) {
-      Alert.alert('Could not continue', err.message || 'Please try again.');
+      Alert.alert(t('couldNotContinue'), err.message || t('pleaseTryAgain'));
     } finally {
       setRequesting(false);
     }
@@ -54,19 +54,19 @@ export default function PermissionScreen({ onAgree, onBack }) {
           </View>
         ))}
         <View style={styles.summary}>
-          <Text style={styles.summaryHeading}>Not a replacement for emergency services</Text>
-          <Text style={styles.summaryBody}>QRAlalay sends assistance requests to your barangay. For immediate danger, call 911.</Text>
+          <Text style={styles.summaryHeading}>{t('notEmergencyReplacement')}</Text>
+          <Text style={styles.summaryBody}>{t('notEmergencyReplacementBody')}</Text>
         </View>
 
         <CheckboxRow
           checked={privacyChecked}
           onPress={() => setPrivacyChecked((v) => !v)}
-          label="I have read how QRAlalay collects and uses personal data"
+          label={t('consentPrivacyRead')}
         />
         <CheckboxRow
           checked={termsChecked}
           onPress={() => setTermsChecked((v) => !v)}
-          label="I agree to the QRAlalay terms of use"
+          label={t('consentTermsAgree')}
         />
       </ScrollView>
 
@@ -79,7 +79,7 @@ export default function PermissionScreen({ onAgree, onBack }) {
         >
           <Text style={styles.buttonText}>{requesting ? t('requesting') : t('agreeContinue')}</Text>
         </TouchableOpacity>
-        <Text style={styles.footnote}>Camera, location and notification access are asked only when a feature needs them.</Text>
+        <Text style={styles.footnote}>{t('permissionsAskedLater')}</Text>
       </View>
     </SafeAreaView>
   );
@@ -87,7 +87,7 @@ export default function PermissionScreen({ onAgree, onBack }) {
 
 function CheckboxRow({ checked, onPress, label }) {
   return (
-    <TouchableOpacity style={styles.row} onPress={onPress}>
+    <TouchableOpacity style={styles.row} onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={label}>
       <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
         {checked && <Text style={styles.checkboxMark}>✓</Text>}
       </View>
@@ -99,7 +99,7 @@ function CheckboxRow({ checked, onPress, label }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollContent: { padding: spacing.screen, paddingBottom: 40 , paddingTop: 4 },
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, minHeight: 44, paddingVertical: 4, marginTop: 0 },
+  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, minHeight: 48, paddingVertical: 4, marginTop: 0 },
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginBottom: 8 },
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 28 },
 

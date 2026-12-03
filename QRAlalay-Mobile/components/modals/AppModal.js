@@ -4,10 +4,12 @@ import React from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import Text from '../AppText';
 import { colors, typography, spacing, radius, font } from '../../constants/theme';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 
 // actions: [{ label, onPress, variant: 'primary' | 'danger' | 'plain', disabled }]
 export default function AppModal({ visible, title, onClose, children, actions }) {
-  const buttons = actions && actions.length ? actions : [{ label: 'OK', onPress: onClose, variant: 'plain' }];
+  const { t } = useAccessibilitySettings();
+  const buttons = actions && actions.length ? actions : [{ label: t('ok'), onPress: onClose, variant: 'plain' }];
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>

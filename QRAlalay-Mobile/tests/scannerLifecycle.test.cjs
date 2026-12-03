@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { english } = require('./english.cjs');
+const source = (file) => english(fs.readFileSync(path.join(__dirname, file), 'utf8'));
 
 test('scanner mounts the real CameraView only while focused and gives permission and camera-ready feedback', () => {
   const scanner = source('../screens/shared/ScannerScreen.js');

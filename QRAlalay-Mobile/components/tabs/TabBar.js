@@ -30,7 +30,7 @@ export default function TabBar({ tabs, activeMap = {} }) {
         onPress={() => navigation.navigate('ScannerScreen')}
         activeOpacity={0.85}
         accessibilityRole="button"
-        accessibilityLabel="Scan a QRAlalay card"
+        accessibilityLabel={t('scanQrCard')}
       >
         <FontAwesome5 name="qrcode" size={26} color={colors.onPrimary} />
       </TouchableOpacity>

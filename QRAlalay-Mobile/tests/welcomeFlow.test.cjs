@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const { english } = require('./english.cjs');
+const read = (file) => english(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
 const start = read('screens/auth/StartScreen.js');
 const login = read('screens/auth/LogIn.js');
 

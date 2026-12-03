@@ -17,6 +17,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import { colors, brandDots, font, typography, spacing } from '../constants/theme';
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 export const BARANGAY_LABEL = 'Barangay 206, Tondo, Manila';
 
@@ -62,11 +63,12 @@ function HeaderAction({ icon, label, onPress, badge }) {
 export default function BrandHeader({ title, subtitle, onBack, actions = [], canvas }) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const { t } = useAccessibilitySettings();
   return <View style={[styles.band, { paddingTop: insets.top + 8 }]}>
     {focused && <StatusBar style="light" />}
     <View style={styles.row}>
       {onBack ? (
-        <TouchableOpacity onPress={onBack} style={styles.back} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6}>
+        <TouchableOpacity onPress={onBack} style={styles.back} accessibilityRole="button" accessibilityLabel={t('goBack')} hitSlop={6}>
           <FontAwesome5 name="arrow-left" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
       ) : (
@@ -90,11 +92,11 @@ const styles = StyleSheet.create({
   band: { backgroundColor: colors.brand, paddingHorizontal: spacing.screen - 6, paddingBottom: 34 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   logo: { width: 50, height: 50, marginLeft: -4 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
+  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
   barangay: { color: colors.onPrimary, fontFamily: font.semibold, fontSize: typography.detail },
   title: { color: colors.onPrimary, fontFamily: font.bold, fontSize: typography.body + 2, letterSpacing: -0.3 },
   sub: { color: '#DCEFFA', fontFamily: font.regular, fontSize: typography.caption },
-  action: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.onPrimary, alignItems: 'center', justifyContent: 'center' },
+  action: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.onPrimary, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.alertInk, borderWidth: 2, borderColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: colors.onPrimary, fontFamily: font.bold, fontSize: 11, lineHeight: 14 },
   curve: { position: 'absolute', left: 0, right: 0, bottom: -2 },

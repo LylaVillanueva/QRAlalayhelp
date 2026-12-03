@@ -1,18 +1,23 @@
-import { typography, spacing, colors } from '../../constants/theme';
+import { typography, spacing, colors, font, radius, shadow } from '../../constants/theme';
 import { useAppData } from "../../contexts/AppDataContext";
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, Linking, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import GuardianTabBar from "../../components/tabs/GuardianTabButtons";
+import BrandHeader from "../../components/BrandHeader";
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { translate } from '../../constants/translations';
 
 const EMERGENCY_PHONE = '911';
 
-async function callNumber(number, label) {
+const english = (key, params) => translate('en', key, params);
+
+async function callNumber(number, label, t = english) {
   const clean = String(number || '').replace(/[^+\d]/g, '');
   if (!clean) {
-    Alert.alert('No Verified Barangay Number', 'No confirmed public phone number is available for this barangay. For an immediate emergency, use the Call 911 option below. An authorized official can add and confirm a number in Barangay Contact Numbers in Settings.');
+    Alert.alert(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
     return;
   }
 
@@ -22,14 +27,15 @@ async function callNumber(number, label) {
     if (supported) {
       await Linking.openURL(url);
     } else {
-      Alert.alert('Unable to Call', `This device cannot place a call to ${label}.`);
+      Alert.alert(t('unableToCall'), t('deviceCannotCall', { label }));
     }
-  } catch { Alert.alert('Unable to call', 'Please dial the number using your phone.'); }
+  } catch { Alert.alert(t('unableToCall'), t('dialManually')); }
 }
 
-export default function EmergencyHelpScreen({ navigation }) {
+export default function EmergencyHelpScreen({ navigation, route }) {
+  const { t } = useAccessibilitySettings();
   const { account, barangayContacts = [] } = useAppData();
-  const barangay = account.barangayName || 'your barangay';
+  const barangay = account.barangayName || t('yourBarangay');
   const barangayContact = barangayContacts.find((contact) => contact.isActive && contact.verifiedAt && contact.isPrimary)
     || barangayContacts.find((contact) => contact.isActive && contact.verifiedAt)
     || null;
@@ -37,57 +43,84 @@ export default function EmergencyHelpScreen({ navigation }) {
     const is911 = type === '911';
     const number = is911 ? EMERGENCY_PHONE : barangayContact?.phone || '';
     if (!is911 && !number) {
-      Alert.alert('No Verified Barangay Number', 'No confirmed public phone number is available for this barangay. For an immediate emergency, use the Call 911 option below. An authorized official can add and confirm a number in Barangay Contact Numbers in Settings.');
+      Alert.alert(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
       return;
     }
-    const title = is911 ? 'Call 911?' : 'Call Barangay?';
-    const message = is911
-      ? 'Use 911 for an immediate emergency requiring urgent assistance.'
-      : `You are about to call ${barangay} for immediate local assistance.`;
+    const title = is911 ? t('call911Title') : t('callBarangayTitle');
+    const message = is911 ? t('call911Body') : t('callBarangayBody', { barangay });
     const label = is911 ? '911' : barangay;
 
     Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: is911 ? 'Call 911' : 'Call', style: 'destructive', onPress: () => callNumber(number, label) },
+      { text: t('cancel'), style: 'cancel' },
+      { text: is911 ? t('call911') : t('call'), style: 'destructive', onPress: () => callNumber(number, label, t) },
     ]);
   };
 
+  // Opened from the dashboard's call buttons: go straight to the confirm step.
+  const requestedCall = route?.params?.call;
+  useEffect(() => {
+    if (requestedCall === '911' || requestedCall === 'barangay') {
+      navigation.setParams({ call: undefined });
+      confirmCall(requestedCall);
+    }
+  }, [requestedCall]);
+
+  const savedOn = barangayContact?.isCached
+    ? (barangayContact.cachedAt ? new Date(barangayContact.cachedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : t('anEarlierSync'))
+    : null;
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('getHelpNow')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>Get Emergency Help</Text>
-        <Text style={styles.subheading}>Choose an option below to make a direct call.</Text>
+        <View style={styles.tile}>
+          <View style={styles.tileTop}>
+            <View style={styles.iconCircle}><FontAwesome5 name="phone-alt" size={20} color={colors.alertInk} /></View>
+            <View style={styles.cardText}>
+              <Text style={styles.cardTitle}>{barangay}</Text>
+              <Text style={styles.cardSubtitle}>{barangayContact ? `${barangayContact.label}${barangayContact.isCached ? '' : ` · ${t('verified')}`}` : t('noVerifiedNumberYet')}</Text>
+            </View>
+            {barangayContact?.phone ? <Text style={styles.number} selectable>{barangayContact.phone}</Text> : null}
+          </View>
+          {savedOn ? (
+            <View style={styles.cachedRow} accessible accessibilityLabel={`${t('savedOn', { date: savedOn })}. ${t('offlineCopy')}.`}>
+              <View style={styles.cachedChip}>
+                <FontAwesome5 name="clock" size={12} color={colors.warningInk} />
+                <Text style={styles.cachedChipText}>{t('savedOn', { date: savedOn })}</Text>
+              </View>
+              <Text style={styles.cachedText}>{t('offlineCopy')}</Text>
+            </View>
+          ) : null}
+          {barangayContact ? (
+            <TouchableOpacity style={[styles.callButton, styles.callPrimary]} onPress={() => confirmCall('barangay')} activeOpacity={0.85}
+              accessibilityRole="button" accessibilityLabel={`${t('callName', { name: barangay })}${barangayContact.phone ? `, ${barangayContact.phone}` : ''}`}>
+              <FontAwesome5 name="phone-alt" size={16} color={colors.onPrimary} />
+              <Text style={styles.callPrimaryText}>{t('callBarangay')}</Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.missing}>{t('askBarangayAddNumber')}</Text>
+          )}
+        </View>
 
-        <TouchableOpacity style={[styles.helpCard, styles.barangayCard]} onPress={() => confirmCall('barangay')} activeOpacity={0.85}>
-          <View style={[styles.iconCircle, styles.barangayIcon]}>
-            <FontAwesome5 name="phone-alt" size={24} color={colors.alertInk} />
+        <View style={styles.tile}>
+          <View style={styles.tileTop}>
+            <View style={styles.iconCircle}><FontAwesome5 name="ambulance" size={20} color={colors.alertInk} /></View>
+            <View style={styles.cardText}>
+              <Text style={styles.cardTitle}>911</Text>
+              <Text style={styles.cardSubtitle}>{t('nationalEmergency')}</Text>
+            </View>
+            <Text style={styles.number}>{EMERGENCY_PHONE}</Text>
           </View>
-          <View style={styles.cardText}>
-            <Text style={styles.cardTitle}>Call Barangay</Text>
-            <Text style={styles.cardSubtitle}>{barangayContact ? `${barangay} · ${barangayContact.label}` : barangay}</Text>
-            <Text style={styles.cardDescription}>Contact your barangay for immediate local assistance.</Text>
-          </View>
-          <FontAwesome5 name="chevron-right" size={14} color={colors.primary} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.helpCard, styles.nineOneOneCard]} onPress={() => confirmCall('911')} activeOpacity={0.85}>
-          <View style={[styles.iconCircle, styles.nineOneOneIcon]}>
-            <FontAwesome5 name="ambulance" size={24} color={colors.primary} />
-          </View>
-          <View style={styles.cardText}>
-            <Text style={styles.cardTitle}>Call 911</Text>
-            <Text style={styles.cardSubtitle}>National Emergency Assistance</Text>
-            <Text style={styles.cardDescription}>Use 911 for urgent situations requiring immediate response.</Text>
-          </View>
-          <FontAwesome5 name="chevron-right" size={14} color={colors.primary} />
-        </TouchableOpacity>
+          <TouchableOpacity style={[styles.callButton, styles.callOutline]} onPress={() => confirmCall('911')} activeOpacity={0.85}
+            accessibilityRole="button" accessibilityLabel={t('call911')}>
+            <FontAwesome5 name="phone-alt" size={16} color={colors.alertInk} />
+            <Text style={styles.callOutlineText}>{t('call911')}</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.noteBox}>
-          <FontAwesome5 name="info-circle" size={15} color={colors.textSecondary} />
-          <Text style={styles.noteText}>{barangayContact?.isCached
-            ? `Showing the last saved ${barangayContact.label} number from ${barangayContact.cachedAt ? new Date(barangayContact.cachedAt).toLocaleDateString() : 'an earlier sync'}. Confirm it is current if possible. `
-            : !barangayContact ? 'No verified barangay number is saved yet. Contact your barangay office to add one. ' : ''}If your own resident needs help, you do not need to scan their QR code first. Use this page to contact help directly.</Text>
+          <FontAwesome5 name="info-circle" size={16} color={colors.primary} />
+          <Text style={styles.noteText}>{t('callDirectNote')}</Text>
         </View>
       </ScrollView>
       <GuardianTabBar />
@@ -97,20 +130,24 @@ export default function EmergencyHelpScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, padding: spacing.screen, paddingTop: 4, paddingBottom: 24 },
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
-  heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginBottom: 8 },
-  subheading: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 24 },
-  helpCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, borderWidth: 0, padding: 15, marginBottom: 14 },
-  barangayCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
-  nineOneOneCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
-  iconCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  barangayIcon: { backgroundColor: colors.primarySoft },
-  nineOneOneIcon: { backgroundColor: colors.primarySoft },
-  cardText: { flex: 1 },
-  cardTitle: { fontSize: typography.body, fontFamily: 'Poppins_700Bold', color: colors.textPrimary },
-  cardSubtitle: { fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', color: colors.textSecondary, marginTop: 1 },
-  cardDescription: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginTop: 5, lineHeight: Math.ceil(typography.caption * 1.5) },
-  noteBox: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.surfaceSunken, borderRadius: 10, padding: 12, marginTop: 8 },
-  noteText: { flex: 1, marginLeft: 9, fontSize: typography.caption, lineHeight: Math.ceil(typography.caption * 1.5), color: colors.textSecondary, fontFamily: 'Poppins_400Regular' },
+  content: { flexGrow: 1, padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 24, gap: 14 },
+  tile: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, gap: 12, ...shadow.card },
+  tileTop: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  iconCircle: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.alertSoft },
+  cardText: { flex: 1, minWidth: 120 },
+  cardTitle: { fontSize: typography.body + 1, fontFamily: font.bold, color: colors.textPrimary },
+  cardSubtitle: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
+  number: { fontSize: typography.body - 1, fontFamily: font.semibold, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
+  cachedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  cachedChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.warningSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  cachedChipText: { fontSize: typography.caption - 1, fontFamily: font.semibold, color: colors.warningInk },
+  cachedText: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
+  callButton: { minHeight: 56, borderRadius: radius.md + 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  callPrimary: { backgroundColor: colors.alertInk },
+  callPrimaryText: { fontSize: typography.body - 1, fontFamily: font.semibold, color: colors.onPrimary },
+  callOutline: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.alertBorder },
+  callOutlineText: { fontSize: typography.body - 1, fontFamily: font.semibold, color: colors.alertInk },
+  missing: { fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary },
+  noteBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 4 },
+  noteText: { flex: 1, fontSize: typography.caption + 1, lineHeight: 21, color: colors.textPrimary, fontFamily: font.regular },
 });

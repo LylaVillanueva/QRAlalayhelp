@@ -11,6 +11,7 @@ import { Dropdown } from 'react-native-element-dropdown';
 import { InfoRow, Divider } from "../../components/ui";
 import { api } from '../../services/api';
 import { useAppData } from "../../contexts/AppDataContext";
+import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
@@ -39,7 +40,8 @@ export default function UserDetails({ route, navigation }) {
   const { users, residents, account, updateUser, changeUserRole, deactivateUser, activateUser } = useAppData();
   const user = users.find((item) => item.id === route.params?.userId);
   const { setAccountPhoto } = useAppData();
-  const changeUserPhoto = () => changePhoto({ title: `Photo of ${user.name}`, hasPhoto: !!user.photoUrl, save: (image) => setAccountPhoto(user.id, image) });
+  const { t } = useAccessibilitySettings();
+  const changeUserPhoto = () => changePhoto({ t, title: t('photoOfName', { name: user.name }), hasPhoto: !!user.photoUrl, save: (image) => setAccountPhoto(user.id, image) });
   const [editing, setEditing] = useState(false);
   const [changingRole, setChangingRole] = useState(false);
   const [draft, setDraft] = useState(user);
@@ -398,7 +400,7 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
   editScroll: { padding: spacing.screen, paddingTop: 0, paddingBottom: 20 },
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4 },
+  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 48, paddingVertical: 4 },
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginBottom: 8 },
   editHeading: { fontSize: typography.title, fontFamily: 'Poppins_600SemiBold', marginBottom: 4 },
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginBottom: 8 },

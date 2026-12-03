@@ -5,8 +5,11 @@ import { ActivityIndicator, View, StyleSheet, TouchableOpacity, Alert, Linking }
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import BrandHeader from "../../components/BrandHeader";
+import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 
 export default function ScannerScreen({ navigation }) {
+  const { t } = useAccessibilitySettings();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -34,36 +37,32 @@ export default function ScannerScreen({ navigation }) {
     if (match) {
       navigation.navigate('QrScanResult', { residentId: match[1] });
     } else {
-      Alert.alert('Unrecognized QR code', 'This doesn\'t look like a QRAlalay resident code.', [
-        { text: 'OK', onPress: () => { scannedRef.current = false; setScanned(false); } },
+      Alert.alert(t('qrUnrecognized'), t('qrUnrecognizedBody'), [
+        { text: t('ok'), onPress: () => { scannedRef.current = false; setScanned(false); } },
       ]);
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        <Text style={styles.heading}>QR Scanner</Text>
-        <Text style={styles.subheading}>Align the QR Code in the frame</Text>
-        <View style={styles.divider} />
-      </View>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('scanQrTitle')} subtitle={t('scanQrSubtitle')} onBack={() => navigation.goBack()} />
 
       <View style={styles.fieldContent}>
         <View style={styles.scanBox}>
           {!permission ? (
             <View style={styles.boxFallback}>
               <ActivityIndicator color={colors.primary} />
-              <Text style={styles.permissionText}>Checking camera permission…</Text>
+              <Text style={styles.permissionText}>{t('checkingCamera')}</Text>
             </View>
           ) : !permission.granted ? (
             <View style={styles.boxFallback}>
-              <Text style={styles.permissionText}>Camera permission needed</Text>
+              <Text style={styles.permissionText}>{t('cameraPermissionNeeded')}</Text>
               <TouchableOpacity
                 style={styles.permissionButton}
+                accessibilityRole="button"
                 onPress={permission.canAskAgain === false ? () => Linking.openSettings().catch(() => {}) : requestPermission}
               >
-                <Text style={styles.permissionButtonText}>{permission.canAskAgain === false ? 'Open Settings' : 'Grant Permission'}</Text>
+                <Text style={styles.permissionButtonText}>{permission.canAskAgain === false ? t('openSettings') : t('allowCamera')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -79,27 +78,27 @@ export default function ScannerScreen({ navigation }) {
               />}
               {!cameraReady && focused && <View style={styles.loadingOverlay}>
                 {cameraError ? <>
-                  <Text style={styles.loadingText}>Camera preview unavailable.</Text>
-                  <TouchableOpacity style={styles.rescanButton} onPress={() => { setCameraError(false); setCameraAttempt((attempt) => attempt + 1); }}>
-                    <Text style={styles.rescanButtonText}>Retry camera</Text>
+                  <Text style={styles.loadingText}>{t('cameraUnavailable')}</Text>
+                  <TouchableOpacity style={styles.rescanButton} accessibilityRole="button" onPress={() => { setCameraError(false); setCameraAttempt((attempt) => attempt + 1); }}>
+                    <Text style={styles.rescanButtonText}>{t('retryCamera')}</Text>
                   </TouchableOpacity>
                 </> : <>
                   <ActivityIndicator color={colors.onPrimary} />
-                  <Text style={styles.loadingText}>Opening camera…</Text>
+                  <Text style={styles.loadingText}>{t('openingCamera')}</Text>
                 </>}
               </View>}
               <View pointerEvents="none" style={styles.scanFrame} />
               {scanned && (
                 <View style={styles.rescanOverlay}>
-                  <TouchableOpacity style={styles.rescanButton} onPress={() => { scannedRef.current = false; setScanned(false); }}>
-                    <Text style={styles.rescanButtonText}>Scan another QR</Text>
+                  <TouchableOpacity style={styles.rescanButton} accessibilityRole="button" onPress={() => { scannedRef.current = false; setScanned(false); }}>
+                    <Text style={styles.rescanButtonText}>{t('scanAnother')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
             </View>
           )}
         </View>
-        <Text style={styles.subheading}>Keep the QR code inside the frame.</Text>
+        <Text style={styles.subheading}>{t('keepQrInFrame')}</Text>
       </View>
     </SafeAreaView>
   );
@@ -108,7 +107,7 @@ export default function ScannerScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.screen, paddingBottom: 0, paddingTop: 4 },
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
+  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 48, paddingVertical: 4},
   heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', textAlign: 'center' , marginBottom: 8 },
   heading1: { fontSize: typography.section, fontFamily: 'Poppins_600SemiBold', marginBottom: 12 , marginTop: spacing.section },
   subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginBottom: 20, textAlign: 'center' },

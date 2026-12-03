@@ -2,10 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readEnglish } = require('./english.cjs');
 
 const sourcePath = path.join(__dirname, '../services/supabaseApi.js');
 const apiSource = fs.readFileSync(sourcePath, 'utf8');
 let moduleNumber = 0;
+const residentPhotoModule = `data:text/javascript;base64,${Buffer.from(
+  fs.readFileSync(path.join(__dirname, '../constants/residentPhoto.js'), 'utf8')).toString('base64')}`;
 
 function asModule(source) {
   return `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
@@ -18,7 +21,8 @@ async function loadSupabaseApi(fixture) {
     .replace("import { supabase } from './supabase';", `const { supabase } = globalThis.${fixtureKey};`)
     .replace("import { getExpoPushToken } from './notifications';", `const { getExpoPushToken } = globalThis.${fixtureKey};`)
     .replace("import { sessionStorage } from './sessionStorage';", `const { sessionStorage } = globalThis.${fixtureKey};`)
-    .replace("import * as Crypto from 'expo-crypto';", `const { Crypto } = globalThis.${fixtureKey};`);
+    .replace("import * as Crypto from 'expo-crypto';", `const { Crypto } = globalThis.${fixtureKey};`)
+    .replace("from '../constants/residentPhoto';", `from '${residentPhotoModule}';`);
   return import(asModule(injected));
 }
 
@@ -63,6 +67,27 @@ function fixture() {
       },
     },
   };
+}
+
+
+// A tiny valid JPEG header, and a storage double that records uploads.
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]).toString('base64');
+function withPhotoStorage(mock, { failUpload = false, unsigned = false } = {}) {
+  const rpc = mock.supabase.rpc;
+  mock.supabase.rpc = async (name, args) => {
+    if (name === 'list_accessible_residents_with_photos') {
+      const created = mock.calls.filter((item) => item.rpc === 'create_resident_with_birth_date').length;
+      return { data: [{ resident_id: mock.residentId || (created ? 'res-new' : 'res-old'), photo_path: null }], error: null };
+    }
+    if (name === 'set_resident_photo_path') { mock.calls.push({ rpc: name, args }); return { data: null, error: null }; }
+    return rpc(name, args);
+  };
+  mock.supabase.storage = { from: () => ({
+    async upload(pathName) { mock.calls.push({ upload: pathName }); return { error: failUpload ? { message: 'Network request failed' } : null }; },
+    async remove(paths) { mock.calls.push({ remove: paths }); return { error: null }; },
+    async createSignedUrl() { return { data: unsigned ? null : { signedUrl: 'https://storage.example.test/signed' }, error: null }; },
+  }) };
+  return mock;
 }
 
 test('Supabase adapter implements every mobile API method', async () => {
@@ -491,9 +516,11 @@ test('new guardian registration records approved relationship and sends an invit
     if (name === 'create_resident_with_birth_date') { mock.calls.push({ rpc: name, args }); return { data: 'res-1', error: null }; }
     return rpc(name, args);
   };
+  mock.residentId = 'res-1';
+  withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
   const resident = await supabaseApi.enrollResident({
-    fullName: 'Fictional Resident', residentType: 'Senior Citizen', relationshipApproved: true,
+    photo: JPEG, fullName: 'Fictional Resident', residentType: 'Senior Citizen', relationshipApproved: true,
     newGuardian: { fullName: 'Fictional Guardian', email: 'guardian@example.test', relation: 'Child' },
   });
   const invite = mock.calls.find((item) => item.name === 'invite-account');
@@ -514,8 +541,10 @@ test('existing guardian registration uses the approval RPC at registration time'
     if (name === 'approve_guardian_relationship') { mock.calls.push({ rpc: name, args }); return { data: 'link-2', error: null }; }
     return rpc(name, args);
   };
+  mock.residentId = 'res-2';
+  withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
-  await supabaseApi.enrollResident({ fullName: 'Fictional Resident', guardianId: 'guardian-9', guardianName: 'Fictional Guardian', relationship: 'Spouse', relationshipApproved: true });
+  await supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-9', guardianName: 'Fictional Guardian', relationship: 'Spouse', relationshipApproved: true });
   assert.deepEqual(mock.calls.find((item) => item.rpc === 'approve_guardian_relationship').args, {
     p_resident_id: 'res-2', p_guardian_profile_id: 'guardian-9', p_relationship: 'Spouse', p_context: 'registration',
   });
@@ -523,23 +552,25 @@ test('existing guardian registration uses the approval RPC at registration time'
 
 test('registration does not create a guardian link without official approval', async () => {
   const mock = fixture();
+  mock.residentId = true;
+  withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
   await assert.rejects(
-    () => supabaseApi.enrollResident({ fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: false }),
-    (error) => error.residentId === true && /Confirm the guardian relationship/.test(error.message),
+    () => supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: false }),
+    (error) => error.residentId === true && error.photoUrl === 'https://storage.example.test/signed' && /Confirm the guardian relationship/.test(error.message),
   );
   assert.equal(mock.calls.some((item) => item.rpc === 'create_guardian_link'), false);
 });
 
 test('guardian screens use one explicit approval action and show honest account states', () => {
-  const enrollmentScreen = fs.readFileSync(path.join(__dirname, '../screens/official/EnrollNewResident.js'), 'utf8');
-  const residentProfile = fs.readFileSync(path.join(__dirname, '../screens/official/ProfileScreen.js'), 'utf8');
-  const guardianAccount = fs.readFileSync(path.join(__dirname, '../screens/official/UserDetails.js'), 'utf8');
+  const enrollmentScreen = readEnglish('screens/official/EnrollNewResident.js');
+  const residentProfile = readEnglish('screens/official/ProfileScreen.js');
+  const guardianAccount = readEnglish('screens/official/UserDetails.js');
   const approvalLabel = "I confirm that this person is authorized to act as the resident's guardian.";
   assert.ok(enrollmentScreen.includes(approvalLabel));
   assert.ok(residentProfile.includes(approvalLabel));
   assert.ok(residentProfile.includes('Review & confirm'));
-  assert.ok(residentProfile.includes('Guardian Linked'));
+  assert.ok(residentProfile.includes('Guardian linked'));
   assert.ok(residentProfile.includes('Awaiting email confirmation'));
   assert.ok(residentProfile.includes('Awaiting account activation'));
   assert.ok(guardianAccount.includes('Resend Invitation'));
@@ -586,9 +617,11 @@ test('a new guardian without an email is refused but the resident is kept', asyn
   const mock = fixture();
   const rpc = mock.supabase.rpc;
   mock.supabase.rpc = async (name, args) => (name === 'create_resident_with_birth_date' ? { data: 'res-9', error: null } : rpc(name, args));
+  mock.residentId = 'res-9';
+  withPhotoStorage(mock);
   const { supabaseApi } = await loadSupabaseApi(mock);
   await assert.rejects(
-    () => supabaseApi.enrollResident({ fullName: 'Fictional Resident', newGuardian: { fullName: 'No Email', phone: '+639170000000' } }),
+    () => supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', newGuardian: { fullName: 'No Email', phone: '+639170000000' } }),
     (error) => error.residentId === 'res-9' && /email address/.test(error.message),
   );
   assert.equal(mock.calls.some((item) => item.name === 'invite-account'), false);
@@ -826,4 +859,79 @@ test('mobile history retention reads the policy and binds explicit consent to it
     ['location-share', { action: 'policy' }],
     ['location-share', { action: 'history_consent', locationToken: 'location-proof', policyVersion: 'fictional-v1' }],
   ]);
+});
+
+test('backend photo-required refusals reach the official as the resident photo message', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async () => ({ data: null, error: { code: '22023', message: 'Resident photo required' } });
+  mock.supabase.functions.invoke = async () => ({ data: null, error: {
+    message: 'Edge Function returned a non-2xx status code',
+    context: { status: 400, json: async () => ({ error: { code: 'RESIDENT_PHOTO_REQUIRED', message: 'The request was rejected.' } }) },
+  } });
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(supabaseApi.updateResident('resident-1', { homeAddress: 'New address' }),
+    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a resident photo to continue.' });
+  await assert.rejects(supabaseApi.generateQr({ residentId: 'resident-1' }),
+    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a resident photo to continue.' });
+});
+
+test('registration stores the photo before linking a guardian', async () => {
+  const mock = fixture();
+  const rpc = mock.supabase.rpc;
+  mock.supabase.rpc = async (name, args) => {
+    if (name === 'create_resident_with_birth_date') { mock.calls.push({ rpc: name, args }); return { data: 'res-new', error: null }; }
+    if (name === 'approve_guardian_relationship') { mock.calls.push({ rpc: name, args }); return { data: 'link-1', error: null }; }
+    return rpc(name, args);
+  };
+  withPhotoStorage(mock);
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const resident = await supabaseApi.enrollResident({ photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true });
+  const order = mock.calls.map((item) => item.rpc || (item.upload && 'upload')).filter(Boolean)
+    .filter((name) => ['create_resident_with_birth_date', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship'].includes(name));
+  assert.deepEqual(order, ['create_resident_with_birth_date', 'upload', 'set_resident_photo_path', 'approve_guardian_relationship']);
+  assert.equal(resident.photo_url, 'https://storage.example.test/signed');
+});
+
+test('registration without a photo is refused before anything is saved', async () => {
+  const mock = fixture();
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(supabaseApi.enrollResident({ fullName: 'Fictional Resident' }), { code: 'RESIDENT_PHOTO_REQUIRED' });
+  assert.equal(mock.calls.length, 0);
+});
+
+test('a failed photo upload keeps the saved resident, links no guardian and can be resumed without a duplicate', async () => {
+  const mock = fixture();
+  const rpc = mock.supabase.rpc;
+  mock.supabase.rpc = async (name, args) => {
+    if (name === 'create_resident_with_birth_date') { mock.calls.push({ rpc: name, args }); return { data: 'res-new', error: null }; }
+    if (name === 'approve_guardian_relationship') { mock.calls.push({ rpc: name, args }); return { data: 'link-1', error: null }; }
+    return rpc(name, args);
+  };
+  withPhotoStorage(mock, { failUpload: true });
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const input = { photo: JPEG, fullName: 'Fictional Resident', guardianId: 'guardian-1', relationship: 'Parent', relationshipApproved: true };
+  await assert.rejects(supabaseApi.enrollResident(input),
+    (error) => error.code === 'RESIDENT_PHOTO_UPLOAD_FAILED' && error.residentId === 'res-new');
+  assert.equal(mock.calls.some((item) => item.rpc === 'approve_guardian_relationship'), false);
+  assert.equal(mock.calls.some((item) => item.rpc === 'set_resident_photo_path'), false);
+
+  withPhotoStorage(mock);
+  await supabaseApi.enrollResident({ ...input, existingResidentId: 'res-new' });
+  assert.equal(mock.calls.filter((item) => item.rpc === 'create_resident_with_birth_date').length, 1);
+  assert.ok(mock.calls.some((item) => item.rpc === 'approve_guardian_relationship'));
+});
+
+test('a photo the database reports as not stored is shown as an upload problem', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name) => (name === 'set_resident_photo_path'
+    ? { data: null, error: { code: '22023', message: 'Resident photo not stored' } }
+    : { data: [{ resident_id: 'res-1', photo_path: null }], error: null });
+  withPhotoStorage(mock);
+  mock.supabase.rpc = async (name) => (name === 'set_resident_photo_path'
+    ? { data: null, error: { code: '22023', message: 'Resident photo not stored' } }
+    : { data: [{ resident_id: 'res-1', photo_path: null }], error: null });
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(supabaseApi.setResidentPhoto('res-1', JPEG),
+    { code: 'RESIDENT_PHOTO_NOT_STORED', message: 'The photo did not finish uploading. Please try again.' });
+  assert.ok(mock.calls.some((item) => item.remove), 'the orphaned upload is removed');
 });

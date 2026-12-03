@@ -23,6 +23,9 @@ values ('85000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-00000000
 insert into qralalay.assistance_cases(id,barangay_id,resident_id,status,public_note)
 values ('86000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000001','84000000-0000-4000-8000-000000000001','new','Synthetic case');
 
+insert into storage.objects(bucket_id,name,metadata) values ('profile-photos',
+  'residents/84000000-0000-4000-8000-000000000001/88000000-0000-4000-8000-000000000002.jpg',
+  '{"mimetype":"image/jpeg","size":2048}'::jsonb);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
 select is((select profile_id from public.get_my_profile()),'83000000-0000-4000-8000-000000000001'::uuid,'Auth resolves the caller to their linked active profile');

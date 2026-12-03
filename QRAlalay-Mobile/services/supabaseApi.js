@@ -2,6 +2,10 @@ import { supabase } from './supabase';
 import { getExpoPushToken } from './notifications';
 import { sessionStorage } from './sessionStorage';
 import * as Crypto from 'expo-crypto';
+import {
+  RESIDENT_PHOTO_NOT_STORED, RESIDENT_PHOTO_NOT_STORED_MESSAGE, RESIDENT_PHOTO_REQUIRED, RESIDENT_PHOTO_REQUIRED_MESSAGE,
+  RESIDENT_PHOTO_UPLOAD_FAILED,
+} from '../constants/residentPhoto';
 
 const ROLE_FROM_DB = { official: 'barangay_official', guardian: 'guardian', responder: 'barangay_responder', resident: 'resident' };
 const PROFILE_PHOTO_BUCKET = 'profile-photos';
@@ -11,6 +15,19 @@ const qrTokenByRequestToken = new Map();
 
 function fail(error) {
   if (!error) return;
+  // The backend refuses to issue a QR card, edit details or remove the photo
+  // of an active resident with no photo on file.
+  if (error.message === 'Resident photo required') {
+    const required = new Error(RESIDENT_PHOTO_REQUIRED_MESSAGE);
+    required.code = RESIDENT_PHOTO_REQUIRED;
+    throw required;
+  }
+  // The database found no uploaded file behind the photo path.
+  if (error.message === 'Resident photo not stored') {
+    const missing = new Error(RESIDENT_PHOTO_NOT_STORED_MESSAGE);
+    missing.code = RESIDENT_PHOTO_NOT_STORED;
+    throw missing;
+  }
   const result = new Error(error.message || 'The Supabase request failed.');
   result.code = error.code;
   result.status = error.status;
@@ -37,8 +54,11 @@ async function functionFailure(error) {
   if (!error) return;
   let body = null;
   try { body = await error.context?.json?.(); } catch { /* not JSON */ }
-  const result = new Error(body?.error?.message || error.message || 'The request failed.');
-  result.code = body?.error?.code || error.code;
+  const code = body?.error?.code || error.code;
+  const result = new Error(code === RESIDENT_PHOTO_REQUIRED ? RESIDENT_PHOTO_REQUIRED_MESSAGE
+    : code === RESIDENT_PHOTO_NOT_STORED ? RESIDENT_PHOTO_NOT_STORED_MESSAGE
+    : body?.error?.message || error.message || 'The request failed.');
+  result.code = code;
   result.status = error.context?.status;
   throw result;
 }
@@ -117,7 +137,14 @@ async function savePhoto(folder, targetId, image, rpcName, profileId = targetId)
   if (!nextPath) return { photo_url: null };
   const { data, error } = await supabase.storage.from(PROFILE_PHOTO_BUCKET).createSignedUrl(nextPath, 3600);
   fail(error);
-  return { photo_url: data?.signedUrl || null };
+  // Storage only signs objects that exist, and the database has already
+  // checked the object's size and image type before accepting the path.
+  if (!data?.signedUrl) {
+    const missing = new Error(RESIDENT_PHOTO_NOT_STORED_MESSAGE);
+    missing.code = RESIDENT_PHOTO_NOT_STORED;
+    throw missing;
+  }
+  return { photo_url: data.signedUrl };
 }
 
 function mapProfile(row, authUser = null) {
@@ -813,8 +840,19 @@ export const supabaseApi = {
     return { id: data?.data?.cardId, publicUrl: publicScanUrl, publicScanUrl };
   },
 
+  // Registration order: create the resident, store and verify the photo,
+  // then link the guardian. If the photo step fails the error carries the
+  // resident id so the screen can retry the photo on the same record (no
+  // duplicate) and the guardian is not linked to an incomplete registration.
+  // A QR card is only issued after this resolves, and the backend refuses
+  // one without a stored photo.
   async enrollResident(input) {
-    const residentId = await rpc('create_resident_with_birth_date', {
+    if (!input.photo) {
+      const required = new Error(RESIDENT_PHOTO_REQUIRED_MESSAGE);
+      required.code = RESIDENT_PHOTO_REQUIRED;
+      throw required;
+    }
+    const residentId = input.existingResidentId || await rpc('create_resident_with_birth_date', {
       p_full_name: input.fullName,
       p_phone: input.phone || null,
       p_address: input.homeAddress || null,
@@ -825,6 +863,27 @@ export const supabaseApi = {
       p_disclosure_reference: null,
       p_date_of_birth: input.dateOfBirth || null,
     });
+    let photoUrl;
+    try {
+      ({ photo_url: photoUrl } = await this.setResidentPhoto(residentId, input.photo));
+    } catch (photoError) {
+      photoError.photoCode = photoError.code;
+      photoError.code = RESIDENT_PHOTO_UPLOAD_FAILED;
+      photoError.residentId = residentId;
+      photoError.residentName = input.fullName;
+      throw photoError;
+    }
+    try {
+      const linked = await this.linkEnrollmentGuardian(residentId, input);
+      return { ...linked, photo_url: photoUrl };
+    } catch (guardianError) {
+      // The photo is stored; the screen issues the QR card without uploading again.
+      guardianError.photoUrl = photoUrl;
+      throw guardianError;
+    }
+  },
+
+  async linkEnrollmentGuardian(residentId, input) {
     try {
       if (input.guardianId) {
         if (input.relationshipApproved !== true) throw new Error('Confirm the guardian relationship before saving.');
@@ -889,6 +948,7 @@ export const supabaseApi = {
     return { id: residentId, full_name: input.fullName, resident_category: input.residentType || null,
       guardianRelationshipStatus: 'none' };
   },
+
 
   // Partial update only. The older full-row RPC overwrote every column,
   // including fields this app never edits (assistance instructions and the

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { english, translations } = require('./english.cjs');
+const read = (file) => english(fs.readFileSync(path.join(__dirname, file), 'utf8'));
 
 test('notification inbox fetches server-scoped rows and rechecks authorization before opening a case', () => {
   const screen = read('../screens/shared/NotificationInboxScreen.js');
@@ -22,8 +23,9 @@ test('push previews stay generic and account notifications do not claim email de
   const screen = read('../screens/shared/NotificationInboxScreen.js');
   assert.match(worker, /There is an update to a case you can access/);
   assert.doesNotMatch(worker, /resident_name|coordinates|requestToken|medical/i);
-  assert.match(screen, /does not confirm email delivery/);
-  assert.match(screen, /account eligibility/);
+  assert.match(screen, /full: 'notifInvitationFull'/);
+  assert.match(translations.en.notifInvitationFull, /does not confirm email delivery/);
+  assert.match(translations.en.notifRelationshipFull, /account eligibility/);
 });
 
 test('native notification response opens the authenticated inbox, never an unvalidated deep link', () => {

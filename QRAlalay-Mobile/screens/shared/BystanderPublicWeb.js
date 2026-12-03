@@ -410,7 +410,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
   if (loading || error || !resident) return <ScreenState loading={loading} error={error} onBack={navigation?.canGoBack() ? navigation.goBack : undefined} />;
   return <SafeAreaView style={styles.container}>
     <ScrollView contentContainerStyle={styles.content}>
-      {navigation?.canGoBack() && <Text style={[styles.link, { paddingVertical: 4, minHeight: 44 }]} onPress={() => navigation.goBack()}>‹ Back</Text>}
+      {navigation?.canGoBack() && <Text style={[styles.link, { paddingVertical: 4, minHeight: 48 }]} onPress={() => navigation.goBack()}>‹ Back</Text>}
       <Text style={styles.title}>QRAlalay</Text>
       <Text style={styles.subtitle}>Help a resident</Text>
       <Text style={styles.body}>Valid resident card{resident.barangayName ? ` · Barangay ${resident.barangayName}` : ''}</Text>
