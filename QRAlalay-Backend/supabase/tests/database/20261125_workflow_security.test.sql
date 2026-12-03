@@ -96,17 +96,22 @@ select ok(set_config('qralalay.test_report_id',public.submit_case_report(
   'the accepted responder can submit a report with an explicit outcome');
 select is(public.submit_case_report('86000000-0000-4000-8000-000000000001','Synthetic actions','Stable','assisted_independently',null),
   current_setting('qralalay.test_report_id')::uuid,'an identical retry returns the existing report instead of inserting a duplicate');
-select is((select count(*)::int from qralalay.case_reports where assignment_id=current_setting('qralalay.test_assignment_id')::uuid),
+select is((select count(*)::int from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where assignment_id=current_setting('qralalay.test_assignment_id')::uuid),
   1,'an identical report retry leaves exactly one persisted submission');
 select set_config('qralalay.test_revision_id',public.submit_case_report(
   '86000000-0000-4000-8000-000000000001','Synthetic revised actions','Stable','assisted_independently',null)::text,true);
+reset role;
 update qralalay.case_reports set submitted_at=submitted_at+interval '1 second'
   where id=current_setting('qralalay.test_revision_id')::uuid;
+set local role authenticated;
 select ok(current_setting('qralalay.test_revision_id')::uuid<>current_setting('qralalay.test_report_id')::uuid,
   'an authorized changed report creates a distinct append-only revision');
+reset role;
 select is((select (select count(*)::text from qralalay.case_events where case_id='86000000-0000-4000-8000-000000000001' and event_type='case_report_submitted')
   ||'|'||(select count(*)::text from qralalay.audit_logs where target_id='86000000-0000-4000-8000-000000000001' and action='case_report.submitted')),
   '2|2','only actual report versions produce submission events and audit records');
+set local role authenticated;
 select is((select count(*)::int from public.get_case_report_details('86000000-0000-4000-8000-000000000001')),
   2,'the assigned responder can retrieve all persisted report revisions from the read-only details RPC');
 select is((select actions_taken||'|'||resident_condition||'|'||outcome
