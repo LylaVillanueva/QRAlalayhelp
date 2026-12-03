@@ -11,9 +11,10 @@
 
 ## Verified release work
 
-- GitHub Actions isolated database run [47062593344](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47062593344) passed all 15 database suites (429 pgTAP assertions) and all Edge Function tests. It applied the 27 migration files only to a disposable local Supabase stack with synthetic data.
-- A fresh Project B custom-format dump was stored outside Git and cloud-synchronized folders. Its checksum and archive list validate; this was not a restore rehearsal.
-- The two forward migrations `20261203140804_responder_case_report_details.sql` and `20261203160000_public_contacts_and_profile_notifications.sql` were dry-run, listed exactly, and applied with Vault updates skipped. The remote ledger now matches all 27 local migrations.
+- GitHub Actions isolated database run [47159155682](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47159155682) passed all 29 migrations on a disposable local Supabase stack, all 16 database suites (461 pgTAP assertions), and all 17 Edge Function tests. No hosted Supabase credentials or production data were used.
+- Mobile tests pass **117/117** and website tests pass **24/24** on the release candidate.
+- Project B was last verified read-only on 2026-12-03: **27 migrations applied** through `20261203160000_public_contacts_and_profile_notifications.sql`. The local `20261203180000_require_resident_photo.sql` and `20261203190000_record_resident_photo_consent.sql` remain pending. No Project B migration or function has been deployed for this photo release.
+- A protected custom-format database dump was created outside Git and sync folders, passed `pg_restore --list`, and was restored into isolated PostgreSQL 17 for a limited check; application table row counts matched the dump. This is not a full Supabase restore test: managed Vault/cron catalog compatibility was not reproduced, and required private Storage objects were not separately backed up. Production deployment remains blocked until the private Storage backup and supported recovery path are verified.
 - `notification-worker` v3 is deployed with `verify_jwt=false` and secret-header authorization. The QR functions remain active with JWT verification enabled: `issue-qr-card` v3 and `export-qr-card` v1.
 - The existing Project B secrets `QR_CARD_ENCRYPTION_KEY_V1` and `NOTIFICATION_WORKER_SECRET` were preserved. No values were printed or rotated.
 - The source release candidate has a protected Git bundle outside Git and cloud-synchronized folders.
@@ -26,12 +27,19 @@ The notification workflow runs every five minutes only after it is present on th
 
 The mobile candidate replaces the Google Maps SDK with MapLibre Native and OpenFreeMap's public Liberty style. No map API key, Google Cloud billing account, or payment card is required. OpenFreeMap/OpenMapTiles/OpenStreetMap attribution is shown. The service is free without registration or API keys and is provided as-is without an availability guarantee; map-load failure leaves coordinates, requester details, and directions available. Expo Go shows that fallback because MapLibre requires a native EAS build.
 
+## Production data and account safeguards
+
+- No production records or Auth accounts were deleted or created. Account onboarding and record classification remain open; preserve existing operational accounts and records until the protected onboarding and retention checks are complete.
+- Some records cannot yet be confirmed as fictional, so no production data cleanup was performed. The affected private Storage objects have not been separately backed up.
+- Ten QR samples found in release assets were checked against Project B QR credential hashes; none matched. No hosted QR credential was revoked.
+- Barangay 206 is present. Historical precise-location retention remains disabled under the existing pending-review policy.
+
 ## Remaining owner actions
 
-1. Configure the GitHub Actions repository secret `NOTIFICATION_WORKER_SECRET` from the existing Supabase secret store. Do not rotate it or paste it into chat.
-2. Apply the reviewed invite and OTP email templates through Authentication → Email Templates or the partial Auth configuration Management API. Preserve SMTP, sender, redirects, confirmation, and rate limits. Provide an authorized test inbox for real delivery verification.
-3. Verify existing EAS/Firebase FCM V1 and `GOOGLE_SERVICES_JSON` configuration remains intact, then test actual push delivery on an authorized device. Do not create replacement signing or Firebase credentials.
-4. Confirm the existing QR encryption key has a protected recovery copy in the approved secret manager. Never generate or replace it during this release.
-5. Have an authorized official configure and verify the real Barangay 206 contact number. The public contact feature must remain unconfigured until a number is approved.
+1. Back up the private photo object separately and verify a supported full recovery procedure before deploying either pending photo migration.
+2. Complete protected-account onboarding through the authorized flow. Review the private record inventory and retention obligations; preserve any record whose test status or deletion eligibility is uncertain.
+3. Verify the existing EAS/Firebase FCM V1 setup, `GOOGLE_SERVICES_JSON`, EAS Android signing credentials, and available build capacity in the Expo account. The local EAS CLI/account state was unavailable, so these hosted settings could not be verified.
+4. Configure GitHub's `NOTIFICATION_WORKER_SECRET` from the existing Project B secret store only if it is not already configured. Keep notification delivery inactive until the secret is confirmed and the workflow is intentionally enabled.
+5. Verify authentication email templates and delivery, protected QR encryption-key recovery, the actual Barangay 206 contact number, and push delivery on an authorized Android device.
 
-Do not start Expo automatically or build the final production APK until release-candidate acceptance and physical testing are complete.
+The next internal APK command, after EAS credentials and environment are confirmed, is `cd QRAlalay-Mobile && eas build --platform android --profile preview`. No Expo server was started and no APK build was initiated. Keep PR #1 in draft; do not merge until physical acceptance and the remaining release gates are satisfied.

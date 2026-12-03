@@ -24,8 +24,9 @@ The consent record includes resident, photo path, source, confirmation method, n
 - Mobile: 117 tests passed.
 - Website: 24 tests passed.
 - Edge Functions: 17 tests passed.
-- Database: GitHub Actions isolated workflow is still required for all 29 migrations and 461 pgTAP assertions.
+- Database: GitHub Actions run [47159155682](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47159155682) applied all 29 local migrations to an isolated Supabase stack and passed all 16 suites (461 pgTAP assertions), followed by all 17 Edge Function tests.
 - Project B was verified read-only at 27 applied migrations through `20261203160000`; migrations `20261203180000` and `20261203190000` were pending in that check.
-- No migration or Edge Function was deployed as part of this work.
+- The protected database dump passed archive-list validation and a limited PostgreSQL 17 restore check with matching application-table row counts. This did not reproduce managed Vault/cron catalogs or verify a complete Supabase restore. Required private Storage objects were not separately backed up.
+- No photo migration or affected Edge Function was deployed as part of this work. Production deployment remains blocked until private Storage backup and full recovery compatibility are established.
 
-Before production: pass the isolated workflow; make a protected database backup and separate private Storage backup; verify restore compatibility; check active legacy residents for missing/invalid photos; and perform a dry run. Deployment and data cleanup also require the designated protected operational accounts to exist and be usable. Do not remove ambiguous resident records or test accounts until those safeguards are satisfied.
+Before production: keep the passing isolated workflow; create a fresh protected database backup and a separate private Storage backup; verify the supported recovery path; inventory active legacy residents for missing or invalid photos; and perform a dry run. Deployment and data cleanup also require the designated protected operational accounts to exist and be usable. Do not remove ambiguous resident records or test accounts until those safeguards are satisfied.
