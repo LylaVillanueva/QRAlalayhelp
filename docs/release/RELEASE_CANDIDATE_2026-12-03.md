@@ -11,7 +11,7 @@
 
 ## Verified release work
 
-- GitHub Actions isolated database run [47058945224](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47058945224) passed all 15 database suites (429 pgTAP assertions) and all Edge Function tests. It applied the 27 migration files only to a disposable local Supabase stack with synthetic data.
+- GitHub Actions isolated database run [47062593344](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47062593344) passed all 15 database suites (429 pgTAP assertions) and all Edge Function tests. It applied the 27 migration files only to a disposable local Supabase stack with synthetic data.
 - A fresh Project B custom-format dump was stored outside Git and cloud-synchronized folders. Its checksum and archive list validate; this was not a restore rehearsal.
 - The two forward migrations `20261203140804_responder_case_report_details.sql` and `20261203160000_public_contacts_and_profile_notifications.sql` were dry-run, listed exactly, and applied with Vault updates skipped. The remote ledger now matches all 27 local migrations.
 - `notification-worker` v3 is deployed with `verify_jwt=false` and secret-header authorization. The QR functions remain active with JWT verification enabled: `issue-qr-card` v3 and `export-qr-card` v1.
@@ -20,7 +20,7 @@
 
 ## Website and notification status
 
-The website remains linked to the existing Vercel project. The release preview and production promotion are still pending. `.vercelignore` explicitly excludes local `.env` and `.env.*` files from deployment uploads.
+The website preview was verified, then promoted through the existing Vercel project. Production deployment `dpl_JCMoQ7NRFNSWTE2JBu23LKn8imca` is READY. `https://www.qralalay.app` returned HTTP 200 and its compiled bundle points to Project B; no Project A reference or server-secret markers were found. The SSO-protected preview was checked through Vercel's authenticated request path. The root `.vercelignore` excludes local environment files and unrelated Mobile/Backend trees; the sanitized deployment set contained 137 files and ignored 42, with no environment file included.
 
 The notification workflow runs every five minutes only after it is present on the default branch and the GitHub Actions secret `NOTIFICATION_WORKER_SECRET` is configured to match the existing Project B function secret. It calls Project B only and is serialized. Location cleanup remains a separate existing database schedule. Actual push delivery still needs EAS/Firebase FCM v1 configuration and a physical Android acceptance test.
 
