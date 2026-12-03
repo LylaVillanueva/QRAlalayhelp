@@ -45,11 +45,12 @@ insert into qralalay.residents(id,barangay_id,full_name,created_by)
 values ('a4000000-0000-4000-8000-000000000009','a2000000-0000-4000-8000-000000000009',
   'Other Barangay Resident','a3000000-0000-4000-8000-000000000009');
 
+select is((select status from qralalay.qr_cards where id='a5000000-0000-4000-8000-000000000001'),
+  'active','an existing resident without a photo keeps their active QR card');
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 
-select is((select status from qralalay.qr_cards where id='a5000000-0000-4000-8000-000000000001'),
-  'active','an existing resident without a photo keeps their active QR card');
 select throws_ok($test$select * from public.update_resident_fields(
   'a4000000-0000-4000-8000-000000000001','{"address":"New address"}'::jsonb)$test$,
   '22023','Resident photo required','editing a resident without a photo requires one first');
@@ -66,11 +67,13 @@ select throws_ok($test$select public.set_resident_photo_path('a4000000-0000-4000
 select throws_ok($test$select public.set_resident_photo_path('a4000000-0000-4000-8000-000000000002',
   'residents/a4000000-0000-4000-8000-000000000002/a6000000-0000-4000-8000-000000000002.jpg')$test$,
   '22023','Resident photo consent required','a stored upload cannot be linked without a consent record');
-select ok(public.record_resident_photo_consent(
+select set_config('qralalay.test_photo_consent_id',public.record_resident_photo_consent(
   'a4000000-0000-4000-8000-000000000002',
   'residents/a4000000-0000-4000-8000-000000000002/a6000000-0000-4000-8000-000000000002.jpg',
-  'resident','in_person_verbal','resident-photo-consent-v1',true,true) is not null,
+  'resident','in_person_verbal','resident-photo-consent-v1',true,true)::text,true);
+select ok(current_setting('qralalay.test_photo_consent_id') <> '',
   'an authorized official can record confirmed resident consent');
+reset role;
 select is((select consent_source from qralalay.resident_photo_consents where photo_path=
   'residents/a4000000-0000-4000-8000-000000000002/a6000000-0000-4000-8000-000000000002.jpg'),
   'resident','consent source is recorded');
@@ -89,12 +92,13 @@ select ok((select recorded_at is not null and consent_confirmed and source_and_a
 select ok(exists(select 1 from qralalay.audit_logs where action='resident.photo_consent_recorded'
   and actor_id='a3000000-0000-4000-8000-000000000001' and target_id='a4000000-0000-4000-8000-000000000002'),
   'the consent event is included in the audit log');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 select is(public.record_resident_photo_consent(
   'a4000000-0000-4000-8000-000000000002',
   'residents/a4000000-0000-4000-8000-000000000002/a6000000-0000-4000-8000-000000000002.jpg',
   'resident','in_person_verbal','resident-photo-consent-v1',true,true),
-  (select id from qralalay.resident_photo_consents where photo_path=
-    'residents/a4000000-0000-4000-8000-000000000002/a6000000-0000-4000-8000-000000000002.jpg'),
+  current_setting('qralalay.test_photo_consent_id')::uuid,
   'retrying an identical consent record is idempotent');
 select throws_ok($test$select public.record_resident_photo_consent(
   'a4000000-0000-4000-8000-000000000002',
@@ -129,6 +133,7 @@ select throws_ok($test$select public.record_resident_photo_consent(
 select throws_ok($test$select public.set_resident_photo_path('a4000000-0000-4000-8000-000000000001',
   'residents/a4000000-0000-4000-8000-000000000001/a6000000-0000-4000-8000-000000000008.jpg')$test$,
   '22023','Resident photo consent required','consent is required before checking whether an upload can be linked');
+reset role;
 select ok(not has_table_privilege('authenticated','qralalay.resident_photo_consents','SELECT'),
   'authenticated users cannot read consent rows directly');
 select ok(not has_function_privilege('anon',
@@ -137,6 +142,8 @@ select ok(not has_function_privilege('anon',
 select ok(has_function_privilege('authenticated',
   'public.record_resident_photo_consent(uuid,text,text,text,text,boolean,boolean)','EXECUTE'),
   'authenticated callers can use the authorization-checked consent RPC');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 select public.record_resident_photo_consent(
   'a4000000-0000-4000-8000-000000000001',
   'residents/a4000000-0000-4000-8000-000000000001/a6000000-0000-4000-8000-000000000008.jpg',
