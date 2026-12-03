@@ -16,6 +16,9 @@ jobs:
     env:
       # Keep Supabase's disposable local mail UI away from ports used by the hosted runner.
       SUPABASE_LOCAL_SMTP_PORT: 54334
+      # The job is intentionally isolated from every hosted Supabase project.
+      SUPABASE_ACCESS_TOKEN: ''
+      SUPABASE_DB_PASSWORD: ''
     steps:
       - uses: actions/checkout@v6
       - uses: supabase/setup-cli@v3
@@ -30,7 +33,6 @@ jobs:
         run: |
           set -euo pipefail
           migration_count=$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
-          test -z "${SUPABASE_ACCESS_TOKEN:-}"
           test "$migration_count" -eq 27
           database_suite_count=$(find supabase/tests/database -maxdepth 1 -type f -name '*.test.sql' | wc -l | tr -d ' ')
           test "$database_suite_count" -eq 15
@@ -47,6 +49,7 @@ jobs:
           print(sum(plans))
           PY
           )
+          echo "Verified $migration_count migrations, $database_suite_count database suites, and $assertion_count planned assertions."
           test "$assertion_count" -eq 429
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
@@ -126,4 +129,9 @@ jobs:
           deno test --allow-env "${edge_tests[@]}"
       - name: Stop isolated Supabase stack
         if: always()
-        run: supabase stop --workdir "$RUNNER_TEMP/qralalay-backend"
+        run: |
+          if [[ -d "$RUNNER_TEMP/qralalay-backend" ]]; then
+            supabase stop --workdir "$RUNNER_TEMP/qralalay-backend"
+          else
+            echo 'No isolated stack was started.'
+          fi

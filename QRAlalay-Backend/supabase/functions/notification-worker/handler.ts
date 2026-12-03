@@ -9,6 +9,12 @@ type Dependencies = {
   fetcher?: typeof fetch;
 };
 
+type ExpoTicket = {
+  status?: unknown;
+  id?: unknown;
+  details?: { error?: unknown } | null;
+};
+
 export function createNotificationWorkerHandler(dependencies: Dependencies = {}) {
   const getEnv = dependencies.getEnv ?? ((name) => Deno.env.get(name));
   const rpc = dependencies.rpc ?? serviceRpc;
@@ -90,7 +96,7 @@ async function sendPending({ getEnv, rpc, fetcher }: Required<Dependencies>) {
   const globalCode = typeof payload?.errors?.[0]?.code === "string" ? safeCode(payload.errors[0].code) : "provider_error";
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index] as Record<string, unknown>;
-    const ticket = tickets[index] && typeof tickets[index] === "object" ? tickets[index] as Record<string, unknown> : null;
+    const ticket: ExpoTicket | null = tickets[index] && typeof tickets[index] === "object" ? tickets[index] as ExpoTicket : null;
     if (response.ok && ticket?.status === "ok" && typeof ticket.id === "string") {
       await rpc("finish_notification_attempt", {
         p_outbox_id: row.outbox_id,
