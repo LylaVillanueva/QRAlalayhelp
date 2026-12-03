@@ -2,7 +2,7 @@
 
 Claude's design and implementation are preserved on `release-candidate/20261203` in local commits `a154033` and `4826c2e`. The follow-up consent implementation is a forward migration and mobile change; the earlier commits and applied migrations were not rewritten.
 
-## Database changes prepared locally
+## Database changes deployed to Project B
 
 | File | Purpose |
 |---|---|
@@ -25,8 +25,9 @@ The consent record includes resident, photo path, source, confirmation method, n
 - Website: 24 tests passed.
 - Edge Functions: 17 tests passed.
 - Database: GitHub Actions run [47159155682](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47159155682) applied all 29 local migrations to an isolated Supabase stack and passed all 16 suites (461 pgTAP assertions), followed by all 17 Edge Function tests.
-- Project B was verified read-only at 27 applied migrations through `20261203160000`; migrations `20261203180000` and `20261203190000` were pending in that check.
-- The protected database dump passed archive-list validation and a limited PostgreSQL 17 restore check with matching application-table row counts. This did not reproduce managed Vault/cron catalogs or verify a complete Supabase restore. Required private Storage objects were not separately backed up.
-- No photo migration or affected Edge Function was deployed as part of this work. Production deployment remains blocked until private Storage backup and full recovery compatibility are established.
+- Project B now has 29 applied migrations through `20261203190000_record_resident_photo_consent`; the two photo migrations listed above were applied on 2026-12-04 after the dry run showed exactly those files. The post-deployment ledger matches all 29 local migrations.
+- The fresh protected database dump created on 2026-12-04 passed archive-list validation. A PostgreSQL 17 restore check from the earlier dump was limited and did not reproduce managed Vault/cron catalogs; a full Supabase restore is not claimed. The owner waived a separate private Storage object copy. No Storage objects were altered.
+- The photo migrations are SQL-only, so no Edge Function redeploy was needed. Current hosted versions remain `issue-qr-card` v4 (`verify_jwt=true`), `export-qr-card` v2 (`verify_jwt=true`), `invite-account` v4 (`verify_jwt=true`), and `notification-worker` v4 (`verify_jwt=false`).
+- Post-deployment read-only checks confirmed active resident updates and QR issuance enforce the photo requirement, photo linking requires a consent record, the consent table has RLS with no direct authenticated/service-role table access, and the internal storage helper is not executable by `anon` or `authenticated`.
 
-Before production: keep the passing isolated workflow; create a fresh protected database backup and a separate private Storage backup; verify the supported recovery path; inventory active legacy residents for missing or invalid photos; and perform a dry run. Deployment and data cleanup also require the designated protected operational accounts to exist and be usable. Do not remove ambiguous resident records or test accounts until those safeguards are satisfied.
+Follow-up: the isolated workflow remains green at [run 47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) (29 migrations, 16 database suites/461 assertions, 17 Edge tests). The deployment backup is protected outside Git/cloud-sync folders and archive-validated; no full managed-Supabase restore is claimed. The owner has confirmed the demonstration records are fictional, but cleanup remains pending until the new official profile is activated and the designated responder completes invitation, email confirmation, and activation. Preserve the currently active official and do not create duplicate accounts. Keep notification delivery inactive during cleanup.

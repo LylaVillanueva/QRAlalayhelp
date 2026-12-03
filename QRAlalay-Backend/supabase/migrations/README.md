@@ -2,14 +2,14 @@
 
 ## Verified Project B ledger
 
-Read-only verification of Supabase Project B (`jmzpqfgbjigbxkuofaae`) on 2026-12-03 found **27 applied migrations**, from `20261124171158_qralalay_foundation` through `20261203160000_public_contacts_and_profile_notifications`. The remote ledger is the deployment source of truth; local files alone do not mean a migration is deployed.
+Read-only verification of Supabase Project B (`jmzpqfgbjigbxkuofaae`) on 2026-12-04 found **29 applied migrations**, from `20261124171158_qralalay_foundation` through `20261203190000_record_resident_photo_consent`. The remote ledger is the deployment source of truth; local files alone do not mean a migration is deployed.
 
-The local repository has two later migrations that were not present in that verified remote ledger:
+The two photo migrations were applied after an explicit dry run listed exactly those files:
 
 1. `20261203180000_require_resident_photo.sql`
 2. `20261203190000_record_resident_photo_consent.sql`
 
-Do not alter or reapply any of the 27 applied migrations. Both pending migrations require a passing isolated database workflow, a fresh recoverable production backup, separate backup of private Storage objects, a review of affected legacy photo records, and a reviewed dry run before production deployment. No Project B migration was applied as part of the verification recorded here.
+The post-deployment ledger check confirms all 29 local migrations are applied. The command used `--skip-vault`; it did not update Vault secrets, custom roles, seed data, or any other hosted configuration. Do not alter or reapply any applied migration. Use forward migrations only.
 
 ## Resident photo requirements
 
@@ -20,6 +20,6 @@ Do not alter or reapply any of the 27 applied migrations. Both pending migration
 
 ## Isolated release test workflow
 
-`.github/workflows/database-tests.yml` applies every local migration to a disposable Supabase stack on a GitHub-hosted runner and runs all database suites and Edge Function tests. The currently declared totals are **29 migrations, 16 database suites, and 461 pgTAP assertions**. The workflow uses no hosted Supabase credentials and must pass before any production deployment.
+GitHub Actions run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) applied all **29 migrations** to a disposable Supabase stack and passed all **16 database suites (461 pgTAP assertions)** and **17 Edge Function tests**. The workflow uses no hosted Supabase credentials or production resident data.
 
 The workflow temporarily delays the Barangay label migration until it seeds its required fictional baseline. That baseline is created only in the disposable test database. Do not copy production data into this test environment.
