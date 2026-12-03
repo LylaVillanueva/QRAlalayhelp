@@ -6,7 +6,7 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import Avatar from './Avatar';
-import { colors, font, radius, shadow, typography } from '../constants/theme';
+import { brandTones, colors, font, radius, shadow, typography } from '../constants/theme';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 export const TONES = {
@@ -57,20 +57,27 @@ export function SectionHeader({ title, count, actionLabel, onAction }) {
   </View>;
 }
 
-// One compact strip of real counts. Each segment is tappable when it leads
-// somewhere; the dot repeats the meaning the label already states.
+// Compact, colourful summary: one pastel tile per real count, each with one
+// icon, one large number and one short label. Tiles that lead somewhere are
+// buttons. Three tiles stack icon / number / label; two sit side by side
+// with the icon beside the number.
+const TILE_TONES = { danger: brandTones.coral, pending: brandTones.yellow, info: brandTones.blue, success: brandTones.green };
+
 export function StatStrip({ items }) {
-  return <View style={[styles.card, styles.strip]}>
-    {items.map((item, index) => {
-      const t = TONES[item.tone] || TONES.info;
-      return <TouchableOpacity key={item.label} onPress={item.onPress} disabled={!item.onPress} activeOpacity={0.75}
-        style={[styles.stripItem, index > 0 && styles.stripDivider]}
-        accessibilityRole={item.onPress ? 'button' : undefined} accessibilityLabel={`${item.label}: ${item.count}`}>
-        <View style={styles.stripCountRow}>
-          <Text style={styles.stripCount}>{item.count}</Text>
-          <View style={[styles.dot, { backgroundColor: t.dot }]} />
+  const wide = items.length <= 2;
+  return <View style={styles.tiles}>
+    {items.map((item) => {
+      const tone = TILE_TONES[item.tone] || TILE_TONES.info;
+      return <TouchableOpacity key={item.label} onPress={item.onPress} disabled={!item.onPress} activeOpacity={0.8}
+        style={[styles.tile, wide && styles.tileWide, { backgroundColor: tone.soft }]}
+        accessibilityRole={item.onPress ? 'button' : 'text'} accessibilityLabel={`${item.label}: ${item.count}`}>
+        <View style={styles.tileIcon} accessible={false} importantForAccessibility="no-hide-descendants">
+          <FontAwesome5 name={item.icon || 'circle'} size={16} color={tone.accent} solid />
         </View>
-        <Text style={styles.stripLabel}>{item.label}</Text>
+        <View style={wide ? styles.tileTextWide : null}>
+          <Text style={styles.tileCount}>{item.count}</Text>
+          <Text style={[styles.tileLabel, { color: tone.ink }]}>{item.label}</Text>
+        </View>
       </TouchableOpacity>;
     })}
   </View>;
@@ -204,12 +211,13 @@ const styles = StyleSheet.create({
   sectionAction: { minHeight: 48, justifyContent: 'center', paddingLeft: 8 },
   sectionActionText: { fontSize: typography.caption + 1, fontFamily: font.semibold, color: colors.primary },
 
-  strip: { flexDirection: 'row', padding: 4 },
-  stripItem: { flex: 1, minHeight: 64, paddingVertical: 10, paddingHorizontal: 12, justifyContent: 'center' },
-  stripDivider: { borderLeftWidth: 1, borderLeftColor: colors.borderSoft },
-  stripCountRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stripCount: { fontSize: 24, lineHeight: 30, fontFamily: font.bold, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  stripLabel: { fontSize: typography.caption - 1, lineHeight: 18, fontFamily: font.medium, color: colors.textSecondary },
+  tiles: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  tile: { flex: 1, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 12, minHeight: 64 },
+  tileWide: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tileTextWide: { flex: 1 },
+  tileIcon: { width: 34, height: 34, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  tileCount: { fontSize: 26, lineHeight: 32, fontFamily: font.bold, color: colors.textPrimary, fontVariant: ['tabular-nums'], marginTop: 2 },
+  tileLabel: { fontSize: typography.caption - 1, lineHeight: 18, fontFamily: font.semibold },
 
   empty: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   emptyTitle: { fontSize: typography.detail, fontFamily: font.semibold, color: colors.textPrimary },

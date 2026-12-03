@@ -568,7 +568,7 @@ test('guardian screens use one explicit approval action and show honest account 
   const enrollmentScreen = readEnglish('screens/official/EnrollNewResident.js');
   const residentProfile = readEnglish('screens/official/ProfileScreen.js');
   const guardianAccount = readEnglish('screens/official/UserDetails.js');
-  const approvalLabel = "I confirm that this person is authorized to act as the resident's guardian.";
+  const approvalLabel = "I confirm that this person is authorized to act as the care recipient's guardian.";
   assert.ok(enrollmentScreen.includes(approvalLabel));
   assert.ok(residentProfile.includes(approvalLabel));
   assert.ok(residentProfile.includes('Review & confirm'));
@@ -872,9 +872,9 @@ test('backend photo-required refusals reach the official as the resident photo m
   } });
   const { supabaseApi } = await loadSupabaseApi(mock);
   await assert.rejects(supabaseApi.updateResident('resident-1', { homeAddress: 'New address' }),
-    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a resident photo to continue.' });
+    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a care recipient photo to continue.' });
   await assert.rejects(supabaseApi.generateQr({ residentId: 'resident-1' }),
-    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a resident photo to continue.' });
+    { code: 'RESIDENT_PHOTO_REQUIRED', message: 'Please add a care recipient photo to continue.' });
 });
 
 test('registration stores the photo before linking a guardian', async () => {

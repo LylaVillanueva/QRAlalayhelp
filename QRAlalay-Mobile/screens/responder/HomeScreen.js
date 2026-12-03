@@ -3,18 +3,19 @@ import { sortAlertsByPriority } from '../../utils/models';
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import React, { useMemo, useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Avatar from "../../components/Avatar";
 import Text from "../../components/AppText";
 import BrandHeader from "../../components/BrandHeader";
 import { Greeting } from "../../components/DashboardParts";
-import { ActionButton, Card, Chip, EmptyState, InfoLine, ListRow, SectionHeader, TONES, observationTone, stageTone } from "../../components/CaseParts";
+import { ActionButton, Card, Chip, EmptyState, InfoLine, ListRow, SectionHeader, StatStrip, TONES, observationTone, stageTone } from "../../components/CaseParts";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TabBar from "../../components/tabs/ResponderTabButtons";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import ActivePublicRequestBanner from '../../components/ActivePublicRequestBanner';
+import { AppAlert } from '../../services/dialog';
 
 // What the assigned responder should do next, said once at the top of the card.
 function assignmentStep(alert, t) {
@@ -38,6 +39,10 @@ export default function HomeScreen({ navigation }) {
     () => alerts.filter((alert) => alert.responderId === account.id && alert.status === 'closed').slice(0, 3),
     [alerts, account.id]
   );
+  const completedCount = useMemo(
+    () => alerts.filter((alert) => alert.responderId === account.id && alert.status === 'closed').length,
+    [alerts, account.id]
+  );
   const currentAssignment = myAssignments[0];
 
   async function respond(decision, reason = null) {
@@ -47,7 +52,7 @@ export default function HomeScreen({ navigation }) {
       await respondToAssignment(currentAssignment.id, decision, reason);
       setDeclinePrompt(false);
     } catch (error) {
-      Alert.alert(t('couldNotUpdateAssignment'), error.message);
+      AppAlert.error(t('couldNotUpdateAssignment'), error.message);
     } finally {
       setResponding(false);
     }
@@ -68,6 +73,10 @@ export default function HomeScreen({ navigation }) {
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <Greeting name={account.fullName} role={t('roleResponder')} />
         <ActivePublicRequestBanner navigation={navigation} ownerId={account.id} />
+        <StatStrip items={[
+          { label: t('tileAssigned'), icon: 'user-shield', count: myAssignments.length, tone: 'info', onPress: () => navigation.navigate('AlertScreen') },
+          { label: t('tileCompleted'), icon: 'check-circle', count: completedCount, tone: 'success', onPress: () => navigation.navigate('IncidentScreen') },
+        ]} />
 
         <SectionHeader title={t('currentAssignment')} count={myAssignments.length > 1 ? myAssignments.length : null}
           actionLabel={myAssignments.length > 1 ? t('seeAll') : null} onAction={() => navigation.navigate('AlertScreen')} />

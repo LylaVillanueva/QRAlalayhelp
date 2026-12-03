@@ -23,7 +23,7 @@ function nextAction(alert, navigation, t) {
   return { label: t('open'), variant: 'secondary', onPress: details };
 }
 
-const ACTIVITY_TONE = { alertEscalated: 'danger', alertClosed: 'success', assignment: 'info', alert: 'info' };
+const ACTIVITY_TONE = { escalations: 'danger', closure: 'success', assignments: 'info', assistance: 'danger' };
 
 export default function HomeScreen({ navigation }) {
   const { t } = useAccessibilitySettings();
@@ -36,7 +36,7 @@ export default function HomeScreen({ navigation }) {
   }), [alerts, residents]);
 
   const attentionAlerts = sortAlertsByPriority(alerts.filter((a) => a.status !== 'closed')).slice(0, 3);
-  const recentActivity = auditLogs.filter((log) => ['alert', 'assignment', 'alertEscalated', 'alertClosed'].includes(log.category)).slice(0, 2);
+  const recentActivity = auditLogs.filter((log) => ['assistance', 'assignments', 'escalations', 'closure'].includes(log.category)).slice(0, 2);
 
   const openAlerts = () => navigation.navigate('AlertScreen', { filter: 'active' });
 
@@ -51,9 +51,9 @@ export default function HomeScreen({ navigation }) {
         <ActivePublicRequestBanner navigation={navigation} ownerId={account.id} />
         <Greeting name={account.fullName} role={t('roleOfficial')} />
         <StatStrip items={[
-          { label: t('filterOpenRequests'), count: counts.active, tone: 'danger', onPress: openAlerts },
-          { label: t('filterNeedResponder'), count: counts.unassigned, tone: 'pending', onPress: () => navigation.navigate('AlertScreen', { filter: 'unassigned' }) },
-          { label: t('residents'), count: counts.residents, tone: 'info', onPress: () => navigation.navigate('ResidentScreen') },
+          { label: t('tileOpen'), icon: 'bell', count: counts.active, tone: 'danger', onPress: openAlerts },
+          { label: t('tileNeedResponder'), icon: 'user-plus', count: counts.unassigned, tone: 'pending', onPress: () => navigation.navigate('AlertScreen', { filter: 'unassigned' }) },
+          { label: t('careRecipients'), icon: 'heart', count: counts.residents, tone: 'info', onPress: () => navigation.navigate('ResidentScreen') },
         ]} />
 
         <SectionHeader title={t('needsAttention')} count={counts.active} actionLabel={t('seeAll')} onAction={openAlerts} />
@@ -75,7 +75,7 @@ export default function HomeScreen({ navigation }) {
               <ListRow key={item.id || index} first={index === 0}
                 icon={(typeStyles[item.category] || typeStyles.system).icon}
                 iconTone={ACTIVITY_TONE[item.category] || 'info'}
-                title={item.title} subtitle={item.subject} trailing={item.time} />
+                title={item.titleKey ? t(item.titleKey) : item.title} subtitle={item.subject} trailing={item.time} />
             ))}
           </Card>
         )}

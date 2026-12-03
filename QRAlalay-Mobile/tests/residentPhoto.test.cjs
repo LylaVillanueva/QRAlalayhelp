@@ -12,7 +12,7 @@ const field = read('components/ResidentPhotoField.js');
 const photos = read('utils/photos.js');
 
 test('the resident photo field is required, offers camera and gallery, and can retake or replace', () => {
-  assert.match(field, /\{"Resident photo"\}<Text style=\{styles\.required\}>\*<\/Text>/);
+  assert.match(field, /\{"Care recipient photo"\}<Text style=\{styles\.required\}>\*<\/Text>/);
   assert.doesNotMatch(field, /optional/i);
   assert.match(field, /choose\('camera'\)/);
   assert.match(field, /choose\('library'\)/);
@@ -29,9 +29,9 @@ test('the resident photo field is required, offers camera and gallery, and can r
 });
 
 test('registration cannot continue without a photo and shows the required message', () => {
-  assert.match(read('constants/residentPhoto.js'), /'Please add a resident photo to continue\.'/);
+  assert.match(read('constants/residentPhoto.js'), /'Please add a care recipient photo to continue\.'/);
   const ready = enroll.slice(enroll.indexOf('function photoReady()'), enroll.indexOf('function fullName()'));
-  assert.match(ready, /if \(!photo\) \{\s*setPhotoError\("Please add a resident photo to continue\."\)/);
+  assert.match(ready, /if \(!photo\) \{\s*setPhotoError\("Please add a care recipient photo to continue\."\)/);
   assert.match(ready, /if \(!photoConsent\)/);
   const next = enroll.slice(enroll.indexOf('function handleNext()'), enroll.indexOf('setStep(2);'));
   assert.match(next, /if \(!photoReady\(\)\) return;/);

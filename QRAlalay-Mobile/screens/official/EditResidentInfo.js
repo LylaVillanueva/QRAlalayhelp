@@ -1,6 +1,6 @@
 import { typography, spacing, colors, font, radius } from '../../constants/theme';
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,8 @@ import { ActionButton } from '../../components/CaseParts';
 import ScreenState from '../../components/ScreenState';
 import { photoErrorKey } from '../../constants/residentPhoto';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../../services/dialog';
+import { CARE_CATEGORIES } from '../../utils/labels';
 
 function isValidIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -27,6 +29,7 @@ export default function EditResidentScreen({ route, navigation }) {
     name: resident?.name || '',
     birthDate: resident?.birthDate || '',
     address: resident?.address || '',
+    type: resident?.type || '',
   });
   const [saving, setSaving] = useState(false);
   // New photo (base64 JPEG). Residents registered before photos were required
@@ -48,18 +51,18 @@ export default function EditResidentScreen({ route, navigation }) {
     if (saving) return;
     if (!resident.photoUrl && !photo) {
       setPhotoError(t('photoRequired'));
-      Alert.alert(t('residentPhoto'), t('photoRequired'));
+      AppAlert.warning(t('residentPhoto'), t('photoRequired'));
       return;
     }
     if (photo && !photoSaved && (!photoConsent || !photoConsentSource || !photoConsentMethod)) {
       setPhotoError(t('photoConsentNeeded'));
-      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      AppAlert.warning(t('residentPhoto'), t('photoConsentNeeded'));
       return;
     }
-    if (!draft.name?.trim()) { Alert.alert(t('fullNameRequired')); return; }
+    if (!draft.name?.trim()) { AppAlert.warning(t('fullNameRequired')); return; }
     const trimmedBirthDate = draft.birthDate.trim();
     if (trimmedBirthDate && !isValidIsoDate(trimmedBirthDate)) {
-      Alert.alert(t('invalidDate'), t('invalidDateBody')); return;
+      AppAlert.warning(t('invalidDate'), t('invalidDateBody')); return;
     }
 
     setSaving(true);
@@ -78,13 +81,14 @@ export default function EditResidentScreen({ route, navigation }) {
       await api.updateResident(resident.id, {
         fullName: draft.name.trim(),
         homeAddress: draft.address,
+        ...(draft.type && draft.type !== resident.type ? { residentType: draft.type } : {}),
         ...(trimmedBirthDate !== (resident.birthDate || '') ? { dateOfBirth: trimmedBirthDate || null } : {}),
       });
       // ProfileScreen reloads from the backend when it regains focus.
-      Alert.alert(t('residentUpdated'), t('residentUpdatedBody'));
+      AppAlert.success(t('residentUpdated'), t('residentUpdatedBody'));
       navigation.goBack();
     } catch (err) {
-      Alert.alert(t('couldNotSaveResident'), err.code === 'BACKEND_UPDATE_PENDING'
+      AppAlert.error(t('couldNotSaveResident'), err.code === 'BACKEND_UPDATE_PENDING'
         ? t('editBackendPendingBody')
         : photoErrorKey(err.code) ? t(photoErrorKey(err.code)) : err.message);
     } finally {
@@ -106,6 +110,18 @@ export default function EditResidentScreen({ route, navigation }) {
           <Field label={t('fullName')} required value={draft.name} onChangeText={(v) => set('name', v)} autoCapitalize="words" />
           <Field label={t('birthday')} value={draft.birthDate} onChangeText={(v) => set('birthDate', v)} placeholder={t('datePlaceholder')} keyboardType="numbers-and-punctuation" />
           <Field label={t('homeAddress')} value={draft.address} onChangeText={(v) => set('address', v)} multiline />
+          <View style={styles.fieldWrap}>
+            <Text style={styles.fieldLabel} accessibilityRole="header">{t('residentType')}</Text>
+            <View style={styles.categoryRow} accessibilityRole="radiogroup">
+              {CARE_CATEGORIES.map((category) => {
+                const selected = draft.type === category.value;
+                return <TouchableOpacity key={category.value} onPress={() => set('type', category.value)} disabled={saving}
+                  accessibilityRole="radio" accessibilityState={{ checked: selected }} style={[styles.categoryChip, selected && styles.categoryChipOn]}>
+                  <Text style={[styles.categoryText, selected && styles.categoryTextOn]}>{t(category.key)}</Text>
+                </TouchableOpacity>;
+              })}
+            </View>
+          </View>
 
           {resident.guardianName ? (
             <View style={styles.readOnly} accessible accessibilityLabel={`${t('guardian')}: ${resident.guardianName}${resident.guardianContact ? `, ${resident.guardianContact}` : ''}`}>
@@ -159,5 +175,11 @@ const styles = StyleSheet.create({
   readOnlyLabel: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
   readOnlyValue: { fontSize: typography.detail, fontFamily: font.medium, color: colors.textPrimary },
   readOnlyHint: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary, marginTop: 4 },
+  categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChip: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong,
+    backgroundColor: colors.surface, justifyContent: 'center' },
+  categoryChipOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  categoryText: { fontSize: typography.caption, fontFamily: font.medium, color: colors.textPrimary },
+  categoryTextOn: { color: colors.primary, fontFamily: font.semibold },
   bottomBar: { paddingHorizontal: spacing.screen, paddingTop: 12, paddingBottom: 16, gap: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });

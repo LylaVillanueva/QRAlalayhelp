@@ -80,7 +80,7 @@ export default function BrandHeader({ title, subtitle, onBack, actions = [], can
         ) : (
           <Text style={styles.barangay} numberOfLines={1}>Barangay 206</Text>
         )}
-        {subtitle || !title ? <Text style={styles.sub} numberOfLines={1}>{subtitle || 'Tondo, Manila · QRAlalay'}</Text> : null}
+        {subtitle || !title ? <Text style={styles.sub} numberOfLines={2}>{subtitle || 'Tondo, Manila · QRAlalay'}</Text> : null}
       </View>
       {actions.map((action) => <HeaderAction key={action.label} {...action} />)}
     </View>

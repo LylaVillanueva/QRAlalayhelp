@@ -504,7 +504,7 @@ export default function ScanPage({ token }) {
           <h2 id="location-result" className="card-title"><Icon name="location" /> {locationShareState === 'active' ? 'Live location sharing is on' : locationShareState === 'paused' ? 'Location updates paused while this tab is hidden' : locationShareState === 'stale' ? 'Location is stale or temporarily unavailable' : locationShareState === 'stopped' ? 'Location sharing has ended' : location?.shared ? t('locationShared') : t('locationNotShared')}</h2>
           <p className="helper-text">
           {locationShareState === 'active' ? 'Your device location is sent only while this page is visible and the session is active. You can stop sharing at any time.' : locationShareState === 'stopped' ? (result?.retentionConsented ? 'Live location sharing has stopped. Your last shared location may be retained as part of the assistance record for authorized assistance, documentation and auditing. Under the current configuration, it is visible only until the original 30-minute session expires; longer historical retention is not enabled.' : 'Location sharing has ended and no further updates are being sent.') : location?.shared
-              ? `${t('locationAccuracy', { m: location.accuracy })} This is your device location, not necessarily the resident’s exact location.`
+              ? `${t('locationAccuracy', { m: location.accuracy })} This is your device location, not necessarily the care recipient’s exact location.`
               : location?.reason && location.reason !== 'opted_out' ? t(`location_${location.reason}`) : location?.denied ? t('locationDenied') : t('locationOptedOut')}
           </p>
           {locationActionMessage && <Notice tone="success" role="status"><p>{locationActionMessage}</p></Notice>}
@@ -586,7 +586,7 @@ export default function ScanPage({ token }) {
             <span className="helper-text">This does not create movement history. Privacy requests may be sent to <a href="mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request">qralalayhelp@gmail.com</a>.</span>
           </label>
         </div>}
-        <p className="helper-text">Your device location is optional and is not a confirmed resident location. Authorized officials, assigned responders, and verified linked guardians can view location only within the access limits described by the active policy. Historical locations are not shown publicly. For privacy questions or requests, contact <a href="mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request">qralalayhelp@gmail.com</a>. Continue without location to send the request without sharing your device position.</p>
+        <p className="helper-text">Your device location is optional and is not a confirmed location of the care recipient. Authorized officials, assigned responders, and verified linked guardians can view location only within the access limits described by the active policy. Historical locations are not shown publicly. For privacy questions or requests, contact <a href="mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request">qralalayhelp@gmail.com</a>. Continue without location to send the request without sharing your device position.</p>
 
         {locationAttempt === 'requesting' && <p className="helper-text" role="status">{t('location_requesting')}</p>}
         {locationAttempt && !['acquired', 'requesting'].includes(locationAttempt) && (

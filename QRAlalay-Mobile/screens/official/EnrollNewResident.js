@@ -1,6 +1,6 @@
 import { typography, spacing, colors, font, radius } from '../../constants/theme';
 import React, { useState, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
@@ -16,18 +16,16 @@ import ResidentPhotoField from "../../components/ResidentPhotoField";
 import { RESIDENT_PHOTO_UPLOAD_FAILED, findMatchingResident, photoErrorKey } from '../../constants/residentPhoto';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { useAppData } from '../../contexts/AppDataContext';
+import { AppAlert } from '../../services/dialog';
+import { CARE_CATEGORIES } from '../../utils/labels';
 
 const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 120 }, (_, i) => String(CURRENT_YEAR - i));
 
-// Stored values stay in English (the backend and existing records use them);
-// only the label shown is translated.
-const RESIDENT_TYPES = [
-  { key: 'seniorCitizen', value: 'Senior Citizen' },
-  { key: 'personWithDisability', value: 'Person with Disability' },
-];
+// Category values (stored in English) come from utils/labels.js.
+
 
 const RELATIONSHIPS = [
   { key: 'relParent', value: 'Parent' },
@@ -71,7 +69,7 @@ export default function EnrollNewResident({ navigation, session }) {
 
   const officialBarangayName = session?.user?.barangayName ?? null;
   const months = MONTHS.map((value, index) => ({ value, label: t(`month${index + 1}`) }));
-  const residentTypes = RESIDENT_TYPES.map((item) => ({ value: item.value, label: t(item.key) }));
+  const residentTypes = CARE_CATEGORIES.map((item) => ({ value: item.value, label: t(item.key) }));
   const relationships = RELATIONSHIPS.map((item) => ({ value: item.value, label: t(item.key) }));
 
   const [form, setForm] = useState({
@@ -152,17 +150,17 @@ export default function EnrollNewResident({ navigation, session }) {
   function photoReady() {
     if (!photo) {
       setPhotoError(t('photoRequired'));
-      Alert.alert(t('residentPhoto'), t('photoRequired'));
+      AppAlert.warning(t('residentPhoto'), t('photoRequired'));
       return false;
     }
     if (!photoConsent) {
       setPhotoError(t('photoConsentNeeded'));
-      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      AppAlert.warning(t('residentPhoto'), t('photoConsentNeeded'));
       return false;
     }
     if (!photoConsentSource || !photoConsentMethod) {
       setPhotoError(t('photoConsentNeeded'));
-      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      AppAlert.warning(t('residentPhoto'), t('photoConsentNeeded'));
       return false;
     }
     return true;
@@ -175,21 +173,21 @@ export default function EnrollNewResident({ navigation, session }) {
   function handleNext() {
     if (!photoReady()) return;
     if (!form.firstName.trim() || !form.lastName.trim() || !form.birthdate.trim() || !form.barangay.trim() || !form.role) {
-      Alert.alert(t('missingInformation'), t('completeRequiredFields'));
+      AppAlert.warning(t('missingInformation'), t('completeRequiredFields'));
       return;
     }
     // Same name and birthday already registered: offer to resume that
     // record instead of creating a second one.
     const match = findMatchingResident(residents, fullName(), form.birthdate);
     if (match && !match.photoUrl) {
-      Alert.alert(t('registrationIncomplete'), t('resumeRegistrationBody', { name: match.name }), [
+      AppAlert.alert(t('registrationIncomplete'), t('resumeRegistrationBody', { name: match.name }), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('resumeRegistration'), onPress: () => navigation.replace('ProfileScreen', { residentId: match.id }) },
       ]);
       return;
     }
     if (match) {
-      Alert.alert(t('alreadyRegistered'), t('alreadyRegisteredBody', { name: match.name }), [
+      AppAlert.alert(t('alreadyRegistered'), t('alreadyRegisteredBody', { name: match.name }), [
         { text: t('viewProfile'), onPress: () => navigation.replace('ProfileScreen', { residentId: match.id }) },
         { text: t('cancel'), style: 'cancel' },
       ]);
@@ -218,21 +216,21 @@ export default function EnrollNewResident({ navigation, session }) {
       return;
     }
     if (photoUploadPending && createdResident) { void retryPhotoUpload(); return; }
-    if (!guardianMode) { Alert.alert(t('guardian'), t('chooseGuardianOption')); return; }
+    if (!guardianMode) { AppAlert.warning(t('guardian'), t('chooseGuardianOption')); return; }
     if (guardianMode === 'existing' && (!selectedGuardianId || !form.relationship)) {
-      Alert.alert(t('existingGuardian'), t('selectGuardianAndRelationship')); return;
+      AppAlert.warning(t('existingGuardian'), t('selectGuardianAndRelationship')); return;
     }
     if (guardianMode === 'new' && (!form.guardianName.trim() || !form.relationship || !form.guardianEmail)) {
-      Alert.alert(t('newGuardian'), t('enterGuardianDetails')); return;
+      AppAlert.warning(t('newGuardian'), t('enterGuardianDetails')); return;
     }
     if (guardianMode === 'new' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.guardianEmail)) {
-      Alert.alert(t('newGuardian'), t('enterValidEmail')); return;
+      AppAlert.warning(t('newGuardian'), t('enterValidEmail')); return;
     }
     if (guardianMode === 'new' && form.guardianContact && !/^9\d{9}$/.test(form.guardianContact)) {
-      Alert.alert(t('newGuardian'), t('enterValidMobile')); return;
+      AppAlert.warning(t('newGuardian'), t('enterValidMobile')); return;
     }
     if (['existing', 'new'].includes(guardianMode) && !guardianApprovalConfirmed) {
-      Alert.alert(t('confirmGuardianTitle'), t('confirmGuardianBody')); return;
+      AppAlert.warning(t('confirmGuardianTitle'), t('confirmGuardianBody')); return;
     }
     void submitEnrollment();
   }
@@ -253,7 +251,7 @@ export default function EnrollNewResident({ navigation, session }) {
     setCreatedResident(resident);
     setPendingStage(stage);
     void refresh?.();
-    Alert.alert(t('photoNotUploadedTitle'), `${t('photoNotUploadedBody', { name: resident.full_name || t('theResident') })}\n\n${errorText(err)}`);
+    AppAlert.error(t('photoNotUploadedTitle'), `${t('photoNotUploadedBody', { name: resident.full_name || t('theResident') })}\n\n${errorText(err)}`);
   }
 
   // Photo stored → issue the QR card → confirmation. Nothing here runs
@@ -274,7 +272,7 @@ export default function EnrollNewResident({ navigation, session }) {
     await generateQrForResident(resident.id);
     void refresh?.();
     setStep(3);
-    if (notice) Alert.alert(t('residentSaved'), notice);
+    if (notice) AppAlert.success(t('residentSaved'), notice);
   }
 
   async function retryPhotoUpload() {
@@ -332,7 +330,7 @@ export default function EnrollNewResident({ navigation, session }) {
           relationship: err.relationship,
         }, err.photoUrl, err.message);
       } else {
-        Alert.alert(t('registrationFailed'), errorText(err));
+        AppAlert.error(t('registrationFailed'), errorText(err));
       }
     } finally {
       setLoading(false);
@@ -343,7 +341,7 @@ export default function EnrollNewResident({ navigation, session }) {
     if (savingQr || !createdQr?.publicScanUrl) return;
     setSavingQr(true);
     try { await exportQrCard(qrRef, { photoUrl: createdResident?.photoUrl }); }
-    catch (err) { Alert.alert(t('couldNotSaveQr'), err.message); }
+    catch (err) { AppAlert.error(t('couldNotSaveQr'), err.message); }
     finally { setSavingQr(false); }
   }
 

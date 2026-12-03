@@ -8,7 +8,7 @@ import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import BrandHeader from "../../components/BrandHeader";
 import { Greeting } from "../../components/DashboardParts";
-import { ActionButton, Chip, EmptyState, InfoLine, SectionHeader, TONES, observationTone, stageTone } from "../../components/CaseParts";
+import { ActionButton, Chip, EmptyState, InfoLine, SectionHeader, TONES, observationTone, stageTone, StatStrip } from "../../components/CaseParts";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ObservationActions from "../../components/ObservationActions";
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -47,6 +47,10 @@ export default function HomeScreen({ navigation }) {
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <Greeting name={account.fullName} role={t('roleGuardian')} />
         <ActivePublicRequestBanner navigation={navigation} ownerId={account.id} />
+        <StatStrip items={[
+          { label: t('tileInMyCare'), icon: 'heart', count: myWards.length, tone: 'info', onPress: () => navigation.navigate('ResidentScreen') },
+          { label: t('tileOpenRequests'), icon: 'bell', count: myAlerts.length, tone: 'danger', onPress: () => navigation.navigate('AlertScreen') },
+        ]} />
 
         {/* Calling is one tap away; EmergencyHelp still asks to confirm before dialing. */}
         <View style={styles.callRow}>

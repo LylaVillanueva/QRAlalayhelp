@@ -3,7 +3,7 @@
 // registered before the rule keep working; a photo is requested the next
 // time their details are edited or a new QR card is issued.
 export const RESIDENT_PHOTO_REQUIRED = 'RESIDENT_PHOTO_REQUIRED';
-export const RESIDENT_PHOTO_REQUIRED_MESSAGE = 'Please add a resident photo to continue.';
+export const RESIDENT_PHOTO_REQUIRED_MESSAGE = 'Please add a care recipient photo to continue.';
 export const RESIDENT_PHOTO_NOT_STORED = 'RESIDENT_PHOTO_NOT_STORED';
 export const RESIDENT_PHOTO_NOT_STORED_MESSAGE = 'The photo did not finish uploading. Please try again.';
 export const RESIDENT_PHOTO_CONSENT_REQUIRED = 'RESIDENT_PHOTO_CONSENT_REQUIRED';
