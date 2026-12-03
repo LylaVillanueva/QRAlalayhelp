@@ -15,9 +15,9 @@ insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_acti
 insert into qralalay.residents(id,barangay_id,full_name,created_by)
 values ('f3400000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Resident','f3300000-0000-4000-8000-000000000001');
 insert into qralalay.barangay_contacts(id,barangay_id,label,phone,availability,is_primary,is_active,verified_by,verified_at) values
- ('f3500000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','Confirmed test contact','TEST-PHONE-206-VERIFIED','Test office hours',true,true,'f3300000-0000-4000-8000-000000000001',now()),
- ('f3500000-0000-4000-8000-000000000002','f3200000-0000-4000-8000-000000000001','Unverified test contact','TEST-PHONE-206-UNVERIFIED',null,false,false,null,null),
- ('f3500000-0000-4000-8000-000000000003','f3200000-0000-4000-8000-000000000002','Other barangay contact','TEST-PHONE-OTHER-BARANGAY',null,true,true,'f3300000-0000-4000-8000-000000000003',now());
+ ('f3500000-0000-4000-8000-000000000001','f3200000-0000-4000-8000-000000000001','Confirmed test contact','+639000000001','Test office hours',true,true,'f3300000-0000-4000-8000-000000000001',now()),
+ ('f3500000-0000-4000-8000-000000000002','f3200000-0000-4000-8000-000000000001','Unverified test contact','+639000000002',null,false,false,null,null),
+ ('f3500000-0000-4000-8000-000000000003','f3200000-0000-4000-8000-000000000002','Other barangay contact','+639000000003',null,true,true,'f3300000-0000-4000-8000-000000000003',now());
 
 select ok(has_function_privilege('anon','public.list_public_study_area_contacts()','execute'),
  'anonymous website visitors can request the intentionally public study-area contacts');
@@ -28,9 +28,9 @@ select ok(not has_function_privilege('service_role','public.list_public_study_ar
 set local role anon;
 select is((select count(*)::integer from public.list_public_study_area_contacts()),1,
  'only the single active and verified Barangay 206 contact is public');
-select ok((select barangay_name='Barangay 206' and phone='TEST-PHONE-206-VERIFIED' and label='Confirmed test contact'
+select ok((select barangay_name='Barangay 206' and phone='+639000000001' and label='Confirmed test contact'
  from public.list_public_study_area_contacts()),'the website receives only the approved contact fields');
-select ok(not exists(select 1 from public.list_public_study_area_contacts() where phone in ('TEST-PHONE-206-UNVERIFIED','TEST-PHONE-OTHER-BARANGAY')),
+select ok(not exists(select 1 from public.list_public_study_area_contacts() where phone in ('+639000000002','+639000000003')),
  'unverified and other-barangay contacts are hidden');
 reset role;
 
