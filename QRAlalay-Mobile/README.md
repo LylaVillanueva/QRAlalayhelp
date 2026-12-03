@@ -10,9 +10,10 @@ published at https://www.qralalay.app).
 
 ## Run on a phone
 
-Requires Node.js 22.13 or newer and **Expo Go for SDK 57** on the phone (the
-Play Store version may be newer; install the SDK 57 build from
-https://expo.dev/go?sdkVersion=57&platform=android&device=true).
+Requires Node.js 22.13 or newer. Expo Go can run the application flows, but it
+does not include MapLibre Native; the location card keeps its requester list,
+coordinates, and directions fallback there. The interactive map requires a
+custom EAS/native build that includes MapLibre.
 
 ```sh
 npm install
@@ -29,12 +30,19 @@ Local configuration lives in `.env` (ignored by Git; see `.env.example`):
 EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
 EXPO_PUBLIC_BACKEND_MODE=supabase
+EXPO_PUBLIC_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
 ```
 
 Only the publishable key belongs here; Expo puts `EXPO_PUBLIC_*` values into
 the app bundle. Without `EXPO_PUBLIC_BACKEND_MODE=supabase` the app uses the
 legacy Express API at `EXPO_PUBLIC_API_BASE_URL`, which is kept until its
 retirement is approved.
+
+The interactive case map uses MapLibre Native with the public OpenFreeMap
+style. It requires no map API key, registration, or billing card. OpenStreetMap
+and OpenMapTiles attribution is displayed in the map card. OpenFreeMap is an
+as-is public service without an availability guarantee; if its tiles fail, the
+location details and external directions remain available.
 
 ## Folder structure
 

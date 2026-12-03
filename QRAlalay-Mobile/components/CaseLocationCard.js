@@ -1,46 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import Text from './AppText';
 import { colors, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
+const {
+  OPENFREEMAP_ATTRIBUTION,
+  boundsForLocations,
+  coordinatesForMap,
+  directionsUrlForLocation,
+  hasUsableCoordinates,
+  locationKey,
+  locationState,
+  resolveMapStyleUrl,
+} = require('./locationMapUtils');
 
-const NativeMap = Platform.OS === 'web' ? null : require('react-native-maps').default;
-const NativeMarker = Platform.OS === 'web' ? null : require('react-native-maps').Marker;
-
-const STALE_AFTER_MS = 2 * 60 * 1000;
-
-function hasCoordinates(location) {
-  return location?.latitude != null && location?.longitude != null
-    && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
+let MapLibre = null;
+if (Platform.OS !== 'web' && Constants.appOwnership !== 'expo') {
+  try { MapLibre = require('@maplibre/maplibre-react-native'); } catch { /* Expo Go and unlinked preview clients keep the list fallback. */ }
 }
-
-function locationKey(location) {
-  if (location?.source === 'scan') return 'scan';
-  return location?.requesterNumber == null ? 'requester-unavailable' : `requester-${location.requesterNumber}`;
-}
-
-function locationState(location) {
-  const pointState = String(location?.locationStatus || '').toLowerCase();
-  if (pointState === 'historical') return 'historical';
-  if (pointState === 'last_known') return 'last_known';
-  const value = String(location?.state || '').toLowerCase();
-  if (value === 'stopped' || value === 'expired' || value === 'closed') return 'stopped';
-  if (value === 'stale' || value === 'active' || value === 'live') {
-    if (!hasCoordinates(location)) return 'unavailable';
-    const lastSharedAt = location.lastSharedAt ? Date.parse(location.lastSharedAt) : NaN;
-    if (!Number.isFinite(lastSharedAt)) return 'unavailable';
-    const age = Date.now() - lastSharedAt;
-    if (age >= 30 * 60 * 1000) return 'stopped';
-    if (value === 'stale' || age > STALE_AFTER_MS) return 'stale';
-    return 'live';
-  }
-  return 'unavailable';
-}
-
-function hasUsableCoordinates(location) {
-  return hasCoordinates(location) && (location?.source === 'scan' || ['live', 'stale', 'last_known', 'historical'].includes(locationState(location)));
-}
+const NativeMap = MapLibre?.Map;
+const NativeCamera = MapLibre?.Camera;
+const NativeMarker = MapLibre?.Marker;
+const MAP_STYLE_URL = resolveMapStyleUrl(process.env.EXPO_PUBLIC_MAP_STYLE_URL);
+const MAP_LOAD_TIMEOUT_MS = 15000;
 
 function stateLabel(location) {
   if (location?.source === 'scan') return 'QR scan location · not live';
@@ -86,15 +70,55 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [loading, setLoading] = useState(true);
   const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mapRetry, setMapRetry] = useState(0);
   const lastGeocode = useRef(null);
-  const mapRef = useRef(null);
+  const cameraRef = useRef(null);
+  const mapLoadTimer = useRef(null);
   const lastFitSignature = useRef('');
+
+  function clearMapLoadTimer() {
+    if (mapLoadTimer.current) clearTimeout(mapLoadTimer.current);
+    mapLoadTimer.current = null;
+  }
+
+  function startMapLoadTimer() {
+    clearMapLoadTimer();
+    mapLoadTimer.current = setTimeout(() => {
+      mapLoadTimer.current = null;
+      setMapReady(false);
+      setMapUnavailable(true);
+    }, MAP_LOAD_TIMEOUT_MS);
+  }
+
+  function finishMapLoad() {
+    clearMapLoadTimer();
+    setMapReady(true);
+    setMapUnavailable(false);
+  }
+
+  function failMapLoad() {
+    clearMapLoadTimer();
+    setMapReady(false);
+    setMapUnavailable(true);
+  }
+
+  function retryMap() {
+    clearMapLoadTimer();
+    lastFitSignature.current = '';
+    setMapReady(false);
+    setMapUnavailable(false);
+    setMapRetry((value) => value + 1);
+  }
 
   useEffect(() => {
     setLocations([]);
     setSelectedKey(null);
     setMapReady(false);
+    setMapUnavailable(false);
+    clearMapLoadTimer();
     lastFitSignature.current = '';
+    return clearMapLoadTimer;
   }, [alert.id]);
 
   useEffect(() => {
@@ -164,22 +188,31 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const selectedHasCoordinates = hasUsableCoordinates(selectedLocation);
 
   useEffect(() => {
-    if (!mapReady || !mapRef.current || !mapLocations.length || markerSignature === lastFitSignature.current) return;
+    if (!NativeMap || !NativeCamera || !NativeMarker || !mapLocations.length || mapUnavailable) {
+      clearMapLoadTimer();
+      return undefined;
+    }
+    startMapLoadTimer();
+    return clearMapLoadTimer;
+  }, [alert.id, mapLocations.length, mapRetry, mapUnavailable]);
+
+  useEffect(() => {
+    if (!mapReady || !cameraRef.current || !mapLocations.length || markerSignature === lastFitSignature.current) return;
     lastFitSignature.current = markerSignature;
-    if (mapLocations.length > 1 && mapRef.current.fitToCoordinates) {
-      mapRef.current.fitToCoordinates(mapLocations.map((location) => ({
-        latitude: Number(location.latitude), longitude: Number(location.longitude),
-      })), { edgePadding: { top: 36, right: 36, bottom: 36, left: 36 }, animated: true });
-    } else if (mapRef.current.animateToRegion) {
-      const only = mapLocations[0];
-      mapRef.current.animateToRegion({ latitude: Number(only.latitude), longitude: Number(only.longitude), latitudeDelta: 0.004, longitudeDelta: 0.004 }, 350);
+    if (mapLocations.length > 1) {
+      const bounds = boundsForLocations(mapLocations);
+      if (bounds) cameraRef.current.fitBounds(bounds, { padding: { top: 36, right: 36, bottom: 36, left: 36 }, duration: 350 });
+    } else {
+      const center = coordinatesForMap(mapLocations[0]);
+      if (center) cameraRef.current.easeTo({ center, zoom: 15, duration: 350 });
     }
   }, [mapReady, markerSignature, mapLocations]);
 
   useEffect(() => {
-    if (!selectedKey || !selectedHasCoordinates || !mapRef.current?.animateToRegion) return;
-    mapRef.current.animateToRegion({ latitude: Number(selectedLocation.latitude), longitude: Number(selectedLocation.longitude), latitudeDelta: 0.004, longitudeDelta: 0.004 }, 350);
-  }, [selectedKey, selectedHasCoordinates, selectedLocation?.latitude, selectedLocation?.longitude]);
+    if (!selectedKey || !mapReady || !selectedHasCoordinates || !cameraRef.current) return;
+    const center = coordinatesForMap(selectedLocation);
+    if (center) cameraRef.current.easeTo({ center, zoom: 15, duration: 350 });
+  }, [selectedKey, mapReady, selectedHasCoordinates, selectedLocation?.latitude, selectedLocation?.longitude]);
 
   useEffect(() => {
     let active = true;
@@ -218,8 +251,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   }
 
   async function directions() {
-    if (!selectedHasCoordinates) return;
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${selectedLocation.latitude},${selectedLocation.longitude}`;
+    const url = directionsUrlForLocation(selectedLocation);
+    if (!url) return;
     try { await Linking.openURL(url); }
     catch { Alert.alert('Could not open directions', 'Copy the displayed coordinates into a navigation app.'); }
   }
@@ -233,31 +266,53 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     </View>
     <Text style={styles.disclaimer}>Pins show a consenting bystander’s device location. They are not confirmed resident locations and may differ from where the resident is.</Text>
 
-    {NativeMap && mapLocations.length > 0 ? <NativeMap
-      key={`case-location-map-${alert.id}`}
-      ref={mapRef}
+    {mapLocations.length > 0 && (!NativeMap || !NativeCamera || !NativeMarker) ? <View style={styles.mapFallback}>
+      <Text style={styles.mapFallbackTitle}>Map preview unavailable</Text>
+      <Text style={styles.meta}>Install QRAlalay’s native Android or iOS build to view the interactive map. The location list, coordinates and directions remain available here.</Text>
+    </View> : null}
+    {mapLocations.length > 0 && NativeMap && NativeCamera && NativeMarker && mapUnavailable ? <View style={styles.mapFallback}>
+      <Text style={styles.mapFallbackTitle}>Map tiles are unavailable</Text>
+      <Text style={styles.meta}>The saved locations remain available below. Retry the map when network access is available.</Text>
+      <TouchableOpacity style={styles.retryButton} accessibilityRole="button" onPress={retryMap}>
+        <Text style={styles.buttonText}>Retry map</Text>
+      </TouchableOpacity>
+    </View> : null}
+    {mapLocations.length > 0 && NativeMap && NativeCamera && NativeMarker && !mapUnavailable ? <NativeMap
+      key={`case-location-map-${alert.id}-${mapRetry}`}
       style={styles.map}
-      initialRegion={{ latitude: Number(latestLocation.latitude), longitude: Number(latestLocation.longitude), latitudeDelta: 0.012, longitudeDelta: 0.012 }}
-      onMapReady={() => setMapReady(true)}
-      accessibilityLabel="Map of locations shared by assistance requesters">
+      mapStyle={MAP_STYLE_URL}
+      attribution
+      attributionPosition={{ bottom: 8, right: 8 }}
+      logo={false}
+      onWillStartLoadingMap={startMapLoadTimer}
+      onDidFinishLoadingMap={finishMapLoad}
+      onDidFinishRenderingMapFully={finishMapLoad}
+      onDidFailLoadingMap={failMapLoad}>
+      <NativeCamera
+        ref={cameraRef}
+        initialViewState={{ center: coordinatesForMap(latestLocation), zoom: 13 }}
+      />
       {mapLocations.map((location) => {
         const state = locationState(location);
         const selected = locationKey(location) === locationKey(selectedLocation);
-        const pinColor = location.source === 'scan' || ['last_known', 'historical'].includes(state) ? colors.textSecondary
+        const markerColor = location.source === 'scan' || ['last_known', 'historical'].includes(state) ? colors.textSecondary
           : state === 'live' ? colors.successInk : colors.warningInk;
+        const markerNumber = location.source === 'scan' ? 'S' : (location.requesterNumber ?? '•');
         return <NativeMarker
           key={locationKey(location)}
-          coordinate={{ latitude: Number(location.latitude), longitude: Number(location.longitude) }}
-          title={location.source === 'scan' ? 'Initial QR scan · bystander device' : `${requesterTitle(location)} · bystander device`}
-          description={`${stateLabel(location)}${location.accuracyMeters != null ? ` · about ${Math.round(location.accuracyMeters)} m accuracy` : ''}`}
-          pinColor={pinColor}
+          id={locationKey(location)}
+          lngLat={coordinatesForMap(location)}
+          selected={selected}
           onPress={() => selectLocation(location)}
-          accessibilityLabel={`${requesterTitle(location)}, ${stateLabel(location)}`}
-          tracksViewChanges={false}
-          zIndex={selected ? 2 : 1}
-        />;
+          accessibilityRole="button"
+          accessibilityLabel={`${requesterTitle(location)}, ${stateLabel(location)}`}>
+          <View style={[styles.marker, { backgroundColor: markerColor }, selected && styles.markerSelected]}>
+            <Text style={styles.markerNumber}>{markerNumber}</Text>
+          </View>
+        </NativeMarker>;
       })}
     </NativeMap> : null}
+    {mapLocations.length > 0 && <Text style={styles.mapAttribution}>{OPENFREEMAP_ATTRIBUTION}</Text>}
 
     {allowRequesterLocations && <View style={styles.requesterList}>
       {sessionLocations.map((location) => {
@@ -337,6 +392,16 @@ const styles = StyleSheet.create({
   statusMuted: { color: colors.textSecondary },
   disclaimer: { fontSize: typography.caption, color: colors.textSecondary, lineHeight: Math.ceil(typography.caption * 1.5) },
   map: { height: 220, borderRadius: 12, overflow: 'hidden' },
+  mapFallback: { minHeight: 110, justifyContent: 'center', alignItems: 'center', gap: 6, padding: 12,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
+  mapFallbackTitle: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
+  retryButton: { minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 10,
+    backgroundColor: colors.primarySoft, paddingHorizontal: 14, marginTop: 4 },
+  mapAttribution: { fontSize: 10, lineHeight: 14, color: colors.textSecondary, textAlign: 'right' },
+  marker: { minWidth: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  markerSelected: { borderColor: colors.primary, borderWidth: 3, transform: [{ scale: 1.12 }] },
+  markerNumber: { color: colors.surface, fontSize: 12, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
   requesterList: { gap: 6 },
   requesterRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
     padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.surface },

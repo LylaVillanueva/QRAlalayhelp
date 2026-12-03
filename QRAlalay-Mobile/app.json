@@ -7,6 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/qralalay-icon.png",
     "userInterfaceStyle": "light",
+    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
     },
@@ -35,6 +36,7 @@
       "expo-font",
       "expo-secure-store",
       "expo-notifications",
+      "@maplibre/maplibre-react-native",
       [
         "expo-camera",
         {
