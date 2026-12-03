@@ -28,6 +28,10 @@ insert into storage.objects(bucket_id,name,metadata) values ('profile-photos',
   '{"mimetype":"image/jpeg","size":2048}'::jsonb);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
+select public.record_resident_photo_consent(
+  '84000000-0000-4000-8000-000000000001',
+  'residents/84000000-0000-4000-8000-000000000001/88000000-0000-4000-8000-000000000002.jpg',
+  'resident','in_person_verbal','resident-photo-consent-v1',true,true);
 select is((select profile_id from public.get_my_profile()),'83000000-0000-4000-8000-000000000001'::uuid,'Auth resolves the caller to their linked active profile');
 select ok(set_config('qralalay.test_resident_id', public.create_resident_with_birth_date(
   'Synthetic DOB Resident',null,null,null,null,null,false,null,date '1990-04-03')::text,true) <> '',
