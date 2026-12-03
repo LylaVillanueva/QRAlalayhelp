@@ -143,13 +143,15 @@ select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001'
 select ok(public.close_assistance_case('86000000-0000-4000-8000-000000000001','Synthetic official closure',3),
   'official closure succeeds only after the required responder report and independent safety observations');
 select is((select reviewed_by::text||'|'||reviewer_name||'|'||(reviewed_at is not null)::text
-  from public.get_case_report_details('86000000-0000-4000-8000-000000000001')),
+  from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where report_id=current_setting('qralalay.test_revision_id')::uuid),
   '83000000-0000-4000-8000-000000000001|Synthetic Official|true',
   'an authorized official can see who reviewed the report and when review was recorded');
 
 reset role;
 select is((select reviewed_by::text||'|'||(reviewed_at is not null)::text
-  from qralalay.case_reports where case_id='86000000-0000-4000-8000-000000000001'),
+  from qralalay.case_reports where case_id='86000000-0000-4000-8000-000000000001'
+    and id=current_setting('qralalay.test_revision_id')::uuid),
   '83000000-0000-4000-8000-000000000001|true',
   'official closure records review on the responder report separately');
 select is((select status from qralalay.case_assignments
