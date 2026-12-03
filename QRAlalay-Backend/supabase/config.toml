@@ -466,5 +466,10 @@ verify_jwt = false
 [functions.location-share]
 verify_jwt = false
 
+# The scheduled notification worker authenticates with NOTIFICATION_WORKER_SECRET
+# in its handler. It must remain callable without a user JWT.
+[functions.notification-worker]
+verify_jwt = false
+
 [functions.resolve-resident-qr]
 verify_jwt = true

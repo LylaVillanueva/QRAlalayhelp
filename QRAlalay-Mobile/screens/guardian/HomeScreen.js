@@ -15,7 +15,7 @@ import { typeStyles } from '../../constants/auditTypes';
 import ActivePublicRequestBanner from '../../components/ActivePublicRequestBanner';
 
 export default function HomeScreen({ navigation }) {
-  const { alerts, users, residents, account, myPhotoUrl } = useAppData();
+  const { alerts, users, residents, account, myPhotoUrl, notifications = [] } = useAppData();
 
   const guardianAccount = useMemo(() => users.find((user) => user.id === account.id), [users, account.id]);
   const wardIds = guardianAccount?.wardIds || [];
@@ -31,7 +31,10 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader actions={[{ icon: 'bell', label: 'Assistance requests', onPress: () => navigation.navigate('AlertScreen'), badge: myAlerts.length }]} />
+      <BrandHeader actions={[
+        { icon: 'bell', label: 'Assistance requests', onPress: () => navigation.navigate('AlertScreen'), badge: myAlerts.length },
+        { icon: 'inbox', label: 'Notifications', onPress: () => navigation.navigate('NotificationInbox'), badge: notifications.filter((item) => !item.readAt).length },
+      ]} />
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <Greeting name={account.fullName} role="Guardian" />

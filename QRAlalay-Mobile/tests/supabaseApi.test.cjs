@@ -88,6 +88,35 @@ test('case location is retrieved only through the authorized case RPC', async ()
   assert.deepEqual(mock.calls[0], { rpc: 'get_case_live_location', args: { p_case_id: 'case-1' } });
 });
 
+test('submitted case reports load every persisted submission with attribution and review status', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [
+      { report_id: 'report-new', case_id: 'case-1', assignment_id: 'assignment-1', submitted_by: 'responder-1',
+        responder_name: 'Synthetic Responder', actions_taken: 'Reason for assistance: Fell\nProvided support',
+        resident_condition: 'Calm and responsive', outcome: 'assisted_independently', handover_details: null,
+        submitted_at: '2026-12-03T01:00:00Z', reviewed_by: null, reviewer_name: null, reviewed_at: null },
+      { report_id: 'report-old', case_id: 'case-1', assignment_id: 'assignment-1', submitted_by: 'responder-1',
+        responder_name: 'Synthetic Responder', actions_taken: 'Earlier submission', resident_condition: 'Other',
+        outcome: 'referred', handover_details: 'Synthetic service handover', submitted_at: '2026-12-02T01:00:00Z',
+        reviewed_by: 'official-1', reviewer_name: null, reviewed_at: '2026-12-02T02:00:00Z' },
+    ], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.getCaseReports('case-1'), [
+    { id: 'report-new', caseId: 'case-1', assignmentId: 'assignment-1', submittedBy: 'responder-1',
+      responderName: 'Synthetic Responder', actionsTaken: 'Reason for assistance: Fell\nProvided support',
+      residentCondition: 'Calm and responsive', outcome: 'assisted_independently', handoverDetails: null,
+      submittedAt: '2026-12-03T01:00:00Z', reviewedBy: null, reviewerName: null, reviewedAt: null },
+    { id: 'report-old', caseId: 'case-1', assignmentId: 'assignment-1', submittedBy: 'responder-1',
+      responderName: 'Synthetic Responder', actionsTaken: 'Earlier submission', residentCondition: 'Other',
+      outcome: 'referred', handoverDetails: 'Synthetic service handover', submittedAt: '2026-12-02T01:00:00Z',
+      reviewedBy: 'official-1', reviewerName: null, reviewedAt: '2026-12-02T02:00:00Z' },
+  ]);
+  assert.deepEqual(mock.calls, [{ rpc: 'get_case_report_details', args: { p_case_id: 'case-1' } }]);
+});
+
 test('requester locations use the role-scoped RPC and map only display fields', async () => {
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
@@ -251,6 +280,29 @@ test('barangay contact adapter uses scoped list, save, and official confirmation
     ['save_barangay_contact', { p_contact_id: null, p_label: 'Barangay Hotline', p_phone: '+639171234567', p_availability: null, p_is_primary: true }],
     ['verify_barangay_contact', { p_contact_id: 'contact-1', p_confirmed: true }],
   ]);
+});
+
+test('notification inbox adapter reads only the authenticated profile and marks its own item read', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    if (name === 'list_my_notifications') return { data: [{
+      notification_id: 'notification-1', case_id: 'case-1', event_id: 'event-1',
+      event_type: 'case_report_submitted', created_at: '2026-12-03T00:00:00Z', read_at: null,
+    }], error: null };
+    return { data: true, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.listMyNotifications(500), [{
+    id: 'notification-1', caseId: 'case-1', eventId: 'event-1', eventType: 'case_report_submitted',
+    createdAt: '2026-12-03T00:00:00Z', readAt: null,
+  }]);
+  assert.equal(await supabaseApi.markMyNotificationRead('notification-1'), true);
+  assert.deepEqual(mock.calls.filter((call) => call.rpc).map(({ rpc, args }) => [rpc, args]), [
+    ['list_my_notifications', { p_limit: 100 }],
+    ['mark_my_notification_read', { p_notification_id: 'notification-1' }],
+  ]);
+  await assert.rejects(() => supabaseApi.markMyNotificationRead(''), /Choose a notification/);
 });
 
 test('printable QR card includes the QR image but omits resident personal information', async () => {

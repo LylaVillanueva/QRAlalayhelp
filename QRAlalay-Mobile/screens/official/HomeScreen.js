@@ -31,7 +31,7 @@ function getStatusMessage(alert) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { alerts, residents, users, auditLogs, account, myPhotoUrl } = useAppData();
+  const { alerts, residents, users, auditLogs, account, myPhotoUrl, notifications = [] } = useAppData();
 
   const counts = useMemo(() => ({
     active: alerts.filter((a) => a.status !== 'closed').length,
@@ -57,6 +57,7 @@ export default function HomeScreen({ navigation }) {
       <BrandHeader actions={[
         { icon: 'clipboard-list', label: 'Audit log', onPress: () => navigation.navigate('AuditLogScreen') },
         { icon: 'bell', label: 'Assistance requests', onPress: openAlerts, badge: counts.active },
+        { icon: 'inbox', label: 'Notifications', onPress: () => navigation.navigate('NotificationInbox'), badge: notifications.filter((item) => !item.readAt).length },
       ]} />
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>

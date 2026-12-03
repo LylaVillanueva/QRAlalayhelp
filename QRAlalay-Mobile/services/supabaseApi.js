@@ -468,6 +468,23 @@ export const supabaseApi = {
     return rpc('verify_barangay_contact', { p_contact_id: contactId, p_confirmed: Boolean(confirmed) });
   },
 
+  async listMyNotifications(limit = 100) {
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 100;
+    return rows(await rpc('list_my_notifications', { p_limit: safeLimit })).map((row) => ({
+      id: row.notification_id,
+      caseId: row.case_id || null,
+      eventId: row.event_id,
+      eventType: row.event_type,
+      createdAt: row.created_at,
+      readAt: row.read_at || null,
+    }));
+  },
+
+  async markMyNotificationRead(notificationId) {
+    if (typeof notificationId !== 'string' || !notificationId) throw new Error('Choose a notification to mark as read.');
+    return rpc('mark_my_notification_read', { p_notification_id: notificationId });
+  },
+
   async listResidents() {
     return (await signPhotoRows(await rpc('list_accessible_residents_with_photos'))).map(mapResident);
   },
@@ -526,6 +543,25 @@ export const supabaseApi = {
     // The detail RPC intentionally omits assignment identity. Merge the
     // authorized case-list row so accept/decline can send its assignment ID.
     return mapCase({ ...row, ...detail, assigned_responder_photo_url: row?.assigned_responder_photo_url || detail.assigned_responder_photo_url });
+  },
+
+  async getCaseReports(caseId) {
+    if (!caseId) throw new Error('Choose a case before viewing its report.');
+    return rows(await rpc('get_case_report_details', { p_case_id: caseId })).map((row) => ({
+      id: row.report_id,
+      caseId: row.case_id,
+      assignmentId: row.assignment_id,
+      submittedBy: row.submitted_by,
+      responderName: row.responder_name || 'Assigned responder',
+      actionsTaken: row.actions_taken,
+      residentCondition: row.resident_condition,
+      outcome: row.outcome,
+      handoverDetails: row.handover_details || null,
+      submittedAt: row.submitted_at,
+      reviewedBy: row.reviewed_by || null,
+      reviewerName: row.reviewer_name || null,
+      reviewedAt: row.reviewed_at || null,
+    }));
   },
 
   async getCaseLiveLocation(caseId) {

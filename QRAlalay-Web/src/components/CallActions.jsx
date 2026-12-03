@@ -7,7 +7,7 @@ function telHref(phone) {
 
 // Call Barangay (only a barangay-confirmed number, never a guess) and Call 911.
 // Tapping opens the phone's dialer, which asks before placing the call.
-export default function CallActions({ contacts, showBarangay = true, heading = true }) {
+export default function CallActions({ contacts, contactLoadFailed = false, showBarangay = true, heading = true }) {
   const { t } = useI18n();
   // The public view orders confirmed contacts primary-first; show that one.
   const contact = (contacts || []).find((item) => item?.phone);
@@ -22,7 +22,7 @@ export default function CallActions({ contacts, showBarangay = true, heading = t
             <span className="call-button__detail">{contact.label} · {contact.phone}{contact.availability ? ` · ${contact.availability}` : ''}</span>
           </span>
         </a>
-      ) : contacts !== undefined && <p className="helper-text">{t('noBarangayContact')}</p>)}
+      ) : contacts !== undefined && <p className="helper-text">{contactLoadFailed ? t('barangayContactLoadError') : t('noBarangayContact')}</p>)}
       <a className="button button--danger call-button" href="tel:911">
         <Icon name="phone" />
         <span className="call-button__text">

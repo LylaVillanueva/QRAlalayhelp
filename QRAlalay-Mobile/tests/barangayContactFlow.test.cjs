@@ -34,3 +34,13 @@ test('public QR help only displays backend-provided confirmed contacts and keeps
   assert.match(screen, /Call 911/);
   assert.match(publicView, /bc\.is_active and bc\.verified_by is not null and bc\.verified_at is not null/);
 });
+
+test('unauthenticated public emergency help opens only saved verified local numbers or the independent 911 dialer', () => {
+  const screen = read('../screens/shared/PublicEmergencyHelpScreen.js');
+  assert.match(screen, /readLastVerifiedContacts/);
+  assert.match(screen, /Call Barangay/);
+  assert.match(screen, /Call 911/);
+  assert.match(screen, /Linking\.openURL\(url\)/);
+  assert.match(screen, /last saved confirmed public number/);
+  assert.match(screen, /No confirmed barangay number is saved/);
+});

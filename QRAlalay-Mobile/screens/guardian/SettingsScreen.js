@@ -63,6 +63,8 @@ export default function SettingsScreen({ navigation, setSession }) {
         </Section>
 
         <Section compact title={t('helpSupport')}>
+          <LinkRow compact icon="inbox" label="Notification inbox" onPress={() => navigation.navigate('NotificationInbox')} />
+          <Divider />
           <LinkRow compact icon="phone" label={t('barangayContactNumber')} onPress={() => navigation.navigate('EmergencyHelp')} />
         </Section>
 

@@ -8,7 +8,7 @@ function configuration() {
   if (!FUNCTIONS_URL || !SUPABASE_ANON_KEY) {
     throw new Error('The public QR service is not configured.');
   }
-  return { functionsUrl: FUNCTIONS_URL, anonKey: SUPABASE_ANON_KEY };
+  return { functionsUrl: FUNCTIONS_URL, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY };
 }
 
 async function invoke(name, body) {
@@ -31,6 +31,20 @@ async function invoke(name, body) {
     throw error;
   }
   return json?.data;
+}
+
+async function publicRpc(name, body = {}) {
+  const { supabaseUrl, anonKey } = configuration();
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('The public barangay contact could not be loaded.');
+  const rows = await response.json().catch(() => null);
+  if (!Array.isArray(rows)) throw new Error('The public barangay contact response was invalid.');
+  return rows;
 }
 
 function randomCapability() {
@@ -106,6 +120,16 @@ async function clearPublicRequestByCapability(requestToken) {
 
 export const api = {
   getPublicQrView: (token) => invoke('public-qr-view', { token }),
+  async getPublicBarangayContacts() {
+    return publicRpc('list_public_study_area_contacts').then((rows) => rows.map((row) => ({
+      id: row.contact_id,
+      label: row.label,
+      phone: row.phone,
+      availability: row.availability || '',
+      verifiedAt: row.verified_at,
+      barangayName: row.barangay_name,
+    })));
+  },
 
   async getSavedPublicRequest(token) {
     const saved = await savedCapabilitiesFor(token);

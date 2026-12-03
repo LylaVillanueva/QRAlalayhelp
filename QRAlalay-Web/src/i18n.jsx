@@ -28,6 +28,7 @@ const STRINGS = {
     callBarangay: 'Call Barangay',
     needHelpNow: 'Need immediate help?',
     noBarangayContact: 'This barangay has not published a confirmed contact number yet. Call 911 if anyone is in immediate danger.',
+    barangayContactLoadError: 'Barangay contact information could not be loaded. Call 911 if anyone is in immediate danger.',
 
     loadingTitle: 'Checking the card…',
     loadingBody: 'Please wait a moment.',
@@ -140,6 +141,7 @@ const STRINGS = {
     callBarangay: 'Tumawag sa Barangay',
     needHelpNow: 'Kailangan ng agarang tulong?',
     noBarangayContact: 'Wala pang kumpirmadong numero ang barangay na ito. Tumawag sa 911 kung may nasa agarang panganib.',
+    barangayContactLoadError: 'Hindi makuha ang impormasyon sa pakikipag-ugnayan sa barangay. Tumawag sa 911 kung may nasa agarang panganib.',
 
     loadingTitle: 'Sinusuri ang card…',
     loadingBody: 'Sandali lamang.',

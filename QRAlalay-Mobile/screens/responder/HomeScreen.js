@@ -14,7 +14,7 @@ import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import ActivePublicRequestBanner from '../../components/ActivePublicRequestBanner';
 
 export default function HomeScreen({ navigation }) {
-  const { alerts, account, respondToAssignment, myPhotoUrl } = useAppData();
+  const { alerts, account, respondToAssignment, myPhotoUrl, notifications = [] } = useAppData();
   const [responding, setResponding] = useState(false);
   const [declinePrompt, setDeclinePrompt] = useState(false);
 
@@ -51,7 +51,10 @@ const recentIncidents = useMemo(
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-      <BrandHeader actions={[{ icon: 'bell', label: 'My assignments', onPress: () => navigation.navigate('AlertScreen'), badge: myAssignments.length }]} />
+      <BrandHeader actions={[
+        { icon: 'bell', label: 'My assignments', onPress: () => navigation.navigate('AlertScreen'), badge: myAssignments.length },
+        { icon: 'inbox', label: 'Notifications', onPress: () => navigation.navigate('NotificationInbox'), badge: notifications.filter((item) => !item.readAt).length },
+      ]} />
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <Greeting name={account.fullName} role="Barangay Responder" />

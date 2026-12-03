@@ -27,6 +27,7 @@ export default function AlertDetails({ route, navigation }) {
   if (!alert) return <SafeAreaView style={styles.container}><Text onPress={() => navigation.goBack()}>‹ Back</Text><Text>Request not found. Return to the list and refresh.</Text></SafeAreaView>;
 
   const isAssignedResponder = Boolean(alert.responderId && account?.id === alert.responderId);
+  const reportSubmitted = Boolean(alert.report_submitted_at || alert.incidentReport);
   // Case actions are accepted by the server only after the responder accepts.
   const awaitingAcceptance = isAssignedResponder && alert.status !== 'closed' && alert.assignment_status === 'pending_acceptance' && Boolean(respondToAssignment);
   const hasAccepted = isAssignedResponder && alert.assignment_status === 'accepted';
@@ -237,8 +238,8 @@ export default function AlertDetails({ route, navigation }) {
           onSubmit={(reason) => respond('declined', reason)}
         />
 
-        {(hasAccepted || (isAssignedResponder && alert.incidentReport)) && <TouchableOpacity style={styles.summaryButton} onPress={() => navigation.navigate('IncidentReportScreen', { alertId: alert.id, resident: { photoUrl: alert.residentPhotoUrl, name: alert.residentName, id: alert.residentId } })}>
-          <Text style={styles.summaryButtonText}>{!hasAccepted ? 'View Assistance Report' : alert.incidentReport ? 'View / Update Assistance Report' : 'Submit Assistance Report'}</Text>
+        {(hasAccepted || (isAssignedResponder && reportSubmitted)) && <TouchableOpacity style={styles.summaryButton} onPress={() => navigation.navigate(reportSubmitted ? 'SubmittedIncidentReportScreen' : 'IncidentReportScreen', { alertId: alert.id, resident: { photoUrl: alert.residentPhotoUrl, name: alert.residentName, id: alert.residentId } })}>
+          <Text style={styles.summaryButtonText}>{reportSubmitted ? 'View Submitted Assistance Report' : 'Submit Assistance Report'}</Text>
         </TouchableOpacity>}
         
         {alert.officialReviewRequired && (

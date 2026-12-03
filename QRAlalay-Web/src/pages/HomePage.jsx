@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n.jsx';
+import { api } from '../services/api.js';
 import PageLayout from '../components/PageLayout.jsx';
 import CallActions from '../components/CallActions.jsx';
 import CommunityIllustration from '../components/CommunityIllustration.jsx';
@@ -10,6 +12,23 @@ import Icon from '../components/Icon.jsx';
 // No accounts, statistics or claims beyond what the system does.
 export default function HomePage() {
   const { t } = useI18n();
+  const [barangayContacts, setBarangayContacts] = useState(undefined);
+  const [contactLoadFailed, setContactLoadFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.getPublicBarangayContacts()
+      .then((contacts) => {
+        if (!active) return;
+        setBarangayContacts(contacts);
+        setContactLoadFailed(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setBarangayContacts([]);
+        setContactLoadFailed(true);
+      });
+    return () => { active = false; };
+  }, []);
   const steps = [
     { icon: 'card', title: t('howStep1Title'), body: t('howStep1') },
     { icon: 'heart', title: t('howStep2Title'), body: t('howStep2') },
@@ -53,7 +72,7 @@ export default function HomePage() {
 
       <Notice tone="info" title={t('communityTitle')}><p>{t('communityBody')}</p></Notice>
 
-      <CallActions showBarangay={false} />
+      <CallActions contacts={barangayContacts} contactLoadFailed={contactLoadFailed} />
     </PageLayout>
   );
 }

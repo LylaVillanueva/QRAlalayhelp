@@ -62,6 +62,7 @@ async function withApi(responses, run, { initialStorage = new Map(), configured 
 }
 
 function response(data) { return { data }; }
+function responseBody(body) { return { body }; }
 function requestNotFound() { return { ok: false, status: 404, body: { error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } } }; }
 
 test('public QR lookup calls the public Edge Function with the publishable key', async () => {
@@ -72,6 +73,18 @@ test('public QR lookup calls the public Edge Function with the publishable key',
     assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'opaque-qr-token' });
     assert.equal(calls[0].options.headers.apikey, 'placeholder-public-key');
     assert.equal(calls[0].options.headers.Authorization, 'Bearer placeholder-public-key');
+  });
+});
+
+test('public home can retrieve only the backend-approved study-area contact list without a QR token', async () => {
+  await withApi([responseBody([{ contact_id: 'contact-1', barangay_name: 'Barangay 206', label: 'Barangay Office',
+    phone: '+639171234567', availability: 'Office hours', verified_at: '2026-12-03T00:00:00Z' }])], async (api, calls) => {
+    assert.deepEqual(await api.getPublicBarangayContacts(), [{ id: 'contact-1', barangayName: 'Barangay 206',
+      label: 'Barangay Office', phone: '+639171234567', availability: 'Office hours', verifiedAt: '2026-12-03T00:00:00Z' }]);
+    assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/rpc/list_public_study_area_contacts');
+    assert.equal(calls[0].options.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[0].options.body), {});
+    assert.equal(calls[0].options.headers.apikey, 'placeholder-public-key');
   });
 });
 

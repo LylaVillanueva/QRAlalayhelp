@@ -1,0 +1,57 @@
+name: Scheduled QRAlalay notification delivery
+
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: qralalay-notification-worker
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check whether the worker secret is configured
+        id: worker-secret
+        env:
+          NOTIFICATION_WORKER_SECRET: ${{ secrets.NOTIFICATION_WORKER_SECRET }}
+        run: |
+          if [ -z "$NOTIFICATION_WORKER_SECRET" ]; then
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo 'Notification schedule is not active until its repository secret is configured.'
+          else
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Call the authenticated Project B worker
+        if: steps.worker-secret.outputs.configured == 'true'
+        env:
+          SUPABASE_URL: https://jmzpqfgbjigbxkuofaae.supabase.co
+          NOTIFICATION_WORKER_SECRET: ${{ secrets.NOTIFICATION_WORKER_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const secret = process.env.NOTIFICATION_WORKER_SECRET;
+          if (!secret) {
+            console.error('Notification worker secret is not configured.');
+            process.exit(1);
+          }
+          const response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/notification-worker`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-worker-secret': secret },
+            body: '{}',
+            signal: AbortSignal.timeout(60_000),
+          });
+          if (!response.ok) {
+            console.error(`Notification worker returned HTTP ${response.status}.`);
+            process.exit(1);
+          }
+          const result = await response.json().catch(() => null);
+          if (!result?.data || !Number.isInteger(result.data.sent) || !Number.isInteger(result.data.receipts)) {
+            console.error('Notification worker returned an invalid response.');
+            process.exit(1);
+          }
+          console.log(`Notification worker completed: ${result.data.sent} push attempts, ${result.data.receipts} receipt checks.`);
+          NODE

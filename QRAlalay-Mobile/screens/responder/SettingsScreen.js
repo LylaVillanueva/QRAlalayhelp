@@ -58,6 +58,10 @@ export default function SettingsScreen({ navigation, setSession }) {
 
         {pushSupported && <Section compact title={t('notifications')}>
           <ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} />
+          <LinkRow compact icon="inbox" label="Notification inbox" onPress={() => navigation.navigate('NotificationInbox')} />
+        </Section>}
+        {!pushSupported && <Section compact title={t('notifications')}>
+          <LinkRow compact icon="inbox" label="Notification inbox" onPress={() => navigation.navigate('NotificationInbox')} />
         </Section>}
 
         <Section compact title={t('accessibility')}>

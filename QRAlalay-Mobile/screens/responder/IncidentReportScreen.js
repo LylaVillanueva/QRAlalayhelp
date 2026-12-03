@@ -20,19 +20,42 @@ const OUTCOME_OPTIONS = [
   ['transferred', 'Transferred to another agency'],
 ];
 
+function initialReportFields(report) {
+  if (!report) return { nature: null, natureOther: '', actions: '', condition: null, conditionOther: '', outcome: null, handover: '' };
+  let actions = report.actionsTaken || '';
+  let nature = null;
+  let natureOther = '';
+  const reason = actions.match(/^Reason for assistance:\s*([^\r\n]*)(?:\r?\n|$)/i);
+  if (reason) {
+    const savedReason = reason[1].trim();
+    actions = actions.slice(reason[0].length).trim();
+    if (EMERGENCY_OPTIONS.includes(savedReason)) nature = savedReason;
+    else { nature = 'Other'; natureOther = savedReason; }
+  }
+  const savedCondition = report.residentCondition || '';
+  const condition = CONDITION_OPTIONS.includes(savedCondition) ? savedCondition : savedCondition ? 'Other' : null;
+  return {
+    nature, natureOther, actions,
+    condition, conditionOther: condition === 'Other' ? savedCondition : '',
+    outcome: report.outcome || null, handover: report.handoverDetails || '',
+  };
+}
+
 export default function IncidentReportScreen({ route, navigation }) {
   const resident = route.params?.resident || { name: 'Resident', id: '' };
   const alertId = route.params?.alertId;
+  const initialReport = route.params?.initialReport || null;
   const { alerts, addIncidentReport, account } = useAppData();
   const linkedAlert = alerts.find((item) => item.id === alertId);
+  const initial = initialReportFields(initialReport);
 
-  const [natureOfEmergency, setNatureOfEmergency] = useState(null);
-  const [natureOtherText, setNatureOtherText] = useState('');
-  const [actionsTaken, setActionsTaken] = useState('');
-  const [residentCondition, setResidentCondition] = useState(null);
-  const [conditionOtherText, setConditionOtherText] = useState('');
-  const [outcome, setOutcome] = useState(null);
-  const [handoverDetails, setHandoverDetails] = useState('');
+  const [natureOfEmergency, setNatureOfEmergency] = useState(initial.nature);
+  const [natureOtherText, setNatureOtherText] = useState(initial.natureOther);
+  const [actionsTaken, setActionsTaken] = useState(initial.actions);
+  const [residentCondition, setResidentCondition] = useState(initial.condition);
+  const [conditionOtherText, setConditionOtherText] = useState(initial.conditionOther);
+  const [outcome, setOutcome] = useState(initial.outcome);
+  const [handoverDetails, setHandoverDetails] = useState(initial.handover);
   const [submitting, setSubmitting] = useState(false);
 
   const natureFinal = natureOfEmergency === 'Other' ? natureOtherText.trim() : natureOfEmergency;
@@ -42,8 +65,14 @@ export default function IncidentReportScreen({ route, navigation }) {
   const readOnly = !linkedAlert || linkedAlert.responderId !== account.id || linkedAlert.assignment_status !== 'accepted'
     || ['closed', 'resolved', 'cancelled'].includes(linkedAlert.backendStatus);
   const needsHandover = ['reunited', 'referred', 'transferred'].includes(outcome);
+  const revisedActions = `Reason for assistance: ${natureFinal}\n${actionsTaken.trim()}`.trim();
+  const unchangedRevision = Boolean(initialReport)
+    && revisedActions === (initialReport.actionsTaken || '').trim()
+    && conditionFinal === initialReport.residentCondition
+    && outcome === initialReport.outcome
+    && (handoverDetails.trim() || null) === (initialReport.handoverDetails || null);
   const canSubmit = !readOnly && !!natureFinal && actionsTaken.trim() && !!conditionFinal && !!outcome
-    && (!needsHandover || handoverDetails.trim().length >= 3);
+    && (!needsHandover || handoverDetails.trim().length >= 3) && !unchangedRevision;
 
   async function handleSubmit() {
     if (!canSubmit || submitting) return;
@@ -55,7 +84,7 @@ export default function IncidentReportScreen({ route, navigation }) {
     setSubmitting(true);
     try {
       await addIncidentReport(alertId, report);
-      Alert.alert('Assistance report submitted', 'A barangay official will review it before closing the case.');
+      Alert.alert(initialReport ? 'Revised report submitted' : 'Assistance report submitted', 'A barangay official will review it before closing the case.');
       navigation.replace('AlertDetails', { alertId });
     }
     catch (err) { Alert.alert('Could not submit report', err.message); }
@@ -66,7 +95,9 @@ export default function IncidentReportScreen({ route, navigation }) {
     <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
       <BrandHeader title="Assistance report" onBack={() => navigation.goBack()} />
       <View style={styles.content}>
-        <Text style={styles.subheading}>Describe only what you observed and did</Text>
+        <Text style={styles.subheading}>{initialReport
+          ? 'Submit a changed version. Previous submissions remain in the case history.'
+          : 'Describe only what you observed and did'}</Text>
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
@@ -80,6 +111,8 @@ export default function IncidentReportScreen({ route, navigation }) {
         {linkedAlert?.incidentReport ? (
           <Text style={styles.previousNote}>Previous report: {linkedAlert.incidentReport}</Text> 
         ) : null}
+
+        {unchangedRevision && <Text style={styles.previousNote}>No changes detected. Update a field before submitting a revision.</Text>}
 
         {readOnly && <Text style={styles.previousNote}>This report is read-only. Only the responder who accepted this assignment can submit a report while the alert is open.</Text>}
         <Text style={styles.fieldLabel}>Reason for Assistance <Text style={styles.required}>*</Text></Text>
@@ -163,7 +196,7 @@ export default function IncidentReportScreen({ route, navigation }) {
           onPress={handleSubmit} 
           disabled={!canSubmit || submitting}
         >
-          <Text style={styles.submitButtonText}>{submitting ? 'Submitting...' : 'Submit Report'}</Text>
+          <Text style={styles.submitButtonText}>{submitting ? 'Submitting...' : initialReport ? 'Submit Revised Report' : 'Submit Report'}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

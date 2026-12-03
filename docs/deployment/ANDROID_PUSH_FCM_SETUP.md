@@ -1,42 +1,24 @@
-# Android push notifications (FCM) setup for QRAlalay
+# Android push setup for QRAlalay
 
-**Status (2026-11-26):** push is **not configured and has not been tested**. Until these steps are done and
-tested on a phone, do not describe push notifications as working.
+**Status (2026-12-03):** The application registers Expo push tokens for signed-in accounts and the Supabase worker handles queued sends, retry state, receipts, and invalid-device cleanup. The worker and its five-minute GitHub Actions schedule are prepared on the release-candidate branch. The schedule becomes active only after it is merged into `main` and the repository secret below is configured. Firebase/FCM credentials and a native-device delivery test are still outstanding; remote push is not yet verified.
 
-Without FCM the installed app still works. It cannot get a push token, so the Push Notifications switch
-stays hidden, and requests and assignments update only while the app is open (live updates and refresh).
+The existing EAS project is `c099fba9-d92a-4fe4-9611-dcd85ea7cb72`, and the Android package is `app.qralalay.mobile`. `QRAlalay-Mobile/app.config.js` already reads the `GOOGLE_SERVICES_JSON` file variable and requires the restricted `GOOGLE_MAPS_ANDROID_API_KEY` when building Android. The existing `preview` profile creates an internal APK suitable for push testing; the production APK/AAB is not part of this setup.
 
-Android Expo Go cannot receive remote push notifications, so push can only be tested in an installed APK.
+## Owner setup checklist
 
-## What you need
-| Item | What it is | Where it goes | Commit to Git? |
-|---|---|---|---|
-| `google-services.json` | Firebase app config for package `app.qralalay.mobile` | Uploaded to EAS as a file variable; a local copy may sit in `QRAlalay-Mobile/` | **No** (already in `.gitignore`) |
-| FCM V1 service-account key (`*.json`) | Private key that lets Expo's push service send through Firebase | Uploaded to EAS credentials only | **Never.** Do not email or paste it anywhere. |
+1. In Firebase Console, check for an existing QRAlalay Firebase project before creating one. Confirm its Android app uses package `app.qralalay.mobile`; do not create a duplicate project.
+2. Download that app's `google-services.json`. In EAS, create a secret file environment variable named `GOOGLE_SERVICES_JSON` for the `preview` environment. Never commit or email the file.
+3. In Firebase Project Settings → Service Accounts, create an FCM V1 service-account key. Upload it through `eas credentials` for the existing Android app and the preview profile. Keep the downloaded JSON outside Git and delete the local copy after EAS confirms it was saved.
+4. Add the restricted Android Maps key as the EAS `GOOGLE_MAPS_ANDROID_API_KEY` secret for `preview`. Restrict it to this Android package and the APIs QRAlalay uses.
+5. After the release candidate is accepted and merged to `main`, add the existing Project B Edge Function secret as the GitHub Actions repository secret `NOTIFICATION_WORKER_SECRET`. Copy it securely from the Supabase secret store; do not rotate it, paste it into chat, or put it in a file. The scheduled workflow does not need `EXPO_ACCESS_TOKEN` unless Expo's enhanced push security is enabled.
+6. Build only the internal preview APK after the mobile release candidate is accepted. Install it on an authorized test device, sign in, grant notification permission, then test foreground, background, and app-terminated delivery and tap navigation. Check Expo tickets/receipts and the QRAlalay inbox; a successful provider receipt is not proof that a person saw a notification.
 
-## Steps
-1. **Create the Firebase project.** Go to <https://console.firebase.google.com>, choose **Add project**, and name it QRAlalay. Google Analytics is not needed.
-2. **Add the Android app.** In Project settings → General, choose **Add app → Android** and enter the package name `app.qralalay.mobile` exactly. Skip the SHA-1 for now.
-3. **Download `google-services.json`.** Save it to `QRAlalay-Mobile/google-services.json`. Git ignores it.
-4. **Give it to EAS without committing it.** From `QRAlalay-Mobile`:
-   ```
-   npx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret --environment preview --environment production
-   ```
-   Then ask the mobile session to add `android.googleServicesFile`. This means converting `app.json` to `app.config.js` so it reads `process.env.GOOGLE_SERVICES_JSON` and falls back to `./google-services.json`. **Do not add this setting before the file exists**, or the build will fail.
-5. **Create the FCM V1 key.** In Firebase Project settings → **Service accounts**, choose **Generate new private key**. A JSON file downloads. Keep it out of the project folder.
-6. **Upload the key to EAS.**
-   ```
-   npx eas-cli@latest credentials
-   ```
-   Choose Android → the build profile → **Google Service Account** → **Manage your Google Service Account Key for Push Notifications (FCM V1)** → upload the JSON. After that you can delete your local copy.
-7. **Check the backend.** The Supabase `notification-worker` sends through Expo's push service. `EXPO_ACCESS_TOKEN` is only required if "Enhanced push security" is turned on in the Expo account (it is currently not set). The worker must also be scheduled. Codex should confirm both.
-8. **Build and test.** Only after steps 1–7, build a new APK, then:
-   - [ ] Sign in, accept the privacy terms, and allow notifications.
-   - [ ] Settings shows **Push Notifications** (it appears only after a token is obtained).
-   - [ ] Close the app on the responder phone, then assign that responder from the official account. A notification arrives within about a minute.
-   - [ ] Turn the switch off, repeat, and check that no notification arrives.
-   - [ ] Record the results in the release report before claiming push works.
+The scheduled workflow runs every five minutes on standard GitHub-hosted Ubuntu runners. Because this repository is public, those standard runners are free. GitHub may delay or drop scheduled runs during load, and it automatically disables schedules after 60 days without repository activity, so push is supplementary and is not an emergency-delivery guarantee. The separate Project B `pg_cron` job continues to handle location expiry; the notification worker no longer performs location cleanup.
 
-## Do not
-- Commit, share or paste either JSON file.
-- Put Firebase values in `eas.json` (unlike the Supabase publishable key, they are managed as EAS secrets).
+## Do not commit or expose
+
+- `google-services.json` or an FCM V1 service-account JSON file.
+- EAS signing material, Supabase service-role credentials, or `NOTIFICATION_WORKER_SECRET`.
+- Private resident, case, location, QR, or request-capability data from a physical test.
+
+Official references: [Expo Android push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/), [GitHub scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), and [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage).
