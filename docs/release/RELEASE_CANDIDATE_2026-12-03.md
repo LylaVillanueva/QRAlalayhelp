@@ -30,7 +30,7 @@ The mobile candidate replaces the Google Maps SDK with MapLibre Native and OpenF
 ## Production data and account safeguards
 
 - No production records or Auth accounts were deleted or created. The owner has confirmed the demonstration records are fictional; cleanup remains pending until the designated new accounts are usable through the normal activation flow.
-- Read-only account verification found the new official profile is email-confirmed, has signed in, and is assigned to Barangay 206, but its profile is inactive. The designated responder has no Auth account, profile, or invitation record. The existing active official remains operational. No duplicate account or invitation was created.
+- Read-only account verification found designated account onboarding is not complete through the authorized flow. The existing active official remains operational. No duplicate account or invitation was created.
 - Ten QR samples found in release assets were checked against Project B QR credential hashes; none matched. No hosted QR credential was revoked.
 - Barangay 206 is present. Historical precise-location retention remains disabled under the existing pending-review policy.
 
