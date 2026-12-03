@@ -1,6 +1,6 @@
 # Handoff: final functional and visual refinements
 
-All work is in local commits on `release-candidate/20261203`. Nothing has been pushed or deployed.
+The release candidate is pushed to the approved `QRAlalayhelp` origin on `release-candidate/20261203`; the final feature commit tested was `a559545`. The Activity Log migration is deployed to Project B. PR #1 remains a draft. Production website promotion is waiting on Vercel CLI sign-in.
 
 | Commit | Area |
 |---|---|
@@ -10,15 +10,17 @@ All work is in local commits on `release-candidate/20261203`. Nothing has been p
 | `b886e33` | Care Recipients wording (app and website), "both" category, pastel stat tiles |
 | `08cb3e2` | Optional profile photo in Add User |
 | `0df9e08` | English and Filipino text for all of the above |
+| `9a6646a` | Isolated workflow count, deterministic contact fixture, photo privacy and OTP acknowledgement corrections |
+| `a559545` | Escalation actor role attribution and test correction |
 
-## 1. Database change to deploy (Project B only)
+## 1. Project B database deployment
 
-There is one new forward migration. Earlier migrations were not edited. Project B already has every migration up to `20261203190000_record_resident_photo_consent`.
+Only one new forward migration was applied. Earlier migrations were not edited. Before deployment, the live ledger showed 29 migrations through `20261203190000_record_resident_photo_consent`; the post-deployment ledger shows all 30 local migrations through `20261204090000`.
 
 | File | Purpose |
 |---|---|
 | `QRAlalay-Backend/supabase/migrations/20261204090000_paginated_audit_history_and_escalation_log.sql` | Adds `public.list_audit_history_page(...)`, an `audit_logs.detail` column (max 200 characters), a `(barangay_id, created_at desc, id desc)` index, and the `assistance_case_escalation_audit` trigger. |
-| `QRAlalay-Backend/supabase/tests/database/20261204_audit_history_export.test.sql` | 31 checks: access, paging and ordering, date range, subject names, invalid input, barangay isolation, escalation logging. |
+| `QRAlalay-Backend/supabase/tests/database/20261204_audit_history_export.test.sql` | 33 checks: access, paging and ordering, date range, subject names, invalid input, barangay isolation, escalation logging and staff-only actor attribution. |
 
 ### The RPC
 
@@ -40,21 +42,20 @@ There is one new forward migration. Earlier migrations were not edited. Project 
 - Fires only on a genuine change of `assistance_cases.status` into `escalated`. It writes one `assistance_case.escalated` audit row with:
   - the case
   - the time
-  - the actor: the signed-in official or responder of the same barangay, or null for system changes
+  - the actor: the signed-in official or responder of the same barangay, or null for system changes and non-staff profiles
   - the reason, from `set_config('qralalay.escalation_reason', ..., true)` if a workflow sets it; otherwise "Status changed from X to escalated"
 - No backfill.
 - **Important:** no current workflow sets a case to `escalated`. Escalation by request count was removed in `20261202180000`. The Escalations category in the Activity Log will show 0 until a future workflow escalates a case. This is expected, not a bug.
 
-### Deployment steps
+### Deployment and security verification
 
-1. Take and archive-validate a fresh protected database dump, as for the previous deployment.
-2. Run `supabase db push --dry-run` against Project B. Confirm that it lists **only** `20261204090000_paginated_audit_history_and_escalation_log.sql`.
-3. Apply it, then confirm the migration ledger matches all 30 local migrations.
-4. Run these read-only checks after deployment:
-   - `list_audit_history_page` refuses for anon, guardian, responder and inactive-official sessions.
-   - As an active official, page through more than 200 rows and confirm the count matches `select count(*)` for that barangay.
-   - The trigger function `qralalay.log_case_escalation` is not directly executable by `anon` or `authenticated`.
-5. This is a SQL-only change, so no Edge Function redeploy is needed.
+- A new custom-format Project B backup was stored outside Git and cloud-synchronized folders with mode 600. `pg_restore --list` validated 871 archive entries. This is archive validation, not a full restore test.
+- The Supabase CLI dry run listed only `20261204090000_paginated_audit_history_and_escalation_log.sql`; that migration was applied once.
+- The remote ledger now has 30 migrations, through `20261204090000`.
+- Hosted ACL checks: `anon` cannot execute the RPC, `authenticated` can invoke it (then the function enforces active-official role), and neither `anon` nor `authenticated` can execute the trigger function.
+- Hosted catalog checks confirmed `SECURITY DEFINER`, empty `search_path`, the audit `detail` column, trigger and paging index.
+- Isolated tests passed official, guardian, responder, inactive-official and barangay-scope cases. An authenticated official session was not used to export live resident data.
+- SQL-only change; no Edge Function redeploy was required.
 
 ## 2. Mobile app
 
@@ -86,11 +87,11 @@ There is one new forward migration. Earlier migrations were not edited. Project 
 
 ## 3. Website
 
-Only the public interface strings (`src/i18n.jsx`) and two location notes in `ScanPage.jsx` changed. Legal content (`src/content/legal.js`) is unchanged. Deploy the website through the usual Vercel path when the release is approved.
+The public interface strings and two location notes changed. The mobile and website privacy pages now describe private photo visibility consistently, and the OTP acknowledgement no longer promises delivery or reveals account existence. Website tests and the production build pass. The Vercel preview check passed for the release candidate. The production website has not yet been promoted; Vercel CLI authentication is required.
 
 ## 4. Verification (local, 2026-12-04)
 
-- **Mobile (`QRAlalay-Mobile`):** 140/140 `npm test`. New tests cover:
+- **Mobile (`QRAlalay-Mobile`):** 142/142 `npm test`. New tests cover:
   - exports of more than 200 records
   - failed pages
   - combined filters with zero-count categories
@@ -105,10 +106,7 @@ Only the public interface strings (`src/i18n.jsx`) and two location notes in `Sc
 - **Translations:** 1,118 keys in both English and Filipino. Every `{placeholder}` matches between the two languages.
 - **Website (`QRAlalay-Web`):** 24/24 tests and `npm run build` pass.
 - **Backend Node (`QRAlalay-Backend`):** 41/41 with `NODE_ENV=test npm test`. Without `NODE_ENV`, the suite stops at the config guard; that is not a code failure.
-- **Database:** all 30 migrations replayed in a local PGlite harness. 490 pgTAP assertions passed, including all 31 new ones.
-  - Two pre-existing failures: `20261203_public_contacts_profile_notifications.test.sql` checks 4 and 5. They depend on a Barangay 206 contact fixture that only the hosted/CI seed provides, and they fail the same way without the new migration.
-  - **Re-run the full suite in the isolated GitHub Actions Supabase workflow before deploying.**
-- **Edge Functions:** not re-run (Deno is not installed here). No function code changed.
+- **Database and Edge Functions:** GitHub Actions run [47199001792](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47199001792) replayed all 30 migrations in its disposable Supabase stack; all 17 suites (494 pgTAP assertions) and all 17 Edge Function tests passed. The test fixture owns its Barangay 206 row and rolls back; no hosted production data was used.
 
 ## 5. Still needs a physical device
 
@@ -129,4 +127,4 @@ Expo was not started and no APK was built. Please check on a real Android phone 
 
 ## Not done, by instruction
 
-No push, no migration deployment, no change to Project A, no production data deletion, no draft PR merge, no Expo start, no APK build.
+No Project A changes, production data cleanup, draft PR merge, Expo start or APK build. The official Auth account is email-confirmed but its profile is inactive; the designated responder account is not present. One existing active official remains. No invitation was resent and no account was created by this deployment. Production cleanup remains blocked until onboarding is complete and the photo recovery requirement is resolved.

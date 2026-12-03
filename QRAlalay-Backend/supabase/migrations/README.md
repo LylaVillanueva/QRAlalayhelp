@@ -1,6 +1,6 @@
 # Supabase migration state
 
-## Verified Project B ledger
+## Project B ledger before the 2026-12-04 Activity Log release
 
 Read-only verification of Supabase Project B (`jmzpqfgbjigbxkuofaae`) on 2026-12-04 found **29 applied migrations**, from `20261124171158_qralalay_foundation` through `20261203190000_record_resident_photo_consent`. The remote ledger is the deployment source of truth; local files alone do not mean a migration is deployed.
 
@@ -18,7 +18,15 @@ The post-deployment ledger check confirms all 29 local migrations are applied. T
 - The consent record documents the operator's confirmation; it is not independent evidence, does not establish legal validity, and does not assign a personal information controller.
 - The public QR response does not include resident photos. The existing privacy-request photo removal path for archived residents remains available.
 
-## Isolated release test workflow
+## Final refinement and Activity Log deployment (2026-12-04)
+
+Project B now has all **30** local migrations applied through `20261204090000_paginated_audit_history_and_escalation_log.sql`. Before applying it, the remote ledger showed 29 migrations through `20261203190000`; the CLI dry run listed only this one migration. A fresh custom-format database archive was stored outside Git and cloud-synchronized folders, mode 600, and `pg_restore --list` validated its archive entries. Archive validation was not a full restore test.
+
+GitHub Actions run [47199001792](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47199001792) replayed all 30 migrations in an isolated Supabase stack and passed all **17 database suites (494 pgTAP assertions)** plus all **17 Edge Function tests**. No hosted resident data was used.
+
+Hosted post-deployment checks confirmed the RPC is `SECURITY DEFINER` with an empty `search_path`; only `authenticated` may execute it, while `anon` may not. The active-official role check and barangay scoping passed in isolated tests. The escalation trigger is not directly executable by `anon` or `authenticated`; it attributes only same-barangay officials/responders and leaves other roles/system changes without a staff actor.
+
+## Earlier isolated release test workflow
 
 GitHub Actions run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) applied all **29 migrations** to a disposable Supabase stack and passed all **16 database suites (461 pgTAP assertions)** and **17 Edge Function tests**. The workflow uses no hosted Supabase credentials or production resident data.
 

@@ -11,9 +11,18 @@
 
 ## Verified release work
 
+### 2026-12-04 final refinement update
+
+- GitHub Actions run [47199001792](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47199001792) passed all 30 migration replays, 17 database suites (**494 pgTAP assertions**) and 17 Edge Function tests on an isolated Supabase stack.
+- Project B ledger now has **30 applied migrations**, through `20261204090000_paginated_audit_history_and_escalation_log.sql`. The pre-deployment CLI dry run listed only this migration. Hosted checks confirmed function ACLs, `SECURITY DEFINER`/empty `search_path`, audit trigger and paging index.
+- A fresh protected custom-format database dump passed `pg_restore --list` (871 archive entries; mode 600). A full restore test was not performed.
+- Current local verification: mobile 142/142; website 24/24 and production build; Backend Node 41/41; Edge Functions 17/17.
+- The new release-candidate Vercel preview check passed. Production promotion remains pending interactive Vercel CLI authentication. PR #1 remains a draft.
+- Official account onboarding remains incomplete: the Auth account is confirmed, its application profile is inactive; the responder account is absent. One existing active official remains. No invitation or cleanup was performed.
+
 - GitHub Actions isolated database run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) passed all 29 migrations on a disposable local Supabase stack, all 16 database suites (461 pgTAP assertions), and all 17 Edge Function tests. No hosted Supabase credentials or production data were used.
 - Mobile tests pass **117/117** and website tests pass **24/24** on the release candidate.
-- Project B's hosted ledger was read-only verified on 2026-12-04: **29 migrations applied** through `20261203190000_record_resident_photo_consent.sql`. Migrations `20261203180000_require_resident_photo.sql` and `20261203190000_record_resident_photo_consent.sql` were applied after a dry run listed exactly those two files. No Vault secret, custom role, seed data, or other migration was changed.
+- At the December 3 baseline, Project B had 29 migrations through `20261203190000_record_resident_photo_consent.sql`. The final refinement update below records the later 30-migration state.
 - A fresh protected custom-format database dump was created outside Git and sync folders on 2026-12-04 and passed `pg_restore --list`. An earlier PostgreSQL 17 restore check was limited: managed Vault/cron catalogs were not reproduced, so a full Supabase restore was not verified. The owner waived a separate private Storage object copy; no Storage object was changed or deleted.
 - Deployed Edge Function versions are `issue-qr-card` v4 (`verify_jwt=true`), `export-qr-card` v2 (`verify_jwt=true`), `invite-account` v4 (`verify_jwt=true`), and `notification-worker` v4 (`verify_jwt=false`). The photo changes are database-only; no Edge Function redeploy was required. Existing authorization settings were preserved.
 - The Project B secret names `QR_CARD_ENCRYPTION_KEY_V1` and `NOTIFICATION_WORKER_SECRET` are present. Secret values were not displayed, read back, or rotated; exact cross-system value equality was not independently verified.
@@ -21,7 +30,7 @@
 
 ## Website and notification status
 
-The website preview was verified, then promoted through the existing Vercel project. Production deployment `dpl_JCMoQ7NRFNSWTE2JBu23LKn8imca` is READY. `https://www.qralalay.app` returned HTTP 200 and its compiled bundle points to Project B; no Project A reference or server-secret markers were found. The SSO-protected preview was checked through Vercel's authenticated request path. The root `.vercelignore` excludes local environment files and unrelated Mobile/Backend trees; the sanitized deployment set contained 137 files and ignored 42, with no environment file included.
+The previous website release was promoted through the existing Vercel project. Its production deployment `dpl_JCMoQ7NRFNSWTE2JBu23LKn8imca` was READY, and the production domain returned HTTP 200 with Project B configuration. The final-refinement preview is also READY, but those latest website text/privacy changes have not yet been promoted. The root `.vercelignore` excludes local environment files and unrelated Mobile/Backend trees.
 
 The notification workflow runs every five minutes only after it is present on the default branch and the GitHub Actions secret `NOTIFICATION_WORKER_SECRET` is configured to match the existing Project B function secret. It calls Project B only and is serialized. Location cleanup remains a separate existing database schedule. Existing EAS/Firebase FCM V1 configuration and `GOOGLE_SERVICES_JSON` are preserved; actual push delivery still needs physical Android verification.
 
