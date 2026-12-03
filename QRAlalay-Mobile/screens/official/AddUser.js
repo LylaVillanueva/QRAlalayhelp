@@ -1,13 +1,15 @@
 import { typography, spacing, colors } from '../../constants/theme';
-import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Dropdown } from 'react-native-element-dropdown';
 import { useAppData } from "../../contexts/AppDataContext";
 import { Field } from "../../components/ui";
+import AccountPhotoField from "../../components/AccountPhotoField";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../../services/dialog';
 
 const ROLES = [
   { labelKey: 'roleGuardian', value: 'Guardian' },
@@ -23,36 +25,48 @@ const POSITIONS = [
 
 export default function AddUser({ route, navigation }) {
   const { t } = useAccessibilitySettings();
-  const { addUser, account } = useAppData();
+  const { addUser, account, setAccountPhoto } = useAppData();
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     firstName: '', lastName: '', phone: '', email: '', role: route.params?.role || 'Guardian', position: 'Barangay Secretary',
     barangay: account.barangayName || '', address: '',
   });
+  const [photo, setPhoto] = useState(null);
+  const [photoConsent, setPhotoConsent] = useState(false);
+  // Once the account exists it is never created again: later taps only retry
+  // the photo upload for this same account (no second invitation).
+  const [created, setCreated] = useState(null); // { id, name, inviteMessage }
+  const inFlight = useRef(false);
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
   const fullName = [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(' ');
 
-  async function handleCreate() {
-    if (submitting) return;
-    // Sign-in is by email code (phone sign-in is not configured), so the
-    // email is required and the mobile number is optional contact detail.
-    if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim()) {
-      Alert.alert(t('missingInformation'), t('userNameEmailRequired'));
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      Alert.alert(t('invalidEmail'), t('invalidEmailBody'));
-      return;
-    }
-    if (form.phone && !/^9\d{9}$/.test(form.phone)) {
-      Alert.alert(t('invalidPhone'), t('invalidPhoneBody'));
-      return;
-    }
+  const finish = (account, photoSaved) => AppAlert.success(t('userCreated'),
+    `${account.inviteMessage}${photoSaved ? ` ${t('accountPhotoSaved')}` : ''}`,
+    [{ text: t('ok'), onPress: () => navigation.goBack() }]);
 
+  async function uploadPhoto(target) {
+    const closeProgress = AppAlert.progress(t('uploadingPhoto'), t('uploadingPhotoBody', { name: target.name }));
+    try {
+      await setAccountPhoto(target.id, photo);
+      closeProgress();
+      finish(target, true);
+    } catch (err) {
+      closeProgress();
+      AppAlert.error(t('accountPhotoFailedTitle'), `${t('accountPhotoFailedBody', { name: target.name })}${err?.message ? `\n\n${err.message}` : ''}`, [
+        { text: t('skipPhoto'), style: 'cancel', onPress: () => finish(target, false) },
+        { text: t('tryAgain'), onPress: () => runSubmit(target) },
+      ]);
+    }
+  }
+
+  async function runSubmit(existing = created) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     try {
-      const created = await addUser({
+      if (existing) { await uploadPhoto(existing); return; }
+      const result = await addUser({
         name: fullName,
         phone: form.phone ? `+63${form.phone}` : '',
         email: form.email.trim(),
@@ -62,20 +76,53 @@ export default function AddUser({ route, navigation }) {
         address: form.address.trim(),
         status: 'Active',
       });
-
-      const inviteMessage = created?.invitationSent === false
+      const inviteMessage = `${result?.invitationSent === false
         ? t('pendingProfileInvitationMissing', { name: fullName })
-        : t('inviteRequestAcceptedNotice', { email: form.email.trim(), name: fullName });
-      Alert.alert(
-        t('userCreated'),
-        `${inviteMessage}${form.role === 'Guardian' ? ` ${t('linkGuardianAfterCreate')}` : ''}`,
-        [{ text: t('ok'), onPress: () => navigation.goBack() }]
-      );
+        : t('inviteRequestAcceptedNotice', { email: form.email.trim(), name: fullName })}${form.role === 'Guardian' ? ` ${t('linkGuardianAfterCreate')}` : ''}`;
+      const target = { id: result?.id, name: fullName, inviteMessage };
+      if (!photo) { finish(target, false); return; }
+      if (!target.id) {
+        AppAlert.error(t('accountPhotoFailedTitle'), t('accountPhotoNoIdBody', { name: fullName }),
+          [{ text: t('ok'), onPress: () => navigation.goBack() }]);
+        return;
+      }
+      setCreated(target);
+      await uploadPhoto(target);
     } catch (err) {
-      Alert.alert(t('couldNotCreateUser'), err.message);
+      AppAlert.error(t('couldNotCreateUser'), err.message);
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
+  }
+
+  function handleCreate() {
+    if (submitting || inFlight.current) return;
+    if (created) {
+      if (!photo) { finish(created, false); return; }
+      if (!photoConsent) { AppAlert.warning(t('accountPhoto'), t('accountPhotoConsentNeeded')); return; }
+      runSubmit(created);
+      return;
+    }
+    // Sign-in is by email code (phone sign-in is not configured), so the
+    // email is required and the mobile number is optional contact detail.
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim()) {
+      AppAlert.warning(t('missingInformation'), t('userNameEmailRequired'));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      AppAlert.warning(t('invalidEmail'), t('invalidEmailBody'));
+      return;
+    }
+    if (form.phone && !/^9\d{9}$/.test(form.phone)) {
+      AppAlert.warning(t('invalidPhone'), t('invalidPhoneBody'));
+      return;
+    }
+    if (photo && !photoConsent) {
+      AppAlert.warning(t('accountPhoto'), t('accountPhotoConsentNeeded'));
+      return;
+    }
+    runSubmit(null);
   }
 
   return (
@@ -89,7 +136,14 @@ export default function AddUser({ route, navigation }) {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        {created ? (
+          <View style={styles.createdBanner} accessible accessibilityRole="text">
+            <Text style={styles.createdText}>{t('accountCreatedPhotoPending', { name: created.name })}</Text>
+          </View>
+        ) : null}
+        <AccountPhotoField value={photo} onChange={setPhoto} consent={photoConsent} onConsentChange={setPhotoConsent} disabled={submitting} />
+        <View pointerEvents={created ? 'none' : 'auto'} style={created ? styles.locked : null}>
         <Field label={t('enterFirstName')} required value={form.firstName} onChangeText={(v) => update('firstName', v)} />
         <Field label={t('enterLastName')} required value={form.lastName} onChangeText={(v) => update('lastName', v)} />
         <Field label={t('emailAddress')} required value={form.email} onChangeText={(v) => update('email', v)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
@@ -145,11 +199,15 @@ export default function AddUser({ route, navigation }) {
           </View>
         </View>
 
-        <TouchableOpacity style={[styles.button, styles.shadow]} disabled={submitting} onPress={handleCreate}>
-          <Text style={styles.buttonText}>{submitting ? t('creating') : t('createUser')}</Text>
+        </View>
+
+        <TouchableOpacity style={[styles.button, styles.shadow]} disabled={submitting} onPress={handleCreate}
+          accessibilityRole="button" accessibilityState={{ disabled: submitting, busy: submitting }}>
+          <Text style={styles.buttonText}>{submitting ? (created ? t('uploadingPhoto') : t('creating'))
+            : created ? t('retryPhotoUpload') : t('createUser')}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => navigation.goBack()}>
-          <Text style={styles.cancelText}>{t('cancel')}</Text>
+        <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => (created ? finish(created, false) : navigation.goBack())} accessibilityRole="button">
+          <Text style={styles.cancelText}>{created ? t('finishWithoutPhoto') : t('cancel')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -182,5 +240,8 @@ const styles = StyleSheet.create({
   button: { borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 16, alignItems: 'center', marginTop: 10, marginBottom: 8, minHeight: spacing.control, justifyContent: 'center' },
   buttonText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
   cancelButton: { borderWidth: 0, borderColor: colors.border, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginTop: 10, minHeight: spacing.control, justifyContent: 'center', backgroundColor: colors.primarySoft },
+  createdBanner: { backgroundColor: colors.successSoft, borderRadius: 14, padding: 12, marginBottom: 14 },
+  createdText: { color: colors.successInk, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
+  locked: { opacity: 0.6 },
   cancelText: { color: colors.primary, fontSize: typography.body, fontFamily: 'Poppins_500Medium' },
 });
