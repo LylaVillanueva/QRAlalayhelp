@@ -285,7 +285,6 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       attributionPosition={{ bottom: 8, right: 8 }}
       logo={false}
       onWillStartLoadingMap={startMapLoadTimer}
-      onDidFinishLoadingMap={finishMapLoad}
       onDidFinishRenderingMapFully={finishMapLoad}
       onDidFailLoadingMap={failMapLoad}>
       <NativeCamera
