@@ -163,7 +163,7 @@ select ok(not has_function_privilege('anon','qralalay.log_case_escalation()','ex
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d1100000-0000-4000-8000-000000000001',true);
 select is((select count(*)::integer from public.list_audit_history_page(null,null,null,null,false,500)
-  where action = 'assistance_case.escalated' and detail is not null), 2,
+  where action = 'assistance_case.escalated' and detail is not null), 3,
   'escalations and their reasons appear in the official activity history');
 
 select * from finish();
