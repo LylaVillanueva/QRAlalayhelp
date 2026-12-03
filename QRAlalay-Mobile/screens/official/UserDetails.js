@@ -2,7 +2,7 @@ import { typography, spacing, alertLayout, colors } from '../../constants/theme'
 import { changePhoto } from '../../utils/photos';
 import Avatar from "../../components/Avatar";
 import React, { useState, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, Image, ScrollView, Alert } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsCo
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
+import { AppAlert } from '../../services/dialog';
 
 const ROLES = [
   { labelKey: 'roleGuardian', value: 'Guardian' },
@@ -82,19 +83,19 @@ export default function UserDetails({ route, navigation }) {
     if (saving) return;
     setSaving(true);
     try { await action(); }
-    catch (err) { Alert.alert(t('couldNotUpdateAccount'), err.message || t('pleaseTryAgain')); }
+    catch (err) { AppAlert.error(t('couldNotUpdateAccount'), err.message || t('pleaseTryAgain')); }
     finally { setSaving(false); }
   }
 
   async function saveEdit() {
     const trimmedName = draft?.name?.trim() || '';
     if (!trimmedName) {
-      Alert.alert(t('missingInformation'), t('fullNameRequired'));
+      AppAlert.warning(t('missingInformation'), t('fullNameRequired'));
       return;
     }
     const digits = localPhone(draft?.phone);
     if (digits && !/^9\d{9}$/.test(digits)) {
-      Alert.alert(t('invalidPhone'), t('invalidPhoneOptionalBody'));
+      AppAlert.warning(t('invalidPhone'), t('invalidPhoneOptionalBody'));
       return;
     }
     const nextDraft = {
@@ -140,7 +141,7 @@ export default function UserDetails({ route, navigation }) {
   async function resendGuardianInvitation() {
     await run(async () => {
       const result = await api.resendGuardianInvitation(user.id);
-      Alert.alert(result.authAccepted ? t('resendRequestAccepted') : t('invitationNeedsReviewTitle'), result.authAccepted
+      AppAlert.alert(result.authAccepted ? t('resendRequestAccepted') : t('invitationNeedsReviewTitle'), result.authAccepted
         ? t('resendAcceptedDeliveryUnconfirmed')
         : t('resendRequestNeedsInvestigation'));
     });
@@ -156,16 +157,16 @@ export default function UserDetails({ route, navigation }) {
 
   function toggleStatus() {
     if (user.status === 'Active') {
-      Alert.alert(t('deactivateAccount'), t('deactivateAccountBody', { name: user.name }), [
+      AppAlert.alert(t('deactivateAccount'), t('deactivateAccountBody', { name: user.name }), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('deactivate'), style: 'destructive', onPress: () => run(() => deactivateUser(user.id)) },
       ]);
     } else if (emailStatus && !emailStatus.hasAuthUser) {
-      Alert.alert(t('invitationNeedsAttention'), t('noAuthAccountForActivation'));
+      AppAlert.warning(t('invitationNeedsAttention'), t('noAuthAccountForActivation'));
     } else if (emailStatus && !emailStatus.emailConfirmed) {
-      Alert.alert(t('emailNotConfirmed'), t('emailMustBeConfirmedBody', { name: user.name }));
+      AppAlert.warning(t('emailNotConfirmed'), t('emailMustBeConfirmedBody', { name: user.name }));
     } else {
-      Alert.alert(t('activateAccount'), t('activateAccountBody', { name: user.name }), [
+      AppAlert.alert(t('activateAccount'), t('activateAccountBody', { name: user.name }), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('activate'), onPress: () => run(() => activateUser(user.id)) },
       ]);

@@ -82,6 +82,16 @@ export const colors = {
   dangerSurface: '#FCE4E2',        // light red fill for destructive buttons
 };
 
+// Pastel tiles and dialog bands in the four brand accents. `soft` is the
+// tile or circle fill, `accent` the icon colour, `ink` text on `soft`
+// (4.5:1 or better), `band` the dialog header and `wave` its lighter wave.
+export const brandTones = {
+  blue: { soft: '#E7F3FA', accent: palette.BAYANIHAN_BLUE, ink: palette.ACTION, band: palette.BAYANIHAN_BLUE, wave: '#7CC2E8' },
+  coral: { soft: '#FCE4E2', accent: palette.MALASAKIT_RED, ink: '#A83232', band: palette.MALASAKIT_RED, wave: '#F9B3B1' },
+  yellow: { soft: '#FFF5D9', accent: '#C99400', ink: '#826000', band: palette.PAG_ASA_YELLOW, wave: '#FFE29A' },
+  green: { soft: '#E8F5E1', accent: '#5BA83A', ink: '#286C35', band: palette.KALIGTASAN_GREEN, wave: '#C4E8B2' },
+};
+
 // The four-colour motif from the logo, in logo order.
 export const brandDots = [palette.MALASAKIT_RED, palette.PAG_ASA_YELLOW, palette.KALIGTASAN_GREEN, palette.BAYANIHAN_BLUE];
 

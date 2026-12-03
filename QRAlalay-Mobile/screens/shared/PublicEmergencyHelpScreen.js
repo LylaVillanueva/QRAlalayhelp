@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from '../../components/AppText';
@@ -9,14 +9,15 @@ import { readLastVerifiedContacts } from '../../services/barangayContactCache';
 import BrandHeader from '../../components/BrandHeader';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { translate } from '../../constants/translations';
+import { AppAlert } from '../../services/dialog';
 
 async function callNumber(phone, label, t = (key, params) => translate('en', key, params)) {
   try {
     const clean = String(phone || '').replace(/[^+\d]/g, '');
     const url = `tel:${clean}`;
     if (clean && await Linking.canOpenURL(url)) await Linking.openURL(url);
-    else Alert.alert(t('unableToCall'), t('deviceCannotCall', { label }));
-  } catch { Alert.alert(t('unableToCall'), t('dialManually')); }
+    else AppAlert.error(t('unableToCall'), t('deviceCannotCall', { label }));
+  } catch { AppAlert.error(t('unableToCall'), t('dialManually')); }
 }
 
 export default function PublicEmergencyHelpScreen({ navigation }) {
@@ -24,7 +25,7 @@ export default function PublicEmergencyHelpScreen({ navigation }) {
   const [saved, setSaved] = useState({ contacts: [], barangayName: null, cachedAt: null });
   useEffect(() => { let current = true; readLastVerifiedContacts(sessionStorage).then((value) => { if (current) setSaved(value); }); return () => { current = false; }; }, []);
 
-  const askToCall = (phone, label) => Alert.alert(
+  const askToCall = (phone, label) => AppAlert.alert(
     t('callLabelQuestion', { label }),
     t('aboutToCallNumber', { phone }),
     [{ text: t('cancel'), style: 'cancel' }, { text: t('call'), onPress: () => callNumber(phone, label, t) }],

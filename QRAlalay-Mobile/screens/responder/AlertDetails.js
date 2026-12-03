@@ -4,7 +4,7 @@ import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/lab
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import ScreenState from '../../components/ScreenState';
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ObservationActions from "../../components/ObservationActions";
@@ -16,6 +16,7 @@ import { buildCaseTimeline } from "../../utils/caseTimeline";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import TabBar from "../../components/tabs/ResponderTabButtons";
 import CaseLocationCard from "../../components/CaseLocationCard";
+import { AppAlert } from '../../services/dialog';
 
 export default function AlertDetails({ route, navigation }) {
   const { t } = useAccessibilitySettings();
@@ -44,7 +45,7 @@ export default function AlertDetails({ route, navigation }) {
       setDeclineVisible(false);
       if (decision === 'declined') navigation.navigate('Home');
     } catch (error) {
-      Alert.alert(t('couldNotUpdateAssignment'), error.message);
+      AppAlert.error(t('couldNotUpdateAssignment'), error.message);
     } finally {
       setResponding(false);
     }
@@ -57,7 +58,7 @@ export default function AlertDetails({ route, navigation }) {
       await markGuardianUnreachable(alert.id, reason);
       setGuardianModalVisible(false);
     } catch (error) {
-      Alert.alert(t('couldNotSaveContactAttempt'), error.message);
+      AppAlert.error(t('couldNotSaveContactAttempt'), error.message);
     } finally {
       setSubmittingGuardian(false);
     }
@@ -69,7 +70,7 @@ export default function AlertDetails({ route, navigation }) {
       await markResponderUnreachable(alert.id, reason);
       setLocationModalVisible(false);
     } catch (error) {
-      Alert.alert(t('couldNotReportThis'), error.message);
+      AppAlert.error(t('couldNotReportThis'), error.message);
     } finally {
       setSubmittingLocation(false);
     }

@@ -1,7 +1,7 @@
 import { typography, spacing, colors, font, radius, shadow } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
 import React, { useMemo, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
@@ -13,6 +13,7 @@ import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import ScreenState from "../../components/ScreenState";
 import { ActionButton, Card, Chip, EmptyState, InfoLine, SectionHeader } from "../../components/CaseParts";
 import { residentTypeLabel } from "../../utils/labels";
+import { AppAlert } from '../../services/dialog';
 
 export default function AssignResponder({ route, navigation }) {
   const { t } = useAccessibilitySettings();
@@ -50,17 +51,17 @@ export default function AssignResponder({ route, navigation }) {
       const reassigned = isReassign;
       await assignResponder(alert.id, selected.id, reason);
       setReasonPrompt(false);
-      Alert.alert(reassigned ? t('responderReassigned') : t('responderAssigned'), t('responderNotified', { name: selected.name }));
+      AppAlert.success(reassigned ? t('responderReassigned') : t('responderAssigned'), t('responderNotified', { name: selected.name }));
       navigation.navigate('AlertDetails', { alertId: alert.id });
     }
-    catch (err) { Alert.alert(isReassign ? t('couldNotReassign') : t('couldNotAssign'), err.message); }
+    catch (err) { AppAlert.error(isReassign ? t('couldNotReassign') : t('couldNotAssign'), err.message); }
     finally { setSubmitting(false); }
   }
 
   function handleConfirm() {
     if (submitting) return;
     if (!selected) {
-      Alert.alert(t('selectResponder'), t('selectResponderFirst'));
+      AppAlert.warning(t('selectResponder'), t('selectResponderFirst'));
       return;
     }
     if (isReassign) { setReasonPrompt(true); return; }

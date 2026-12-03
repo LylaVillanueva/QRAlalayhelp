@@ -8,7 +8,7 @@ import ScreenState from "../../components/ScreenState";
 import { api } from '../../services/api';
 import { exportQrCard } from '../../services/qrCardExport';
 import React, { useCallback, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ import { ActionButton, Card, Chip, EmptyState, ListRow, SectionHeader, stageTone
 import { relationshipLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
 import { photoErrorKey } from '../../constants/residentPhoto';
 import { FontAwesome5 } from '@expo/vector-icons';
+import { AppAlert } from '../../services/dialog';
 
 const RELATIONSHIPS = ['Parent', 'Grandparent', 'Child', 'Grandchild', 'Sibling', 'Spouse', 'Guardian'];
 const PENDING = 'BACKEND_UPDATE_PENDING';
@@ -96,7 +97,7 @@ export default function ProfileScreen({ route, navigation }) {
     if (qrBusy) return;
     if (!resident.photoUrl) {
       // Residents registered before photos were required need one first.
-      Alert.alert(t('residentPhoto'), t('photoRequired'), [
+      AppAlert.warning(t('residentPhoto'), t('photoRequired'), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('addPhoto'), onPress: changeResidentPhoto },
       ]);

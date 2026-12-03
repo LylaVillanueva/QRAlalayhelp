@@ -1,12 +1,13 @@
 import { typography, spacing, colors } from "../../constants/theme";
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, View, StyleSheet, TouchableOpacity, Alert, Linking } from 'react-native';
+import { ActivityIndicator, View, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import BrandHeader from "../../components/BrandHeader";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import { AppAlert } from '../../services/dialog';
 
 export default function ScannerScreen({ navigation }) {
   const { t } = useAccessibilitySettings();
@@ -37,7 +38,7 @@ export default function ScannerScreen({ navigation }) {
     if (match) {
       navigation.navigate('QrScanResult', { residentId: match[1] });
     } else {
-      Alert.alert(t('qrUnrecognized'), t('qrUnrecognizedBody'), [
+      AppAlert.error(t('qrUnrecognized'), t('qrUnrecognizedBody'), [
         { text: t('ok'), onPress: () => { scannedRef.current = false; setScanned(false); } },
       ]);
     }

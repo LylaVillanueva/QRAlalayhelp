@@ -1,6 +1,6 @@
 import { typography, spacing, colors } from '../../constants/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, View, StyleSheet, TouchableOpacity, ScrollView, Linking, Alert } from 'react-native';
+import { AppState, Platform, View, StyleSheet, TouchableOpacity, ScrollView, Linking } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { api } from '../../services/api';
 import ScreenState from "../../components/ScreenState";
 import { activePublicRequests } from '../../services/activePublicRequests';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../../services/dialog';
 
 const PUBLIC_STATUS = { new: 'publicStatusNew', in_progress: 'publicStatusInProgress', escalated: 'publicStatusEscalated', closed: 'publicStatusClosed' };
 
@@ -159,9 +160,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       }
       else {
         setResult((current) => (current ? { ...current, cancellableUntil: null } : current));
-        Alert.alert(t('cannotCancelRequest'), t('cannotCancelRequestBody'));
+        AppAlert.error(t('cannotCancelRequest'), t('cannotCancelRequestBody'));
       }
-    } catch (err) { Alert.alert(t('couldNotCancelRequest'), err.message); }
+    } catch (err) { AppAlert.error(t('couldNotCancelRequest'), err.message); }
     finally { setCancelling(false); }
   }
 
@@ -172,7 +173,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (window.confirm(message)) void performCancelAlert();
       return;
     }
-    Alert.alert(t('confirmCancelRequest'), message, [
+    AppAlert.alert(t('confirmCancelRequest'), message, [
       { text: t('keepRequest'), style: 'cancel' },
       { text: t('cancelRequest'), style: 'destructive', onPress: () => void performCancelAlert() },
     ]);
@@ -229,7 +230,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           if (!latest?.sharing) {
             clearLocationWatcher(); setLocationShareState('stopped');
             await activePublicRequests.update(request.cancelToken, ownerId, { locationState: 'stopped' }).catch(() => {});
-            Alert.alert(t('locationSharingEnded'), t('lastLocationSessionNotice'));
+            AppAlert.alert(t('locationSharingEnded'), t('lastLocationSessionNotice'));
           }
         } catch { setLocationShareState('stale'); }
       }, 20000);
@@ -246,7 +247,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           if (!updated?.sharing) {
             clearLocationWatcher(); setLocationShareState('stopped');
             await activePublicRequests.update(request.cancelToken, ownerId, { locationState: 'stopped' }).catch(() => {});
-            Alert.alert(t('locationSharingEnded'), t('locationUpdatesEnded'));
+            AppAlert.alert(t('locationSharingEnded'), t('locationUpdatesEnded'));
             return;
           }
           const sentAt = new Date();
@@ -276,10 +277,10 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           ? t('sharingStoppedSessionNotice')
         : t('noMoreLocationUpdates');
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(confirmation);
-      else Alert.alert(t('locationSharingStopped'), confirmation);
+      else AppAlert.success(t('locationSharingStopped'), confirmation);
     } catch {
       setLocationShareState('stale');
-      Alert.alert(t('sharingStopFailed'), t('sharingStopFailedBody'));
+      AppAlert.error(t('sharingStopFailed'), t('sharingStopFailedBody'));
     }
   }
 
@@ -291,7 +292,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (window.confirm(message)) void startLocationSharing(result);
       return;
     }
-    Alert.alert(t('resumeLocationSharing'), message, [
+    AppAlert.alert(t('resumeLocationSharing'), message, [
       { text: t('continueWithoutLocation'), style: 'cancel' },
       { text: t('resumeSharing'), onPress: () => startLocationSharing(result) },
     ]);
@@ -325,7 +326,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     setTerminalNotice(null);
     try {
       if (shareLocationConsent && !locationPolicy) {
-        Alert.alert(t('locationSharingUnavailable'), t('locationPolicyUnavailableBody'));
+        AppAlert.error(t('locationSharingUnavailable'), t('locationPolicyUnavailableBody'));
         return;
       }
       let coordinates = {};
@@ -380,14 +381,14 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       if (shareLocationConsent && initialLocation) {
         setLocationShareState('active'); void startLocationSharing(requestWithHistory, initialLocation);
       } else setLocationShareState(shareLocationConsent ? 'unavailable' : 'off');
-    } catch (err) { Alert.alert(t('couldNotSendRequest'), err.message); }
+    } catch (err) { AppAlert.error(t('couldNotSendRequest'), err.message); }
     finally { submissionLock.current = false; setSubmitting(false); }
   }
 
   async function checkStatus() {
     if (checking || !result?.cancelToken) return;
     if (typeof api.getPublicAssistanceStatus !== 'function') {
-      Alert.alert(t('requestStatusUnavailable'), t('statusCheckUnavailableBody'));
+      AppAlert.error(t('requestStatusUnavailable'), t('statusCheckUnavailableBody'));
       return;
     }
     setChecking(true);
@@ -400,13 +401,13 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         await markPublicRequestTerminal(result.cancelToken, result.cancelToken, nextStatus);
       }
     }
-    catch (err) { setStatusError(t('couldNotCheckStatusBody')); Alert.alert(t('couldNotCheckStatus'), err.message); }
+    catch (err) { setStatusError(t('couldNotCheckStatusBody')); AppAlert.error(t('couldNotCheckStatus'), err.message); }
     finally { setChecking(false); }
   }
 
   async function call(number) {
     try { await Linking.openURL(`tel:${number.replace(/[^+\d]/g, '')}`); }
-    catch { Alert.alert(t('unableToCall'), t('dialNumberOnPhone', { number })); }
+    catch { AppAlert.error(t('unableToCall'), t('dialNumberOnPhone', { number })); }
   }
 
   if (loading || error || !resident) return <ScreenState loading={loading} error={error} onBack={navigation?.canGoBack() ? navigation.goBack : undefined} />;
@@ -425,11 +426,11 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         {!cancelled && <Text style={styles.body}>{t('doesNotContactEmergencyServices')}</Text>}
         {!cancelled && <View style={styles.shareCard}>
           <Text style={styles.shareStatus}>{locationShareState === 'active' ? t('shareStateActive') : locationShareState === 'paused' ? t('shareStatePaused') : locationShareState === 'stale' ? t('shareStateStale') : locationShareState === 'stopped' ? result?.historyPolicyVersion ? t('shareStateHistoryRetained') : result?.locationRetentionConsented ? t('shareStateLastPointTemporary') : t('shareStateStopped') : locationShareState === 'unavailable' ? t('shareStateUnavailable') : t('locationNotShared')}</Text>
-          <Text style={styles.small}>This is your device location, not necessarily the resident’s exact location. Live updates stop when sharing ends. {result?.historyPolicyVersion ? `Only the latest point may remain in the assistance record for up to ${result.historyRetentionDays} days under the consented policy.` : 'Authorized staff may see the latest point only until the original 30-minute session expires. Longer historical retention is not active for this request.'}</Text>
+          <Text style={styles.small}>This is your device location, not necessarily the care recipient’s exact location. Live updates stop when sharing ends. {result?.historyPolicyVersion ? `Only the latest point may remain in the assistance record for up to ${result.historyRetentionDays} days under the consented policy.` : 'Authorized staff may see the latest point only until the original 30-minute session expires. Longer historical retention is not active for this request.'}</Text>
           {lastLocationAt && <Text style={styles.small}>{t('lastSuccessfulUpdate', { time: lastLocationAt.toLocaleString() })}</Text>}
           {['active', 'paused', 'stale'].includes(locationShareState) ? <TouchableOpacity style={styles.shareCardButton} onPress={stopLocationSharing}><Text style={styles.secondaryText}>{t('stopSharingLocation')}</Text></TouchableOpacity>
             : <TouchableOpacity style={styles.shareCardButton} onPress={confirmResumeLocationSharing}><Text style={styles.secondaryText}>{t('startSharingLocation')}</Text></TouchableOpacity>}
-          <TouchableOpacity style={styles.shareCardButton} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request').catch(() => Alert.alert(t('privacyRequest'), t('privacyQuestionsBody')))}>
+          <TouchableOpacity style={styles.shareCardButton} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request').catch(() => AppAlert.alert(t('privacyRequest'), t('privacyQuestionsBody')))}>
             <Text style={styles.secondaryText}>{t('privacyQuestionsRequests')}</Text>
           </TouchableOpacity>
         </View>}
@@ -456,7 +457,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         {shareLocationConsent && locationPolicy?.enabled && <TouchableOpacity style={styles.consentRow} onPress={() => setHistoryRetentionConsent((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: historyRetentionConsent }}>
           <Text style={styles.check}>{historyRetentionConsent ? '☑' : '□'}</Text><Text style={styles.body}>I separately consent to retain only my latest reported location for up to {locationPolicy.retentionDays} days under policy {locationPolicy.policyVersion}, for authorized assistance, documentation and auditing. No movement history will be retained.</Text>
         </TouchableOpacity>}
-        <Text style={styles.small}>The location belongs to this device and is not a confirmed resident location. Only authorized officials, assigned responders, and verified linked guardians may view it under case access rules. Historical locations are not shown publicly. Location sharing is optional; continue without location is always available. <Text style={styles.link} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request')}>Privacy questions or requests</Text>.</Text>
+        <Text style={styles.small}>The location belongs to this device and is not a confirmed location of the care recipient. Only authorized officials, assigned responders, and verified linked guardians may view it under case access rules. Historical locations are not shown publicly. Location sharing is optional; continue without location is always available. <Text style={styles.link} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request')}>Privacy questions or requests</Text>.</Text>
         <TouchableOpacity style={styles.button} disabled={submitting} onPress={submitRequest} accessibilityRole="button"><Text style={styles.buttonText}>{submitting ? t('sending') : shareLocationConsent ? t('requestAssistanceStartSharing') : t('continueWithoutLocation')}</Text></TouchableOpacity>
       </View>}
       <Text style={styles.subtitle}>{t('needImmediateHelp')}</Text>

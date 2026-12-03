@@ -4,7 +4,7 @@ import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/lab
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import ScreenState from '../../components/ScreenState';
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
@@ -15,6 +15,7 @@ import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAppData } from "../../contexts/AppDataContext";
 import CaseLocationCard from "../../components/CaseLocationCard";
+import { AppAlert } from '../../services/dialog';
 
 export default function AlertDetails({ route, navigation }) {
   const { t } = useAccessibilitySettings();
@@ -34,7 +35,7 @@ export default function AlertDetails({ route, navigation }) {
       await markGuardianUnreachable(alert.id, reason);
       setShowUnreachableModal(false);
     } catch (error) {
-      Alert.alert(t('couldNotMarkUnreachable'), error.message);
+      AppAlert.error(t('couldNotMarkUnreachable'), error.message);
     } finally {
       setMarkingUnreachable(false);
     }
@@ -43,7 +44,7 @@ export default function AlertDetails({ route, navigation }) {
   const submitClosure = async (reason) => {
     setClosing(true);
     try { await closeIncident(alert.id, reason); setShowCloseReason(false); }
-    catch (error) { Alert.alert(t('couldNotCloseCase'), error.message); }
+    catch (error) { AppAlert.error(t('couldNotCloseCase'), error.message); }
     finally { setClosing(false); }
   };
 

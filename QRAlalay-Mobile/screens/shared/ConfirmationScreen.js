@@ -3,7 +3,7 @@ import Avatar from "../../components/Avatar";
 // Shared by guardian and responder. Each role's file supplies the role and
 // the translation keys for its "Not Safe" notes.
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
@@ -11,6 +11,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { ActionButton, TONES } from "../../components/CaseParts";
+import { AppAlert } from '../../services/dialog';
 
 const SAFE_NOTES = ['confirmSafeNote1', 'confirmSafeNote2', 'confirmSafeNote3'];
 
@@ -31,16 +32,16 @@ export default function ConfirmationScreen({ route, navigation, role, notSafeNot
   async function handleConfirm() {
     if (submitting) return;
     if (!alertId || !['Safe', 'Not Safe'].includes(status)) {
-      Alert.alert(t('confirmMissingAlert'), t('confirmMissingAlertBody'));
+      AppAlert.warning(t('confirmMissingAlert'), t('confirmMissingAlertBody'));
       return;
     }
     setSubmitting(true);
     try {
       await updateAlertConfirmation(alertId, role, status);
-      Alert.alert(isSafe ? t('confirmSafeRecorded') : t('confirmNotSafeRecorded'),
+      AppAlert.alert(isSafe ? t('confirmSafeRecorded') : t('confirmNotSafeRecorded'),
         isSafe ? t('confirmSafeRecordedBody') : t('confirmNotSafeRecordedBody'));
       navigation.replace('AlertDetails', { alertId });
-    } catch (err) { Alert.alert(t('confirmFailed'), err.message); }
+    } catch (err) { AppAlert.error(t('confirmFailed'), err.message); }
     finally { setSubmitting(false); }
   }
 

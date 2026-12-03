@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import Text from './AppText';
 import { colors, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../services/dialog';
 const {
   OPENFREEMAP_ATTRIBUTION,
   boundsForLocations,
@@ -256,7 +257,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     const url = directionsUrlForLocation(selectedLocation);
     if (!url) return;
     try { await Linking.openURL(url); }
-    catch { Alert.alert(t('locDirectionsFailed'), t('locDirectionsFailedBody')); }
+    catch { AppAlert.error(t('locDirectionsFailed'), t('locDirectionsFailedBody')); }
   }
 
   return <View style={styles.card}>

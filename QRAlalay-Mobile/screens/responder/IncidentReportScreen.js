@@ -1,7 +1,7 @@
 import { typography, spacing, colors, font, radius, shadow } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { ActionButton } from "../../components/CaseParts";
+import { AppAlert } from '../../services/dialog';
 
 // Plain observations a responder can make without a medical diagnosis. They
 // are saved as English text (older reports are parsed back by that text),
@@ -100,18 +101,18 @@ export default function IncidentReportScreen({ route, navigation }) {
 
   async function handleSubmit() {
     if (!canSubmit || submitting) return;
-    if (!alertId || !linkedAlert) { Alert.alert(t('reportMissingCase'), t('reportMissingCaseBody')); return; }
-    if (linkedAlert.responderId !== account.id) { Alert.alert(t('reportNotAssigned'), t('reportNotAssignedBody')); return; }
+    if (!alertId || !linkedAlert) { AppAlert.warning(t('reportMissingCase'), t('reportMissingCaseBody')); return; }
+    if (linkedAlert.responderId !== account.id) { AppAlert.warning(t('reportNotAssigned'), t('reportNotAssignedBody')); return; }
     const report = { natureOfEmergency: natureFinal, actionsTaken: actionsTaken.trim(), conditionOfResident: conditionFinal,
       outcome, handoverDetails: handoverDetails.trim() || null };
-    if (Object.values(report).join(' ').length > 1900) { Alert.alert(t('reportTooLong'), t('reportTooLongBody')); return; }
+    if (Object.values(report).join(' ').length > 1900) { AppAlert.warning(t('reportTooLong'), t('reportTooLongBody')); return; }
     setSubmitting(true);
     try {
       await addIncidentReport(alertId, report);
-      Alert.alert(initialReport ? t('reportRevisedSubmitted') : t('reportSubmittedTitle'), t('reportSubmittedBody'));
+      AppAlert.success(initialReport ? t('reportRevisedSubmitted') : t('reportSubmittedTitle'), t('reportSubmittedBody'));
       navigation.replace('AlertDetails', { alertId });
     }
-    catch (err) { Alert.alert(t('reportSubmitFailed'), err.message); }
+    catch (err) { AppAlert.error(t('reportSubmitFailed'), err.message); }
     finally { setSubmitting(false); }
   }
 

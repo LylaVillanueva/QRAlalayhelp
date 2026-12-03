@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import OfficialTabBar from '../../components/tabs/TabButtons';
 import GuardianTabBar from '../../components/tabs/GuardianTabButtons';
 import ResponderTabBar from '../../components/tabs/ResponderTabButtons';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../../services/dialog';
 
 // Event type → translation key. Unknown types fall back to a readable form
 // of the type itself.
@@ -92,19 +93,19 @@ export default function NotificationInboxScreen({ route, navigation }) {
       await markNotificationRead(item.id);
       if (!item.caseId) {
         const details = ACCOUNT_DETAILS[item.eventType];
-        if (details) Alert.alert(notificationTitle(item.eventType, t), t(details.full));
+        if (details) AppAlert.alert(notificationTitle(item.eventType, t), t(details.full));
         return;
       }
       // This read rechecks current role and case access before navigation.
       const currentCase = await api.getIncident(item.caseId);
       if (!currentCase) {
-        Alert.alert(t('updateUnavailable'), t('caseNoLongerAvailable'));
+        AppAlert.error(t('updateUnavailable'), t('caseNoLongerAvailable'));
         return;
       }
       await refresh();
       navigation.navigate('AlertDetails', { alertId: item.caseId });
     } catch {
-      Alert.alert(t('updateUnavailable'), t('notificationCouldNotOpen'));
+      AppAlert.error(t('updateUnavailable'), t('notificationCouldNotOpen'));
     } finally {
       setOpeningId(null);
     }
@@ -121,7 +122,7 @@ export default function NotificationInboxScreen({ route, navigation }) {
     } else if (notifications.length > 0) {
       setHandledEventId(eventId);
       navigation.setParams({ eventId: undefined });
-      Alert.alert(t('updateUnavailable'), t('notificationNoLongerAvailable'));
+      AppAlert.error(t('updateUnavailable'), t('notificationNoLongerAvailable'));
     }
   }, [route.params?.eventId, handledEventId, loading, notifications, navigation, openNotification, t]);
 

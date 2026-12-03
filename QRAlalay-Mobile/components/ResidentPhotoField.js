@@ -8,12 +8,13 @@
 // official to confirm the resident or guardian agreed to it. This is
 // checked on the device only; the backend does not record it yet.
 import React, { useState } from 'react';
-import { View, Image, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, Image, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import { pickPhoto } from '../utils/photos';
 import { colors, font, radius, typography } from '../constants/theme';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../services/dialog';
 
 export default function ResidentPhotoField({ value, existingUri, onChange, error, disabled, residentName, consent, onConsentChange, consentSource, onConsentSourceChange, consentMethod, onConsentMethodChange }) {
   const { t } = useAccessibilitySettings();
@@ -24,7 +25,7 @@ export default function ResidentPhotoField({ value, existingUri, onChange, error
   async function choose(source) {
     if (busy || disabled) return;
     if (onConsentChange && !consentReady) {
-      Alert.alert(t('residentPhoto'), t('photoConsentNeeded'));
+      AppAlert.warning(t('residentPhoto'), t('photoConsentNeeded'));
       return;
     }
     setBusy(true);
@@ -32,7 +33,7 @@ export default function ResidentPhotoField({ value, existingUri, onChange, error
       const image = await pickPhoto(Platform.OS === 'web' ? 'library' : source, t);
       if (image) onChange(image);
     } catch (err) {
-      Alert.alert(t('photoNotAdded'), err?.message || t('pleaseTryAgain'));
+      AppAlert.error(t('photoNotAdded'), err?.message || t('pleaseTryAgain'));
     } finally {
       setBusy(false);
     }

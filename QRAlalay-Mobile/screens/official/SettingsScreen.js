@@ -2,7 +2,7 @@ import { typography, spacing, colors, font, radius } from '../../constants/theme
 import { changePhoto } from '../../utils/photos';
 import { useAppData } from "../../contexts/AppDataContext";
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Alert, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { Section, Divider, ToggleRow, LinkRow, InfoRow } from "../../components/
 import { ActionButton, Chip } from "../../components/CaseParts";
 import { AccountHeader, AccessibilityGroup, AboutGroup, LogOutButton } from "../../components/SettingsParts";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import { AppAlert } from '../../services/dialog';
 
 export default function SettingsScreen({ navigation, setSession }) {
   const { t } = useAccessibilitySettings();
@@ -41,21 +42,21 @@ export default function SettingsScreen({ navigation, setSession }) {
     const label = contactLabel.trim();
     const cleanPhone = contactPhone.replace(/[^+\d]/g, '');
     if (!label) {
-      Alert.alert(t('missingLabel'), t('missingLabelBody'));
+      AppAlert.warning(t('missingLabel'), t('missingLabelBody'));
       return;
     }
     if (!/^[+]?[0-9]{3,15}$/.test(cleanPhone)) {
-      Alert.alert(t('invalidPhone'), t('invalidPhoneBody'));
+      AppAlert.warning(t('invalidPhone'), t('invalidPhoneBody'));
       return;
     }
     setSavingContact(true);
     try {
       await saveBarangayContact({ id: editingContact?.id || null, label, phone: cleanPhone, availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
       setContactModal(false);
-    } catch (error) { Alert.alert(t('couldNotSaveContact'), error.message || t('checkDetailsTryAgain')); }
+    } catch (error) { AppAlert.error(t('couldNotSaveContact'), error.message || t('checkDetailsTryAgain')); }
     finally { setSavingContact(false); }
   };
-  const confirmContact = (contact) => Alert.alert(
+  const confirmContact = (contact) => AppAlert.alert(
     contact.isActive ? t('pauseContactTitle') : t('confirmContactTitle'),
     contact.isActive
       ? t('pauseContactBody', { label: contact.label })
@@ -64,7 +65,7 @@ export default function SettingsScreen({ navigation, setSession }) {
       { text: t('cancel'), style: 'cancel' },
       { text: contact.isActive ? t('pause') : t('confirmAndActivate'), style: contact.isActive ? 'destructive' : 'default', onPress: async () => {
         try { await verifyBarangayContact(contact.id, !contact.isActive); }
-        catch (error) { Alert.alert(t('couldNotUpdateContact'), error.message || t('pleaseTryAgain')); }
+        catch (error) { AppAlert.error(t('couldNotUpdateContact'), error.message || t('pleaseTryAgain')); }
       } },
     ],
   );

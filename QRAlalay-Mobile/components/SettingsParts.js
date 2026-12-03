@@ -1,13 +1,14 @@
 // Shared pieces of the three Settings screens: who is signed in, the
 // accessibility/about groups every role has, and the log-out button.
 import React from 'react';
-import { View, StyleSheet, Alert } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Text from './AppText';
 import Avatar from './Avatar';
 import { Card, ActionButton, Chip } from './CaseParts';
 import { Section, Divider, LinkRow } from './ui';
 import { colors, font, typography } from '../constants/theme';
 import { useAccessibilitySettings, FONT_SCALES, FONT_FAMILIES, LANGUAGES } from '../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../services/dialog';
 
 export function AccountHeader({ name, roleLabel, barangayName, photoUrl, onChangePhoto }) {
   return <Card style={styles.header}>
@@ -50,7 +51,7 @@ export function AboutGroup({ navigation }) {
 
 export function LogOutButton({ setSession }) {
   const { t } = useAccessibilitySettings();
-  const confirm = () => Alert.alert(t('logOutTitle'), t('logOutBody'), [
+  const confirm = () => AppAlert.alert(t('logOutTitle'), t('logOutBody'), [
     { text: t('cancel'), style: 'cancel' },
     { text: t('logOut'), style: 'destructive', onPress: () => setSession?.(null) },
   ]);

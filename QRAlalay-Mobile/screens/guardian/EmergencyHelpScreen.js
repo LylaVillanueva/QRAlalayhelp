@@ -1,7 +1,7 @@
 import { typography, spacing, colors, font, radius, shadow } from '../../constants/theme';
 import { useAppData } from "../../contexts/AppDataContext";
 import React, { useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, Linking, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Linking, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import GuardianTabBar from "../../components/tabs/GuardianTabButtons";
 import BrandHeader from "../../components/BrandHeader";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { translate } from '../../constants/translations';
+import { AppAlert } from '../../services/dialog';
 
 const EMERGENCY_PHONE = '911';
 
@@ -17,7 +18,7 @@ const english = (key, params) => translate('en', key, params);
 async function callNumber(number, label, t = english) {
   const clean = String(number || '').replace(/[^+\d]/g, '');
   if (!clean) {
-    Alert.alert(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
+    AppAlert.warning(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
     return;
   }
 
@@ -27,9 +28,9 @@ async function callNumber(number, label, t = english) {
     if (supported) {
       await Linking.openURL(url);
     } else {
-      Alert.alert(t('unableToCall'), t('deviceCannotCall', { label }));
+      AppAlert.error(t('unableToCall'), t('deviceCannotCall', { label }));
     }
-  } catch { Alert.alert(t('unableToCall'), t('dialManually')); }
+  } catch { AppAlert.error(t('unableToCall'), t('dialManually')); }
 }
 
 export default function EmergencyHelpScreen({ navigation, route }) {
@@ -43,14 +44,14 @@ export default function EmergencyHelpScreen({ navigation, route }) {
     const is911 = type === '911';
     const number = is911 ? EMERGENCY_PHONE : barangayContact?.phone || '';
     if (!is911 && !number) {
-      Alert.alert(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
+      AppAlert.warning(t('noVerifiedNumberTitle'), t('noVerifiedNumberBody'));
       return;
     }
     const title = is911 ? t('call911Title') : t('callBarangayTitle');
     const message = is911 ? t('call911Body') : t('callBarangayBody', { barangay });
     const label = is911 ? '911' : barangay;
 
-    Alert.alert(title, message, [
+    AppAlert.alert(title, message, [
       { text: t('cancel'), style: 'cancel' },
       { text: is911 ? t('call911') : t('call'), style: 'destructive', onPress: () => callNumber(number, label, t) },
     ]);

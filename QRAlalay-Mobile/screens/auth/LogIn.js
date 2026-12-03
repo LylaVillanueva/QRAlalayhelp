@@ -1,6 +1,6 @@
 import { typography, spacing, colors, font, radius } from "../../constants/theme";
 import React, { useState, useRef, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform, KeyboardAvoidingView, Keyboard, ActivityIndicator, Image } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView, Platform, KeyboardAvoidingView, Keyboard, ActivityIndicator, Image } from 'react-native';
 import BrandHeader, { BrandDots } from '../../components/BrandHeader';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from "../../components/AppText";
@@ -8,6 +8,7 @@ import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, applyTokens, getDeviceId } from "../../services/api";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import { AppAlert } from '../../services/dialog';
 
 // Phone OTP needs a configured SMS provider in Supabase Auth. Until one is
 // set up, only email sign-in is offered.
@@ -59,7 +60,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
 
     if (!isValidIdentifier(id)) {
       setShowEmailForm(true);
-      Alert.alert(
+      AppAlert.warning(
         method === 'email' ? t('invalidEmail') : t('invalidPhone'),
         method === 'email' ? t('invalidEmailBody') : t('invalidPhoneBody')
       );
@@ -73,13 +74,13 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
       preparedOtp.current = true;
       setOtp(['', '', '', '', '', '']);
       setOtpSent(true);
-      Alert.alert(
+      AppAlert.email(
         t('checkYourEmail'),
         t('checkYourEmailBody')
       );
     } catch (err) {
       setShowEmailForm(true);
-      Alert.alert(t('unableSendCode'), err?.message || t('checkConnection'));
+      AppAlert.error(t('unableSendCode'), err?.message || t('checkConnection'));
     } finally {
       setLoading(false);
     }
@@ -113,13 +114,13 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
     const code = otp.join('');
 
     if (code.length < 6) {
-      Alert.alert(t('incompleteCode'), t('incompleteCodeBody'));
+      AppAlert.warning(t('incompleteCode'), t('incompleteCodeBody'));
       return;
     }
 
     // Verify the code with the backend and use the backend's user profile.
     if (!preparedOtp.current) {
-      Alert.alert(t('codeExpired'), t('codeExpiredBody'));
+      AppAlert.error(t('codeExpired'), t('codeExpiredBody'));
       return;
     }
     setLoading(true);
@@ -142,12 +143,12 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
         setOtpSent(false);
         setShowEmailForm(true);
         setOtp(['', '', '', '', '', '']);
-        Alert.alert(
+        AppAlert.error(
           t('notRegisteredTitle'),
           t('notRegisteredBody')
         );
       } else {
-        Alert.alert(t('verificationFailed'), err?.message || t('networkError'));
+        AppAlert.error(t('verificationFailed'), err?.message || t('networkError'));
       }
     } finally {
       setLoading(false);

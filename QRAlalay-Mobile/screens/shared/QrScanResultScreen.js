@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from '../../components/AppText';
@@ -8,6 +8,7 @@ import { api } from '../../services/api';
 import BrandHeader from '../../components/BrandHeader';
 import { ActionButton } from '../../components/CaseParts';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../../services/dialog';
 
 export default function QrScanResultScreen({ route, navigation, session }) {
   const { t } = useAccessibilitySettings();
@@ -53,7 +54,7 @@ export default function QrScanResultScreen({ route, navigation, session }) {
 
   function requestAssistance() {
     if (!token) {
-      Alert.alert(t('qrRequestUnavailable'), t('qrRequestUnavailableBody'));
+      AppAlert.error(t('qrRequestUnavailable'), t('qrRequestUnavailableBody'));
       return;
     }
     navigation.push('BystanderLanding', { token });

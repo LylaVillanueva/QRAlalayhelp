@@ -1,7 +1,8 @@
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { translate } from '../constants/translations';
+import { AppAlert } from '../services/dialog';
 
 // Callers pass `t` from useAccessibilitySettings() so prompts follow the
 // language setting; English is the fallback.
@@ -20,7 +21,7 @@ async function pick(source, t = english) {
     ? await ImagePicker.requestCameraPermissionsAsync()
     : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    Alert.alert(t('permissionNeeded'), source === 'camera' ? t('allowCameraAccess') : t('allowPhotoAccess'));
+    AppAlert.warning(t('permissionNeeded'), source === 'camera' ? t('allowCameraAccess') : t('allowPhotoAccess'));
     return null;
   }
   const options = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 };
@@ -50,21 +51,20 @@ export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = eng
       if (image === null && source !== 'remove') return;
       await save(image, consent);
     } catch (err) {
-      Alert.alert(t('photoNotSaved'), err.message || t('pleaseTryAgain'));
+      AppAlert.error(t('photoNotSaved'), err.message || t('pleaseTryAgain'));
     }
   };
   if (Platform.OS === 'web') {
     run('library');
     return;
   }
-  // Android's native AlertDialog supports at most 3 buttons; rely on tap-outside/back to cancel when Remove is present.
   const buttons = [
     { text: t('takePhoto'), onPress: () => run('camera') },
     { text: t('chooseFromLibrary'), onPress: () => run('library') },
     ...(hasPhoto && allowRemove ? [{ text: t('removePhoto'), style: 'destructive', onPress: () => run('remove') }] : []),
-    ...(!(hasPhoto && allowRemove) || Platform.OS !== 'android' ? [{ text: t('cancel'), style: 'cancel' }] : []),
+    { text: t('cancel'), style: 'cancel' },
   ];
-  Alert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true });
+  AppAlert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true, layout: 'choices', tone: 'input' });
 }
 
 // Resident photos use a separate confirmation flow from account avatars. The
@@ -78,42 +78,25 @@ export function changeResidentPhoto({ title, hasPhoto, save, allowedSources = ['
         title, hasPhoto, allowRemove: false, t, consent,
         save: (image, evidence) => save(image, evidence),
       });
-      const prompt = "Confirm that consent was received before capture or upload. For an authorized representative, confirm that their authority was checked.";
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        if (window.confirm(prompt)) openPicker();
-        return;
-      }
-      Alert.alert('Confirm photo consent', prompt, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Consent confirmed', onPress: openPicker },
+      AppAlert.alert(t('photoConsentConfirmTitle'), t('photoConsentConfirmBody'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('photoConsentConfirmed'), onPress: openPicker },
       ]);
     };
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.prompt === 'function') {
-      const answer = window.prompt('How was consent confirmed? Enter 1 for in-person verbal or 2 for written consent reviewed.');
-      if (answer === '1') finish('in_person_verbal');
-      else if (answer === '2') finish('written_consent');
-      return;
-    }
-    Alert.alert('How was consent confirmed?', undefined, [
-      { text: 'In person, verbally', onPress: () => finish('in_person_verbal') },
-      { text: 'Written consent reviewed', onPress: () => finish('written_consent') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    AppAlert.alert(t('photoConsentMethodTitle'), undefined, [
+      { text: t('photoConsentVerbal'), onPress: () => finish('in_person_verbal') },
+      { text: t('photoConsentWritten'), onPress: () => finish('written_consent') },
+      { text: t('cancel'), style: 'cancel' },
+    ], { layout: 'choices', tone: 'input' });
   };
 
   if (allowedSources.length === 1) {
     chooseMethod(allowedSources[0]);
     return;
   }
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.prompt === 'function') {
-    const answer = window.prompt('Who gave consent? Enter 1 for the resident or 2 for an authorized representative.');
-    if (answer === '1' && allowedSources.includes('resident')) chooseMethod('resident');
-    else if (answer === '2' && allowedSources.includes('authorized_representative')) chooseMethod('authorized_representative');
-    return;
-  }
-  Alert.alert('Who gave consent?', undefined, [
-    ...(allowedSources.includes('resident') ? [{ text: 'Resident', onPress: () => chooseMethod('resident') }] : []),
-    ...(allowedSources.includes('authorized_representative') ? [{ text: 'Authorized representative', onPress: () => chooseMethod('authorized_representative') }] : []),
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+  AppAlert.alert(t('photoConsentSourceTitle'), undefined, [
+    ...(allowedSources.includes('resident') ? [{ text: t('photoConsentSourceRecipient'), onPress: () => chooseMethod('resident') }] : []),
+    ...(allowedSources.includes('authorized_representative') ? [{ text: t('photoConsentSourceRepresentative'), onPress: () => chooseMethod('authorized_representative') }] : []),
+    { text: t('cancel'), style: 'cancel' },
+  ], { layout: 'choices', tone: 'input' });
 }

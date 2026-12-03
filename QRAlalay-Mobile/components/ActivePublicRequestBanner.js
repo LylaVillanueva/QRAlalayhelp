@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
@@ -7,6 +7,7 @@ import { colors, typography } from '../constants/theme';
 import { activePublicRequests } from '../services/activePublicRequests';
 import { api } from '../services/api';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
+import { AppAlert } from '../services/dialog';
 
 const STATE_KEYS = {
   active: 'shareStateActive', paused: 'shareStatePaused', stale: 'shareStateStale',
@@ -52,11 +53,11 @@ export default function ActivePublicRequestBanner({ navigation, ownerId }) {
       if (!response?.ok) throw new Error('The server did not confirm that sharing stopped.');
       await activePublicRequests.update(request.id, ownerId, { locationState: 'stopped' });
       setRequests(await activePublicRequests.list(ownerId));
-      Alert.alert(t('shareStateStopped'), request.historyPolicyVersion
+      AppAlert.success(t('shareStateStopped'), request.historyPolicyVersion
         ? t('shareStoppedHistory', { days: request.historyRetentionDays })
         : request.locationRetentionConsented ? t('shareStoppedSession') : t('shareStoppedBody'));
     } catch {
-      Alert.alert(t('shareStopFailed'), t('shareStopFailedBody'));
+      AppAlert.error(t('shareStopFailed'), t('shareStopFailedBody'));
     } finally { setStoppingId(null); }
   }
 

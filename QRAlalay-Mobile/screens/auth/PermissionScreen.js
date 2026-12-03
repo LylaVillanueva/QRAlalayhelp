@@ -1,6 +1,6 @@
 import { typography, spacing, colors } from "../../constants/theme";
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
@@ -9,6 +9,7 @@ import { registerDeviceForPush } from "../../services/pushRegistration";
 import { PRIVACY_POLICY } from "../../constants/legalContent";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import { AppAlert } from '../../services/dialog';
 
 // Stored once the user accepts the privacy and data terms. Device
 // permissions are no longer required here: location is requested when an
@@ -35,7 +36,7 @@ export default function PermissionScreen({ onAgree, onBack }) {
       if (notifResult.granted) registerDeviceForPush();
       onAgree?.();
     } catch (err) {
-      Alert.alert(t('couldNotContinue'), err.message || t('pleaseTryAgain'));
+      AppAlert.error(t('couldNotContinue'), err.message || t('pleaseTryAgain'));
     } finally {
       setRequesting(false);
     }
