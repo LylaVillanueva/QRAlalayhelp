@@ -39,6 +39,7 @@ test('real browser request, public status, explicit live consent and recovery', 
   let startCalls = 0;
   let publicStatus = null;
   let stoppedStatus = null;
+  let qrViewResult = null;
   page.on('request', (request) => {
     if (!request.url().endsWith('/functions/v1/location-share')) return;
     try {
@@ -46,6 +47,12 @@ test('real browser request, public status, explicit live consent and recovery', 
     } catch { /* Ignore requests without JSON bodies. */ }
   });
   page.on('response', async (response) => {
+    if (response.url().endsWith('/functions/v1/public-qr-view')) {
+      try {
+        const body = await response.json();
+        qrViewResult = { status: response.status(), active: body?.data?.active === true, errorCode: body?.error?.code ?? null };
+      } catch { qrViewResult = { status: response.status(), active: false, errorCode: 'INVALID_JSON' }; }
+    }
     if (response.status() !== 200) return;
     if (response.url().endsWith('/functions/v1/public-assistance-status')) {
       try { publicStatus = (await response.json())?.data ?? null; } catch { /* Ignore non-JSON error bodies. */ }
@@ -59,7 +66,14 @@ test('real browser request, public status, explicit live consent and recovery', 
   });
 
   await page.goto(`/scan/${qrToken}`);
-  await expect(page.getByRole('heading', { name: 'Request assistance' })).toBeVisible();
+  try {
+    await expect(page.getByRole('heading', { name: 'Request assistance' })).toBeVisible();
+  } catch (error) {
+    const headings = await page.getByRole('heading').allTextContents().catch(() => []);
+    const alerts = await page.getByRole('alert').allTextContents().catch(() => []);
+    console.log(`Public QR browser diagnostic: ${JSON.stringify({ qrViewResult, headings, alerts })}`);
+    throw error;
+  }
   await page.getByRole('button', { name: 'Use my current location' }).click();
   await expect(page.getByText('Location captured', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Request assistance', exact: true }).click();
