@@ -759,7 +759,7 @@ create or replace function public.set_case_location_preservation_hold(
 )
 returns integer language plpgsql security definer set search_path = ''
 as $function$
-declare v_actor record; v_case qralalay.assistance_cases%rowtype; v_count integer;
+declare v_actor record; v_case qralalay.assistance_cases%rowtype; v_count integer; v_records integer;
 begin
   select * into v_actor from qralalay.current_profile();
   if not found or v_actor.role<>'official' then
@@ -779,7 +779,8 @@ begin
   update qralalay.case_location_history_points h set preservation_hold_until=p_hold_until,
     preservation_hold_reason=trim(p_reason)
   where h.case_id=p_case_id and h.retention_expires_at<=p_hold_until;
-  v_count:=v_count+row_count;
+  get diagnostics v_records=row_count;
+  v_count:=v_count+v_records;
   if v_count>0 then
     insert into qralalay.audit_logs(barangay_id,actor_id,action,target_type,target_id,result)
       values(v_case.barangay_id,v_actor.profile_id,'assistance_case.location_preservation_hold_set',
@@ -794,7 +795,7 @@ grant execute on function public.set_case_location_preservation_hold(uuid,timest
 create or replace function public.clear_case_location_preservation_hold(p_case_id uuid,p_reason text)
 returns integer language plpgsql security definer set search_path = ''
 as $function$
-declare v_actor record; v_case qralalay.assistance_cases%rowtype; v_count integer;
+declare v_actor record; v_case qralalay.assistance_cases%rowtype; v_count integer; v_records integer;
 begin
   select * into v_actor from qralalay.current_profile();
   if not found or v_actor.role<>'official' then
@@ -813,7 +814,8 @@ begin
   update qralalay.case_location_history_points h set preservation_hold_until=null,
     preservation_hold_reason=null
   where h.case_id=p_case_id and h.preservation_hold_until is not null;
-  v_count:=v_count+row_count;
+  get diagnostics v_records=row_count;
+  v_count:=v_count+v_records;
   if v_count>0 then
     insert into qralalay.audit_logs(barangay_id,actor_id,action,target_type,target_id,result)
       values(v_case.barangay_id,v_actor.profile_id,'assistance_case.location_preservation_hold_cleared',
