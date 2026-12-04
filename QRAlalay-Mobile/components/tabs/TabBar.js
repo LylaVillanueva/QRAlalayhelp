@@ -15,14 +15,14 @@ import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsCo
 export default function TabBar({ tabs, activeMap = {} }) {
   const navigation = useNavigation();
   const route = useRoute();
-  const { t } = useAccessibilitySettings();
+  const { t, fontScale } = useAccessibilitySettings();
   const activeTab = activeMap[route.name] ?? tabs.find((tab) => tab.screen === route.name)?.key;
   const mid = Math.ceil(tabs.length / 2);
 
   return (
     <View style={styles.tabBar}>
       {tabs.slice(0, mid).map((tab) => (
-        <TabItem key={tab.key} tab={tab} active={activeTab === tab.key} onPress={() => navigation.navigate(tab.screen)} t={t} />
+        <TabItem key={tab.key} tab={tab} active={activeTab === tab.key} onPress={() => navigation.navigate(tab.screen)} t={t} fontScale={fontScale} />
       ))}
 
       <TouchableOpacity
@@ -36,13 +36,13 @@ export default function TabBar({ tabs, activeMap = {} }) {
       </TouchableOpacity>
 
       {tabs.slice(mid).map((tab) => (
-        <TabItem key={tab.key} tab={tab} active={activeTab === tab.key} onPress={() => navigation.navigate(tab.screen)} t={t} />
+        <TabItem key={tab.key} tab={tab} active={activeTab === tab.key} onPress={() => navigation.navigate(tab.screen)} t={t} fontScale={fontScale} />
       ))}
     </View>
   );
 }
 
-function TabItem({ tab, active, onPress, t }) {
+function TabItem({ tab, active, onPress, t, fontScale }) {
   const label = tab.labelKey ? t(tab.labelKey) : tab.label;
   return (
     <TouchableOpacity
@@ -56,7 +56,10 @@ function TabItem({ tab, active, onPress, t }) {
       <View style={[styles.iconWrap, active && styles.iconActive]}>
         <FontAwesome5 name={tab.icon} size={18} color={active ? colors.primary : colors.textSecondary} />
       </View>
-      <Text style={[styles.tabLabel, active && styles.tabLabelActive]} >{label}</Text>
+      {/* Standard text size: one line, easing to no less than 0.85x on narrow
+          phones. Larger accessibility sizes may wrap rather than shrink. */}
+      <Text style={[styles.tabLabel, active && styles.tabLabelActive]}
+        {...(fontScale > 1 ? { numberOfLines: 2 } : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.85 })}>{label}</Text>
     </TouchableOpacity>
   );
 }

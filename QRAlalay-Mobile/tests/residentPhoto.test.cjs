@@ -12,7 +12,7 @@ const field = read('components/ResidentPhotoField.js');
 const photos = read('utils/photos.js');
 
 test('the resident photo field is required, offers camera and gallery, and can retake or replace', () => {
-  assert.match(field, /\{"Care recipient photo"\}<Text style=\{styles\.required\}>\*<\/Text>/);
+  assert.match(field, /{"Recipient photo"}<Text style=\{styles\.required\}>\*<\/Text>/);
   assert.doesNotMatch(field, /optional/i);
   assert.match(field, /choose\('camera'\)/);
   assert.match(field, /choose\('library'\)/);

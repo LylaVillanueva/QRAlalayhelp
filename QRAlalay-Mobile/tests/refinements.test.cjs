@@ -107,3 +107,28 @@ test('no screen or component still calls the native Alert directly', () => {
   dirs.forEach((dir) => fs.existsSync(path.join(__dirname, '..', dir)) && walk(dir));
   assert.deepEqual(offenders, []);
 });
+
+test('everyday labels say "Recipients"; Filipino keeps "Mga Inaalalayan"', () => {
+  const en = translations.en;
+  const fil = translations.fil;
+  for (const key of ['residents', 'careRecipients', 'navRecipients', 'auditCareRecipients']) assert.equal(en[key], 'Recipients', key);
+  assert.equal(en.myResidents, 'My Recipients');
+  assert.equal(en.registerResident, 'Register recipient');
+  assert.equal(en.residentProfile, 'Recipient profile');
+  assert.equal(en.noResidentsFound, 'No recipients found');
+  assert.equal(en.careRecipientsSubtitle, 'Senior Citizens & Persons with Disabilities');
+  assert.equal(fil.careRecipients, 'Mga Inaalalayan');
+  assert.equal(fil.residents, 'Mga Inaalalayan');
+  // Explanatory and consent text keeps the fuller term where it adds clarity.
+  assert.match(en.photoConsent, /care recipient/);
+  assert.match(en.confirmGuardianAuthorized, /care recipient/);
+});
+
+test('bottom navigation uses the short Recipients label on one line at standard size', () => {
+  assert.match(source('components/tabs/TabButtons.js'), /key: 'residents', labelKey: 'navRecipients', screen: 'ResidentScreen'/);
+  assert.match(source('components/tabs/GuardianTabButtons.js'), /key: 'wards', labelKey: 'navRecipients', screen: 'ResidentScreen'/);
+  assert.equal(translations.fil.navRecipients, 'Inaalalayan');
+  const bar = source('components/tabs/TabBar.js');
+  assert.match(bar, /fontScale > 1 \? \{ numberOfLines: 2 \} : \{ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0\.85 \}/);
+  assert.match(bar, /tabLabel: \{ fontSize: 12,/);
+});

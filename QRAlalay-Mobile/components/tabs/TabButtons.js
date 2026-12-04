@@ -3,7 +3,7 @@ import TabBar from './TabBar';
 
 const tabs = [
   { key: 'home', labelKey: 'home', screen: 'Home', icon: 'home' },
-  { key: 'residents', labelKey: 'residents', screen: 'ResidentScreen', icon: 'address-card' },
+  { key: 'residents', labelKey: 'navRecipients', screen: 'ResidentScreen', icon: 'address-card' },
   { key: 'alert', labelKey: 'assistance', screen: 'AlertScreen', icon: 'hands-helping' },
   { key: 'profile', labelKey: 'settings', screen: 'SettingsScreen', icon: 'cog' },
 ];

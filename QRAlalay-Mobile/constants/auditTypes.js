@@ -9,7 +9,7 @@ const NEUTRAL = { soft: '#EEF2F4', accent: '#7A8790', ink: '#53616A' };
 
 export const AUDIT_CATEGORIES = [
   { key: 'accounts', label: 'Accounts', labelKey: 'auditAccounts', icon: 'user-plus', tone: brandTones.blue },
-  { key: 'careRecipients', label: 'Care recipients', labelKey: 'auditCareRecipients', icon: 'heart', tone: brandTones.green },
+  { key: 'careRecipients', label: 'Recipients', labelKey: 'auditCareRecipients', icon: 'heart', tone: brandTones.green },
   { key: 'guardianLinks', label: 'Guardian links', labelKey: 'auditGuardianLinks', icon: 'link', tone: brandTones.green },
   { key: 'qrCards', label: 'QR cards', labelKey: 'auditQrCards', icon: 'qrcode', tone: brandTones.yellow },
   { key: 'assistance', label: 'Assistance requests', labelKey: 'auditAssistance', icon: 'bell', tone: brandTones.coral },
