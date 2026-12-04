@@ -187,7 +187,7 @@ test('legacy terminal receipts remain until the backend confirms terminal status
   const initialStorage = new Map([[key, JSON.stringify({ requestToken: 'old-terminal-request', terminalAt: Date.now() - 8 * 24 * 60 * 60 * 1000 })]]);
   await withApi([response({ status: 'closed', cancelled: false })], async (api, calls, storage) => {
     assert.deepEqual(await api.getSavedPublicRequest('qr-token'), {
-      requestToken: 'old-terminal-request', locationToken: null, retentionConsented: false,
+      requestToken: 'old-terminal-request', locationToken: null, retentionConsented: false, liveStarted: false,
     });
     const status = await api.getRequestStatus('old-terminal-request');
     assert.equal(status.status, 'closed');
@@ -239,10 +239,11 @@ test('location sharing records explicit last-known consent and supports capabili
   ], async (api, calls, storage) => {
     assert.deepEqual(await api.startLocationShare('location-proof', { retainLastKnown: true }), { ok: true, sharing: true });
     assert.equal(JSON.parse(storage.get(qrTokenKey)).retainLastKnown, true);
+    assert.equal(JSON.parse(storage.get(qrTokenKey)).liveStarted, true);
     assert.deepEqual(await api.stopLocationShare('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(await api.withdrawLocationRetention('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(calls.map(({ url, options }) => [url, JSON.parse(options.body)]), [
-      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', retainLastKnown: true }],
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: true }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'stop', locationToken: 'location-proof' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
     ]);
@@ -296,7 +297,7 @@ test('a page reload restores the saved request capability and checks status with
   ], async (api, calls, storage) => {
     const saved = await api.getSavedPublicRequest('qr-token');
     assert.deepEqual(saved, {
-      requestToken: 'request-proof', locationToken: 'location-proof', retentionConsented: false,
+      requestToken: 'request-proof', locationToken: 'location-proof', retentionConsented: false, liveStarted: false,
     });
     const status = await api.getRequestStatus(saved.requestToken);
     assert.equal(status.status, 'in_progress');
@@ -313,14 +314,18 @@ test('location updates use the private session token and renewal rotates it afte
     requestNotFound(),
     response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: null, locationToken: 'location-proof' }),
     response({ ok: true, sharing: true }),
-    response({ ok: true, sharing: true }),
+    response({ ok: true, sharing: true, accepted: true, duplicate: false, updateId: '8f0c1e1a-2b3c-4d5e-8f60-123456789abc', sequence: 1, serverReceivedAt: '2026-12-05T02:45:01Z', retryAfterSeconds: null }),
     response({ ok: true, sharing: true }),
     response({ ok: true, sharing: true }),
     response({ ok: true, sharing: true, locationToken: 'rotated-location-proof' }),
   ], async (api, calls, storage) => {
     const request = await api.recordScanEvent('qr-token', {});
     await api.startLocationShare(request.locationShareToken);
-    await api.updateLocationShare(request.locationShareToken, { latitude: 14.6, longitude: 120.97, accuracy: 15 });
+    const update = await api.updateLocationShare(request.locationShareToken, {
+      updateId: '8f0c1e1a-2b3c-4d5e-8f60-123456789abc', latitude: 14.6, longitude: 120.97, accuracy: 15, capturedAt: '2026-12-05T02:45:00.000Z',
+    });
+    assert.equal(update.accepted, true);
+    assert.equal(update.sequence, 1);
     await api.checkLocationShare(request.locationShareToken);
     await api.stopLocationShare(request.locationShareToken);
     const requestToken = JSON.parse(calls[0].options.body).requestToken;
@@ -330,10 +335,14 @@ test('location updates use the private session token and renewal rotates it afte
     assert.notEqual(renewed.locationToken, 'location-proof');
     const updateCall = calls.find(({ options }) => JSON.parse(options.body).action === 'update');
     assert.deepEqual(JSON.parse(updateCall.options.body), {
-      action: 'update', locationToken: 'location-proof', latitude: 14.6, longitude: 120.97, accuracyMeters: 15,
+      action: 'update', locationToken: 'location-proof', updateId: '8f0c1e1a-2b3c-4d5e-8f60-123456789abc',
+      latitude: 14.6, longitude: 120.97, accuracyMeters: 15, deviceCapturedAt: '2026-12-05T02:45:00.000Z',
     });
+    const startCall = calls.find(({ options }) => JSON.parse(options.body).action === 'start');
+    assert.deepEqual(JSON.parse(startCall.options.body), { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: false });
+    assert.equal(calls.filter(({ options }) => JSON.parse(options.body).action === 'start').length, 1, 'submission itself never starts sharing');
     const renewalCall = calls.find(({ options }) => JSON.parse(options.body).action === 'renew');
-    assert.deepEqual(JSON.parse(renewalCall.options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken });
+    assert.deepEqual(JSON.parse(renewalCall.options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken, explicitConsent: true });
     assert.equal(JSON.parse(storage.get(qrTokenKey)).locationToken, renewed.locationToken);
   }, { initialStorage: new Map([[qrTokenKey, JSON.stringify({ requestToken: 'request-proof', idempotencyKey: 'idempotency-proof', locationToken: 'location-proof' })]]) });
 });
@@ -346,5 +355,28 @@ test('public API preserves Edge Function error code and HTTP status', async () =
       assert.equal(error.status, 429);
       return true;
     });
+  });
+});
+
+test('the request sends the one-time fix with its device capture time and never calls location-share', async () => {
+  await withApi([
+    requestNotFound(),
+    response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: '2026-12-05T02:43:00Z', locationToken: 'location-proof' }),
+  ], async (api, calls) => {
+    await api.recordScanEvent('qr-token-2', { latitude: 14.6, longitude: 120.97, accuracyMeters: 12, deviceCapturedAt: '2026-12-05T02:41:00.000Z', locationDescription: 'Rizal St.' });
+    const submit = JSON.parse(calls[1].options.body);
+    assert.equal(calls[1].url, 'https://example.supabase.co/functions/v1/submit-assistance-request');
+    assert.equal(submit.deviceCapturedAt, '2026-12-05T02:41:00.000Z');
+    assert.equal(submit.accuracyMeters, 12);
+    assert.ok(!calls.some(({ url }) => url.endsWith('/location-share')));
+  });
+});
+
+test('a throttled update is passed through unchanged so the client can keep sharing and retry later', async () => {
+  await withApi([
+    response({ ok: true, sharing: true, accepted: false, duplicate: false, updateId: '8f0c1e1a-2b3c-4d5e-8f60-123456789abc', sequence: null, serverReceivedAt: null, retryAfterSeconds: 9 }),
+  ], async (api) => {
+    const result = await api.updateLocationShare('location-proof', { updateId: '8f0c1e1a-2b3c-4d5e-8f60-123456789abc', latitude: 14.6, longitude: 120.97, accuracy: null });
+    assert.deepEqual([result.accepted, result.sharing, result.retryAfterSeconds], [false, true, 9]);
   });
 });

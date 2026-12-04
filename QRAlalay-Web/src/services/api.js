@@ -137,6 +137,7 @@ export const api = {
       requestToken: saved.requestToken,
       locationToken: saved.locationToken ?? null,
       retentionConsented: saved.retainLastKnown === true,
+      liveStarted: saved.liveStarted === true,
       ...(saved.historyPolicyVersion ? {
         historyPolicyVersion: saved.historyPolicyVersion,
         historyRetentionDays: Number.isInteger(saved.historyRetentionDays) ? saved.historyRetentionDays : null,
@@ -195,6 +196,7 @@ export const api = {
       latitude: body.latitude,
       longitude: body.longitude,
       accuracyMeters: body.accuracyMeters,
+      deviceCapturedAt: body.deviceCapturedAt,
       locationDescription: body.locationDescription,
     });
     return {
@@ -206,9 +208,14 @@ export const api = {
     };
   },
 
+  // Called only from the requester's explicit "Start sharing" confirmation,
+  // never from request submission. retainLastKnown is the separate, optional
+  // consent to keep the last point until this 30-minute session ends.
   async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
-    const result = await invoke('location-share', { action: 'start', locationToken, retainLastKnown });
-    if (result?.sharing && retainLastKnown) rememberLocationRetentionConsent(locationToken);
+    const result = await invoke('location-share', {
+      action: 'start', locationToken, explicitConsent: true, retainLastKnown: retainLastKnown === true,
+    });
+    if (result?.sharing) rememberLiveSession(locationToken, retainLastKnown === true);
     return result;
   },
   async getLocationRetentionPolicy() {
@@ -226,17 +233,25 @@ export const api = {
     return result;
   },
   checkLocationShare: (locationToken) => invoke('location-share', { action: 'status', locationToken }),
-  updateLocationShare: (locationToken, position) => invoke('location-share', {
-    action: 'update', locationToken, latitude: position.latitude, longitude: position.longitude,
-    accuracyMeters: Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
+  // One GPS fix = one update ID. Retrying the same fix reuses its ID, so the
+  // server acknowledges a repeat instead of recording the point twice.
+  updateLocationShare: (locationToken, point) => invoke('location-share', {
+    action: 'update',
+    locationToken,
+    updateId: point.updateId,
+    latitude: point.latitude,
+    longitude: point.longitude,
+    accuracyMeters: Number.isFinite(point.accuracy) && point.accuracy >= 0 ? point.accuracy : null,
+    ...(point.capturedAt ? { deviceCapturedAt: point.capturedAt } : {}),
   }),
+  newLocationUpdateId: () => crypto.randomUUID(),
   stopLocationShare: (locationToken) => invoke('location-share', { action: 'stop', locationToken }),
   withdrawLocationRetention: (locationToken) => invoke('location-share', { action: 'withdraw', locationToken }),
   async renewLocationShare(token, requestToken) {
     const capabilities = await capabilitiesFor(token);
     if (capabilities.requestToken !== requestToken) throw new Error('This request session is unavailable.');
     const locationToken = randomCapability();
-    const result = await invoke('location-share', { action: 'renew', requestToken, locationToken });
+    const result = await invoke('location-share', { action: 'renew', requestToken, locationToken, explicitConsent: true });
     if (result?.sharing) {
       const next = { ...capabilities, locationToken };
       if (capabilities.storageKey) {
@@ -260,14 +275,17 @@ export const api = {
 
 };
 
-function rememberLocationRetentionConsent(locationToken) {
+// Remembers only that this browser started live sharing (and whether the
+// optional last-point consent was given), so a reload shows "paused" or
+// "ended" rather than "off". No coordinates are stored in the browser.
+function rememberLiveSession(locationToken, retainLastKnown) {
   try {
     for (let index = localStorage.length - 1; index >= 0; index -= 1) {
       const key = localStorage.key(index);
       if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
       const parsed = JSON.parse(localStorage.getItem(key) || 'null');
       if (parsed?.locationToken === locationToken) {
-        localStorage.setItem(key, JSON.stringify({ ...parsed, retainLastKnown: true }));
+        localStorage.setItem(key, JSON.stringify({ ...parsed, liveStarted: true, retainLastKnown }));
         break;
       }
     }
