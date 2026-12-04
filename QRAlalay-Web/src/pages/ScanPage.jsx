@@ -67,6 +67,11 @@ export default function ScanPage({ token }) {
     liveRef.current = createLiveLocation({
       api,
       watchPosition: watchCurrentPosition,
+      // Only while sharing: one fresh reading when the watcher has been silent.
+      requestFix: async () => {
+        const attempt = await getCurrentPosition({ timeoutMs: 15000 });
+        return attempt.status === 'acquired' ? attempt.position : null;
+      },
       onChange: (next) => setLive(next),
       // Renewal rotates the location capability. It runs only inside an
       // explicit Start / Start again confirmation.

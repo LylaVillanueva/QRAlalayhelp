@@ -19,6 +19,10 @@ export const STALE_AFTER_MS = 2 * 60 * 1000; // matches the server's "live" wind
 export const MIN_UPDATE_INTERVAL_MS = 15 * 1000; // the server accepts one point per 15 s
 const STATUS_CHECK_MS = 20 * 1000;
 const NETWORK_RETRY_MS = 5 * 1000;
+// A watcher may stay silent while the phone is still (iOS reports movement
+// only), so after this long without an accepted point the controller asks for
+// one fresh reading. It never re-sends an old point as a new one.
+const FRESH_FIX_AFTER_MS = 45 * 1000;
 
 const SENDING = new Set(['starting', 'active', 'stale']);
 
@@ -34,6 +38,7 @@ const BROWSER_TIMERS = {
 export function createLiveLocation({
   api,
   watchPosition,
+  requestFix = null,
   renew,
   onChange,
   now = () => Date.now(),
@@ -140,6 +145,14 @@ export function createLiveLocation({
     const mine = generation;
     heartbeat = timers.setInterval(async () => {
       markStaleIfDue();
+      const lastAccepted = state.lastAcceptedAt?.getTime?.() ?? 0;
+      if (requestFix && !pending && !sending && SENDING.has(state.status) && now() - lastAccepted >= FRESH_FIX_AFTER_MS) {
+        requestFix().then((position) => {
+          if (!position || mine !== generation || !SENDING.has(state.status) || pending) return;
+          pending = { ...position, updateId: newUpdateId() };
+          void flush();
+        }).catch(() => { /* The stale state reports a lasting problem. */ });
+      }
       try {
         const latest = await api.checkLocationShare(token);
         if (mine === generation && !latest?.sharing) { teardown(); set({ status: 'ended', problem: null }); }

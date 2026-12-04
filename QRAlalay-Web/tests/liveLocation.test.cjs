@@ -246,3 +246,28 @@ test('default timers work when the host rejects method-style timer calls (browse
     globalThis.clearInterval = realClearInterval;
   }
 });
+
+test('a silent watcher gets one fresh GPS reading after 45 s; old points are never re-sent as new', async () => {
+  const { createLiveLocation } = await load();
+  const h = harness();
+  let fixRequests = 0;
+  const live = createLiveLocation({ ...h.deps, requestFix: async () => { fixRequests += 1; return fix(2); } });
+  live.setToken('location-token');
+  await live.start({});
+  h.watch.onPosition(fix(1));
+  await settle();
+  assert.equal(live.state.status, 'active');
+  h.advance(20000);
+  await h.tickIntervals();
+  assert.equal(fixRequests, 0, 'no extra reading while the last point is recent');
+  h.advance(30000);
+  await h.tickIntervals();
+  assert.equal(fixRequests, 1);
+  const updates = h.calls.filter((call) => call[0] === 'update');
+  assert.equal(updates.length, 2);
+  assert.notEqual(updates[0][2], updates[1][2], 'the fresh reading has its own update ID');
+  live.pause();
+  h.advance(60000);
+  await h.tickIntervals();
+  assert.equal(fixRequests, 1, 'paused sessions never take readings');
+});
