@@ -504,7 +504,7 @@ begin
     returning h.request_session_id,h.case_id,h.barangay_id
   )
   insert into qralalay.audit_logs(barangay_id,actor_id,action,target_type,target_id,result,correlation_id)
-  select distinct d.barangay_id,null,'public_location.history_points_expired','assistance_case',d.case_id,
+  select distinct d.barangay_id,null::uuid,'public_location.history_points_expired','assistance_case',d.case_id,
     'erased',d.request_session_id from deleted d;
 
   for v_snapshot in
