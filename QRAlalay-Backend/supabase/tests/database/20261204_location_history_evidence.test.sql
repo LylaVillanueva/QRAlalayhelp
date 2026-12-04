@@ -118,11 +118,11 @@ reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points),0,
   'accepted GPS updates are not retained chronologically while the long-term policy is disabled');
 
-update qralalay.location_retention_policy set status='enabled',policy_version='[SYNTHETIC]-v1',
+update qralalay.location_retention_policy set status='enabled',policy_version='synthetic-v1',
   retention_days=2,policy_reference='[SYNTHETIC] isolated test approval',
   adviser_approved_at=now(),controller_approved_at=now(),updated_at=now() where singleton;
 set local role service_role;
-select ok(public.record_public_location_history_consent(repeat('c',64),'[SYNTHETIC]-v1'),
+select ok(public.record_public_location_history_consent(repeat('c',64),'synthetic-v1'),
   'history begins only after the explicitly enabled policy and session consent');
 reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points
@@ -132,7 +132,7 @@ select ok(exists(select 1 from qralalay.case_location_history_points where reque
     and record_type='initial' and latitude=14.6101 and longitude=120.9801 and sequence=1),
   'the initial point remains distinct from later updates');
 select ok((select device_captured_at is not null and server_received_at is not null
-    and source='requester_reported_gps' and policy_version='[SYNTHETIC]-v1'
+    and source='requester_reported_gps' and policy_version='synthetic-v1'
     and retention_expires_at>now()+interval '1 day'
   from qralalay.case_location_history_points where request_session_id='f6600000-0000-4000-8000-000000000041'
     and record_type='initial'),
