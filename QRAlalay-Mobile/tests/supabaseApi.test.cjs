@@ -823,7 +823,9 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   const { supabaseApi } = await loadSupabaseApi(mock);
   const created = await supabaseApi.recordQrScan('qr-token-1', { locationDescription: 'Near plaza' });
   await supabaseApi.startLocationShare(created.locationShareToken, { retainLastKnown: true });
-  await supabaseApi.updateLocationShare(created.locationShareToken, { latitude: 14.62, longitude: 120.97, accuracy: -5 });
+  await supabaseApi.updateLocationShare(created.locationShareToken, {
+    updateId: 'fix-1', latitude: 14.62, longitude: 120.97, accuracy: -5, capturedAt: '2026-12-05T01:00:00.000Z',
+  });
   await supabaseApi.checkLocationShare(created.locationShareToken);
   await supabaseApi.stopLocationShare(created.locationShareToken);
   const renewed = await supabaseApi.renewLocationShare('qr-token-1', created.cancelToken);
@@ -833,10 +835,16 @@ test('mobile location-sharing lifecycle starts, updates, checks, stops, and rota
   assert.ok(renewed.locationToken && renewed.locationToken !== created.locationShareToken);
   const updateCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'update');
   assert.deepEqual(updateCall.options.body, {
-    action: 'update', locationToken: created.locationShareToken, latitude: 14.62, longitude: 120.97, accuracyMeters: null,
+    action: 'update', locationToken: created.locationShareToken, updateId: 'fix-1', latitude: 14.62, longitude: 120.97,
+    accuracyMeters: null, deviceCapturedAt: '2026-12-05T01:00:00.000Z',
   });
   const startCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'start');
   assert.equal(startCall.options.body.retainLastKnown, true);
+  assert.equal(startCall.options.body.explicitConsent, true);
+  const renewCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'renew');
+  assert.equal(renewCall.options.body.explicitConsent, true);
+  // Submitting the request never starts sharing on its own.
+  assert.equal(mock.calls.filter((c) => c.name === 'location-share' && c.options.body.action === 'start').length, 1);
   const withdrawCall = mock.calls.find((c) => c.name === 'location-share' && c.options.body.action === 'withdraw');
   assert.deepEqual(withdrawCall.options.body, { action: 'withdraw', locationToken: renewed.locationToken });
   const stored = JSON.parse(store.get('qralalay.public-request.qr-token-1'));
@@ -936,4 +944,33 @@ test('a photo the database reports as not stored is shown as an upload problem',
   await assert.rejects(supabaseApi.setResidentPhoto('res-1', JPEG, PHOTO_CONSENT),
     { code: 'RESIDENT_PHOTO_NOT_STORED', message: 'The photo did not finish uploading. Please try again.' });
   assert.ok(mock.calls.some((item) => item.remove), 'the orphaned upload is removed');
+});
+
+test('request submission forwards the one-time fix time and the history RPC is called with the case id', async () => {
+  const mock = fixture();
+  const store = new Map();
+  mock.sessionStorage = {
+    async getItem(key) { return store.get(key) ?? null; },
+    async setItem(key, value) { store.set(key, value); },
+    async removeItem(key) { store.delete(key); },
+  };
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    if (name === 'public-assistance-status') {
+      return { data: null, error: { message: 'non-2xx', context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND' } }) } } };
+    }
+    return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, locationToken: options.body.locationToken } }, error: null };
+  };
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [{ record_type: 'initial', requester_number: 1, latitude: 14.6, longitude: 120.9 }], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await supabaseApi.recordQrScan('qr-token-2', { latitude: 14.6, longitude: 120.9, accuracyMeters: 12, deviceCapturedAt: '2026-12-05T01:00:00.000Z' });
+  const submit = mock.calls.find((c) => c.name === 'submit-assistance-request');
+  assert.equal(submit.options.body.deviceCapturedAt, '2026-12-05T01:00:00.000Z');
+  assert.equal(mock.calls.some((c) => c.name === 'location-share'), false);
+  const history = await supabaseApi.listCaseLocationHistory('case-1');
+  assert.deepEqual(mock.calls.find((c) => c.rpc === 'list_case_location_history').args, { p_case_id: 'case-1' });
+  assert.equal(history.length, 1);
 });

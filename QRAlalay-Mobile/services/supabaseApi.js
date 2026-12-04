@@ -354,6 +354,7 @@ export const supabaseApi = {
         latitude: body.latitude ?? null,
         longitude: body.longitude ?? null,
         accuracyMeters: body.accuracyMeters ?? null,
+        ...(body.deviceCapturedAt ? { deviceCapturedAt: body.deviceCapturedAt } : {}),
         locationDescription: body.locationDescription ?? null,
       },
     });
@@ -368,9 +369,12 @@ export const supabaseApi = {
     };
   },
 
+  // Called only after the requester confirms "Share live location"; request
+  // submission never starts sharing. retainLastKnown is the separate consent
+  // to keep the last point until this 30-minute session ends.
   async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
     const { data, error } = await supabase.functions.invoke('location-share', {
-      body: { action: 'start', locationToken, retainLastKnown },
+      body: { action: 'start', locationToken, explicitConsent: true, retainLastKnown: retainLastKnown === true },
     });
     await functionFailure(error);
     return data?.data;
@@ -397,13 +401,20 @@ export const supabaseApi = {
     await functionFailure(error);
     return data?.data;
   },
+  // One GPS fix = one update ID; retries of the same fix reuse it so the
+  // server acknowledges a repeat instead of recording the point twice.
   async updateLocationShare(locationToken, position) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: {
-      action: 'update', locationToken, latitude: position.latitude, longitude: position.longitude,
+      action: 'update', locationToken, updateId: position.updateId,
+      latitude: position.latitude, longitude: position.longitude,
       accuracyMeters: typeof position.accuracy === 'number' && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
+      ...(position.capturedAt ? { deviceCapturedAt: position.capturedAt } : {}),
     } });
     await functionFailure(error);
     return data?.data;
+  },
+  newLocationUpdateId() {
+    return Crypto.randomUUID();
   },
   async stopLocationShare(locationToken) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'stop', locationToken } });
@@ -421,7 +432,7 @@ export const supabaseApi = {
     try { capability = JSON.parse(await sessionStorage.getItem(key) || 'null'); } catch { /* create no replacement without proving request ownership */ }
     if (!capability?.requestToken || capability.requestToken !== requestToken) throw new Error('This request session is unavailable.');
     const locationToken = await randomCapability();
-    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'renew', requestToken, locationToken } });
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'renew', requestToken, locationToken, explicitConsent: true } });
     await functionFailure(error);
     if (data?.data?.sharing) await sessionStorage.setItem(key, JSON.stringify({ ...capability, locationToken }));
     return { ...data?.data, locationToken: data?.data?.sharing ? locationToken : null };
@@ -670,6 +681,15 @@ export const supabaseApi = {
       else current[index] = historical;
     }
     return current;
+  },
+
+  // Initial, retained and latest points per requester, in server order. Only
+  // same-barangay officials, assigned responders and verified linked
+  // guardians may call it; each read is audited by the server.
+  // Rows are returned as the server sent them; components/locationHistory.js
+  // normalizes, groups and orders them.
+  async listCaseLocationHistory(caseId) {
+    return rows(await rpc('list_case_location_history', { p_case_id: caseId }));
   },
 
   async listAuditLogs() {
