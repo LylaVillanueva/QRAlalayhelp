@@ -111,7 +111,7 @@ jobs:
           migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
           applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
-          test "$migration_count" -eq 30
+          test "$migration_count" -eq 31
           test "$applied" -eq "$migration_count"
       - name: Run all 18 database suites (554 pgTAP assertions)
         shell: bash
