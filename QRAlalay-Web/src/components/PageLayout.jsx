@@ -9,11 +9,11 @@ const LOGO = '/branding/qralalay-logo-192.webp';
 // `protectFlow` is set on the QR page. There the logo is not a link and footer
 // links open in a new tab, so a hurried tap can never discard a request.
 export default function PageLayout({ children, hero = null, protectFlow = false }) {
-  const { t, toggleLanguage } = useI18n();
+  const { t, toggleLanguage, language } = useI18n();
   const linkProps = protectFlow ? { target: '_blank', rel: 'noopener noreferrer' } : {};
   const brand = (
     <>
-      <img className="brand-logo" src={LOGO} alt="" width="56" height="56" />
+      <img className="brand-logo" src={LOGO} alt="" width="48" height="48" />
       <span className="brand-name">QRAlalay</span>
     </>
   );
@@ -25,8 +25,9 @@ export default function PageLayout({ children, hero = null, protectFlow = false 
         <div className="site-header__bar">
           {protectFlow
             ? <div className="brand" aria-label="QRAlalay">{brand}</div>
-            : <a className="brand" href="/" aria-label="QRAlalay home">{brand}</a>}
-          <button type="button" className="language-toggle" onClick={toggleLanguage} lang={t('switchLanguage').startsWith('Wika') ? 'fil' : 'en'}>
+            : <a className="brand" href="/" aria-label={t('homeLabel')}>{brand}</a>}
+          <button type="button" className="language-toggle" onClick={toggleLanguage}
+            lang={language === 'en' ? 'fil' : 'en'} aria-label={t('switchLanguageLabel')}>
             {t('switchLanguage')}
           </button>
         </div>
@@ -41,7 +42,7 @@ export default function PageLayout({ children, hero = null, protectFlow = false 
       <footer className="site-footer">
         <BrandDots />
         <p className="site-footer__message">{t('brandMessage')}</p>
-        <nav aria-label="QRAlalay information">
+        <nav aria-label={t('infoNav')}>
           <ul className="site-footer__links">
             {!protectFlow && <li><a href="/">{t('footerHome')}</a></li>}
             <li><a href="/about" {...linkProps}>{t('footerAbout')}</a></li>
