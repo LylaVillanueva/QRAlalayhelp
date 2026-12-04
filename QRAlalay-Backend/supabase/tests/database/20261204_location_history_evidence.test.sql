@@ -84,7 +84,7 @@ select ok((select initial_latitude is null and initial_update_id is null
 select is((select count(distinct location_session_id)::integer from qralalay.case_location_shares
   where case_id=(select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041')),
   2,'each requester keeps a distinct location session');
-select ok(not has_column_privilege('service_role','qralalay.case_location_history_points','select'),
+select ok(not has_table_privilege('service_role','qralalay.case_location_history_points','select'),
   'the service role has no direct history table grant outside definer RPCs');
 
 set local role service_role;
