@@ -33,9 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           migration_count=$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
-          test "$migration_count" -eq 30
+          test "$migration_count" -eq 31
           database_suite_count=$(find supabase/tests/database -maxdepth 1 -type f -name '*.test.sql' | wc -l | tr -d ' ')
-          test "$database_suite_count" -eq 17
+          test "$database_suite_count" -eq 18
           assertion_count=$(python3 - <<'PY'
           from pathlib import Path
           import re
@@ -50,7 +50,7 @@ jobs:
           PY
           )
           echo "Verified $migration_count migrations, $database_suite_count database suites, and $assertion_count planned assertions."
-          test "$assertion_count" -eq 494
+          test "$assertion_count" -eq 554
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261125_workflow_security.test.sql | head -1)" -eq 52
@@ -113,7 +113,7 @@ jobs:
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
           test "$migration_count" -eq 30
           test "$applied" -eq "$migration_count"
-      - name: Run all 17 database suites (494 pgTAP assertions)
+      - name: Run all 18 database suites (554 pgTAP assertions)
         shell: bash
         run: |
           set -euo pipefail

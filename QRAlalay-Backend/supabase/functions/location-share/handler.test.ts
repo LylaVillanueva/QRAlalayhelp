@@ -4,8 +4,18 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-async function withRpcResponses(responses: unknown[], run: (calls: Array<{ name: string; args: Record<string, unknown> }>) => Promise<void>) {
-  const envNames = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RATE_LIMIT_PEPPER", "PUBLIC_WEB_ORIGINS"];
+async function withRpcResponses(
+  responses: unknown[],
+  run: (
+    calls: Array<{ name: string; args: Record<string, unknown> }>,
+  ) => Promise<void>,
+) {
+  const envNames = [
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "RATE_LIMIT_PEPPER",
+    "PUBLIC_WEB_ORIGINS",
+  ];
   const prior = new Map(envNames.map((name) => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -25,11 +35,17 @@ async function withRpcResponses(responses: unknown[], run: (calls: Array<{ name:
     await run(calls);
   } finally {
     globalThis.fetch = oldFetch;
-    for (const [name, value] of prior) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+    for (const [name, value] of prior) {
+      value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+    }
   }
 }
 
-function request(action: string, body: Record<string, unknown>, origin = "https://www.qralalay.app") {
+function request(
+  action: string,
+  body: Record<string, unknown>,
+  origin = "https://www.qralalay.app",
+) {
   return new Request("https://edge.test/location-share", {
     method: "POST",
     headers: { origin, "content-type": "application/json" },
@@ -40,60 +56,249 @@ function request(action: string, body: Record<string, unknown>, origin = "https:
 Deno.test("location retention consent is capability-scoped before sharing starts", async () => {
   await withRpcResponses([true, true, true], async (calls) => {
     const token = "L".repeat(43);
-    const response = await handleLocationShare(request("start", { locationToken: token, retainLastKnown: true }));
+    const response = await handleLocationShare(
+      request("start", {
+        locationToken: token,
+        retainLastKnown: true,
+        explicitConsent: true,
+      }),
+    );
     const body = await response.json();
-    assert(response.status === 200 && body.data.sharing === true, "consented location sharing starts");
-    assert(calls.map((call) => call.name).join(",") === "consume_public_request_quota,consent_public_location_retention,start_public_location_share", "consent is checked before the session starts");
-    assert(calls[1].args.p_location_token_hash !== token && String(calls[1].args.p_location_token_hash).length === 64, "the RPC receives only a SHA-256 token hash");
+    assert(
+      response.status === 200 && body.data.sharing === true,
+      "consented location sharing starts",
+    );
+    assert(
+      calls.map((call) => call.name).join(",") ===
+        "consume_public_request_quota,consent_public_location_retention,start_public_location_share",
+      "consent is checked before the session starts",
+    );
+    assert(
+      calls[1].args.p_location_token_hash !== token &&
+        String(calls[1].args.p_location_token_hash).length === 64,
+      "the RPC receives only a SHA-256 token hash",
+    );
   });
 });
 
 Deno.test("location sharing does not start when retention consent is rejected", async () => {
   await withRpcResponses([true, false], async (calls) => {
-    const response = await handleLocationShare(request("start", { locationToken: "L".repeat(43), retainLastKnown: true }));
+    const response = await handleLocationShare(
+      request("start", {
+        locationToken: "L".repeat(43),
+        retainLastKnown: true,
+        explicitConsent: true,
+      }),
+    );
     const body = await response.json();
-    assert(response.status === 200 && body.data.sharing === false, "the requester is not told sharing started");
-    assert(calls.length === 2 && calls[1].name === "consent_public_location_retention", "start is never called after rejected consent");
+    assert(
+      response.status === 200 && body.data.sharing === false,
+      "the requester is not told sharing started",
+    );
+    assert(
+      calls.length === 2 &&
+        calls[1].name === "consent_public_location_retention",
+      "start is never called after rejected consent",
+    );
+  });
+});
+
+Deno.test("starting a location session requires an explicit post-submission confirmation", async () => {
+  await withRpcResponses([true], async (calls) => {
+    const response = await handleLocationShare(
+      request("start", { locationToken: "S".repeat(43) }),
+    );
+    const body = await response.json();
+    assert(
+      response.status === 400 &&
+        body.error.code === "EXPLICIT_CONSENT_REQUIRED",
+      "an implicit start is rejected",
+    );
+    assert(
+      calls.length === 1 && calls[0].name === "consume_public_request_quota",
+      "no share or coordinate RPC runs without confirmation",
+    );
+  });
+});
+
+Deno.test("resuming a location session requires renewed explicit confirmation", async () => {
+  await withRpcResponses([true], async (calls) => {
+    const response = await handleLocationShare(request("renew", {
+      requestToken: "R".repeat(43),
+      locationToken: "N".repeat(43),
+    }));
+    const body = await response.json();
+    assert(
+      response.status === 400 &&
+        body.error.code === "EXPLICIT_CONSENT_REQUIRED",
+      "an implicit resume is rejected",
+    );
+    assert(
+      calls.length === 1 && calls[0].name === "consume_public_request_quota",
+      "no capability rotation runs without confirmation",
+    );
+  });
+});
+
+Deno.test("location updates use a stable update ID, device time, and a hashed capability", async () => {
+  await withRpcResponses([true, {
+    accepted: true,
+    sharing: true,
+    duplicate: false,
+    updateId: "f7700000-0000-4000-8000-000000000001",
+    sequence: 2,
+    serverReceivedAt: "2026-12-04T01:00:00.000Z",
+  }], async (calls) => {
+    const token = "U".repeat(43);
+    const response = await handleLocationShare(request("update", {
+      locationToken: token,
+      updateId: "f7700000-0000-4000-8000-000000000001",
+      latitude: 14.61,
+      longitude: 120.98,
+      accuracyMeters: 12,
+      deviceCapturedAt: "2026-12-04T01:00:00.000Z",
+    }));
+    const body = await response.json();
+    assert(
+      response.status === 200 && body.data.accepted === true &&
+        body.data.sequence === 2,
+      "the accepted response includes only safe update metadata",
+    );
+    assert(
+      calls[1].name === "record_public_location_update",
+      "the new throttled RPC records the update",
+    );
+    assert(
+      calls[1].args.p_location_token_hash !== token &&
+        String(calls[1].args.p_location_token_hash).length === 64,
+      "the database receives only the hashed capability",
+    );
+    assert(
+      calls[1].args.p_update_id === "f7700000-0000-4000-8000-000000000001" &&
+        calls[1].args.p_device_captured_at === "2026-12-04T01:00:00.000Z",
+      "the stable update identifier and device-reported timestamp reach the RPC",
+    );
+    assert(
+      !JSON.stringify(body).includes(token),
+      "the response never echoes the capability",
+    );
+  });
+});
+
+Deno.test("server throttling does not incorrectly mark an active share stopped", async () => {
+  await withRpcResponses([true, {
+    accepted: false,
+    sharing: true,
+    reason: "too_soon",
+    retryAfterSeconds: 9,
+  }], async () => {
+    const response = await handleLocationShare(request("update", {
+      locationToken: "T".repeat(43),
+      latitude: 14.61,
+      longitude: 120.98,
+    }));
+    const body = await response.json();
+    assert(
+      response.status === 200 && body.data.accepted === false &&
+        body.data.sharing === true,
+      "a throttled point is rejected while the session remains active",
+    );
+    assert(
+      body.data.retryAfterSeconds === 9,
+      "the server supplies a bounded retry hint",
+    );
   });
 });
 
 Deno.test("retention policy endpoint reports the disabled default without a capability", async () => {
-  await withRpcResponses([true, { enabled: false, policyVersion: null, retentionDays: null }], async (calls) => {
+  await withRpcResponses([true, {
+    enabled: false,
+    policyVersion: null,
+    retentionDays: null,
+  }], async (calls) => {
     const response = await handleLocationShare(request("policy", {}));
     const body = await response.json();
-    assert(response.status === 200 && body.data.policy.enabled === false, "longer retention stays disabled until both approvals exist");
-    assert(calls.length === 2 && calls[1].name === "get_public_location_retention_policy", "only the policy value is read");
+    assert(
+      response.status === 200 && body.data.policy.enabled === false,
+      "longer retention stays disabled until both approvals exist",
+    );
+    assert(
+      calls.length === 2 &&
+        calls[1].name === "get_public_location_retention_policy",
+      "only the policy value is read",
+    );
   });
 });
 
 Deno.test("history retention consent sends a hashed location capability and reviewed policy version", async () => {
   await withRpcResponses([true, true], async (calls) => {
     const token = "H".repeat(43);
-    const response = await handleLocationShare(request("history_consent", { locationToken: token, policyVersion: "fictional-v1" }));
+    const response = await handleLocationShare(
+      request("history_consent", {
+        locationToken: token,
+        policyVersion: "fictional-v1",
+      }),
+    );
     const body = await response.json();
-    assert(response.status === 200 && body.data.consented === true, "consent is confirmed only by the database policy gate");
-    assert(calls[1].name === "record_public_location_history_consent", "explicit consent uses the gated database RPC");
-    assert(calls[1].args.p_location_token_hash !== token && String(calls[1].args.p_location_token_hash).length === 64,
-      "the raw capability is never sent to the database");
-    assert(calls[1].args.p_policy_version === "fictional-v1", "the consent is bound to the reviewed policy version");
+    assert(
+      response.status === 200 && body.data.consented === true,
+      "consent is confirmed only by the database policy gate",
+    );
+    assert(
+      calls[1].name === "record_public_location_history_consent",
+      "explicit consent uses the gated database RPC",
+    );
+    assert(
+      calls[1].args.p_location_token_hash !== token &&
+        String(calls[1].args.p_location_token_hash).length === 64,
+      "the raw capability is never sent to the database",
+    );
+    assert(
+      calls[1].args.p_policy_version === "fictional-v1",
+      "the consent is bound to the reviewed policy version",
+    );
   });
 });
 
 Deno.test("retention withdrawal uses the private capability and returns no location data", async () => {
   await withRpcResponses([true, true], async (calls) => {
-    const response = await handleLocationShare(request("withdraw", { locationToken: "W".repeat(43) }));
+    const response = await handleLocationShare(
+      request("withdraw", { locationToken: "W".repeat(43) }),
+    );
     const body = await response.json();
-    assert(response.status === 200 && body.data.ok === true && body.data.sharing === false, "withdrawal is acknowledged without returning coordinates");
-    assert(calls[1].name === "withdraw_public_location_retention", "withdrawal reaches the erasure RPC");
-    assert(String(calls[1].args.p_location_token_hash).length === 64, "withdrawal sends only the hashed capability");
+    assert(
+      response.status === 200 && body.data.ok === true &&
+        body.data.sharing === false,
+      "withdrawal is acknowledged without returning coordinates",
+    );
+    assert(
+      calls[1].name === "withdraw_public_location_retention",
+      "withdrawal reaches the erasure RPC",
+    );
+    assert(
+      String(calls[1].args.p_location_token_hash).length === 64,
+      "withdrawal sends only the hashed capability",
+    );
   });
 });
 
 Deno.test("unapproved website origins are rejected before database access", async () => {
   await withRpcResponses([], async (calls) => {
-    const response = await handleLocationShare(request("withdraw", { locationToken: "W".repeat(43) }, "https://attacker.example"));
+    const response = await handleLocationShare(
+      request(
+        "withdraw",
+        { locationToken: "W".repeat(43) },
+        "https://attacker.example",
+      ),
+    );
     const body = await response.json();
-    assert(response.status === 403 && body.error.code === "ORIGIN_NOT_ALLOWED", "unapproved origin is rejected");
-    assert(calls.length === 0, "no database RPC is called for the rejected origin");
+    assert(
+      response.status === 403 && body.error.code === "ORIGIN_NOT_ALLOWED",
+      "unapproved origin is rejected",
+    );
+    assert(
+      calls.length === 0,
+      "no database RPC is called for the rejected origin",
+    );
   });
 });

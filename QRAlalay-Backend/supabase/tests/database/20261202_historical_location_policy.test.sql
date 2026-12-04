@@ -98,7 +98,7 @@ select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000021'
 select is((select count(*)::integer from public.list_case_historical_locations('f5500000-0000-4000-8000-000000000021')),1,
   'an in-scope official can view the historical point');
 select is(public.set_case_location_preservation_hold('f5500000-0000-4000-8000-000000000021',now()+interval '60 days',
-  '[SYNTHETIC] fictional legal preservation test'),1,'an authorized official can set a reasoned, time-bounded preservation hold');
+  '[SYNTHETIC] fictional legal preservation test'),2,'an authorized official can hold both the legacy snapshot and chronological evidence');
 reset role;
 select is((select count(*)::integer from qralalay.audit_logs where actor_id='f3300000-0000-4000-8000-000000000021'
   and action='assistance_case.historical_location_viewed' and target_id='f5500000-0000-4000-8000-000000000021'),1,
@@ -137,7 +137,7 @@ select is((select count(*)::integer from qralalay.case_historical_locations
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000021',true);
 select is(public.clear_case_location_preservation_hold('f5500000-0000-4000-8000-000000000021',
-  '[SYNTHETIC] fictional hold no longer required'),1,'an authorized official can clear the hold with a reason');
+  '[SYNTHETIC] fictional hold no longer required'),2,'an authorized official can clear both location evidence holds with a reason');
 reset role;
 set local role service_role;
 select is(public.cleanup_expired_location_shares(500),0,

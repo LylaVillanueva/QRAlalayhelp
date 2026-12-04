@@ -31,3 +31,7 @@ Hosted post-deployment checks confirmed the RPC is `SECURITY DEFINER` with an em
 GitHub Actions run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) applied all **29 migrations** to a disposable Supabase stack and passed all **16 database suites (461 pgTAP assertions)** and **17 Edge Function tests**. The workflow uses no hosted Supabase credentials or production resident data.
 
 The workflow temporarily delays the Barangay label migration until it seeds its required fictional baseline. That baseline is created only in the disposable test database. Do not copy production data into this test environment.
+
+## Location lifecycle and evidence change under review
+
+The release-candidate source now contains an additional local migration, `20261204110000_location_lifecycle_history_evidence.sql`, plus a focused 60-assertion pgTAP suite. This local migration is **not applied to Project B**. Project B remains at the 30-migration ledger recorded above until the migration is tested, reviewed, and separately approved for deployment. It does not backfill old coordinates or enable the historical retention policy.
