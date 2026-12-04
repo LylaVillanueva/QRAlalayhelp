@@ -205,7 +205,7 @@ insert into qralalay.case_location_update_receipts(
   location_session_id,update_id,request_session_id,case_id,sequence,device_captured_at,accepted_at,expires_at
 )
 select s.location_session_id,
-  ('f7700000-0000-4000-8000-' || lpad(g.seq::text,12,'0'))::uuid,
+  ('f7710000-0000-4000-8000-' || lpad(g.seq::text,12,'0'))::uuid,
   s.idempotency_key,s.case_id,g.seq,clock_timestamp(),clock_timestamp()-interval '16 seconds',s.expires_at
 from qralalay.case_location_shares s cross join generate_series(5,121) g(seq)
 where s.idempotency_key='f6600000-0000-4000-8000-000000000041';
