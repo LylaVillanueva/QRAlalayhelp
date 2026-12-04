@@ -152,7 +152,7 @@ jobs:
           export QRA_TEST_QR_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
           qr_token_hash="$(python3 -c 'import hashlib,os; print(hashlib.sha256(os.environ["QRA_TEST_QR_TOKEN"].encode()).hexdigest())')"
           echo "::add-mask::$QRA_TEST_QR_TOKEN"
-          supabase status --workdir "$backend_workdir" --output env > "$status_env"
+          supabase status --workdir "$backend_workdir" --env > "$status_env"
           anon_key="$(python3 - "$status_env" <<'PY'
           import re,sys
           content=open(sys.argv[1],encoding='utf-8').read()
