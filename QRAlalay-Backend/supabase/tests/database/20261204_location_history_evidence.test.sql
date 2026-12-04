@@ -49,6 +49,9 @@ select is((select case_status from public.create_public_assistance_request_with_
   '[SYNTHETIC] First requester',14.6101,120.9801,8,'[SYNTHETIC] North gate',now())),
   'new','an explicit first request creates one case with an optional initial location');
 reset role;
+select set_config('qralalay.test_case_id',(
+  select id::text from qralalay.assistance_cases
+  where resident_id='f4400000-0000-4000-8000-000000000041'),true);
 select is((select count(*)::integer from qralalay.assistance_cases
   where resident_id='f4400000-0000-4000-8000-000000000041'),1,'one request creates one incident');
 select ok((select initial_latitude=14.6101 and initial_longitude=120.9801
@@ -169,22 +172,22 @@ select is((select count(*)::integer from qralalay.case_location_update_receipts
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
 select is((select count(*)::integer from public.list_case_location_history(
-  (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))),
+  current_setting('qralalay.test_case_id')::uuid)),
   3,'a same-barangay official sees the requester initial and consented update history');
+reset role;
 select is((select count(*)::integer from qralalay.audit_logs where action='assistance_case.location_history_viewed'
   and actor_id='f3300000-0000-4000-8000-000000000041'),1,
   'a history read creates a case-scoped, non-coordinate audit record');
-reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000042',true);
 select throws_ok($test$select * from public.list_case_location_history(
-  (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))$test$,
+  current_setting('qralalay.test_case_id')::uuid)$test$,
   '42501','Not authorized for this case','an unassigned responder cannot read requester history');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000043',true);
 select throws_ok($test$select * from public.list_case_location_history(
-  (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))$test$,
+  current_setting('qralalay.test_case_id')::uuid)$test$,
   '42501','Not authorized for this case','an official from another barangay cannot read requester history');
 reset role;
 
