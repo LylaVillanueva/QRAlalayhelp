@@ -86,6 +86,7 @@ export const AUDIT_ACTION_TITLE_KEYS = {
   'public_location.history_points_expired': 'actLocationErased',
   'public_location.renewed': 'actLocationRenewed',
   'public_location.stopped': 'actLocationStopped',
+  'public_location.request_cancelled_stopped': 'actLocationStopped',
   'public_location.safety_stopped': 'actLocationStopped',
   'public_location.expired': 'actLocationExpired',
   'public_location.scan_coordinates_expired': 'actLocationExpired',

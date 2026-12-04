@@ -2,7 +2,7 @@ begin;
 
 -- Fictional records only. This suite enables history inside a transaction and
 -- rolls everything back before a test database is reused.
-select plan(60);
+select plan(80);
 
 select ok(not has_table_privilege('anon','qralalay.case_location_history_points','select'),
   'anonymous clients cannot read precise history rows directly');
@@ -24,6 +24,14 @@ select ok(not has_function_privilege('anon','public.create_public_assistance_req
   'anonymous clients cannot bypass the public assistance Edge Function');
 select ok(has_function_privilege('service_role','public.create_public_assistance_request_with_location(text,uuid,text,text,text,text,double precision,double precision,double precision,text,timestamp with time zone)','execute'),
   'the public assistance Edge Function can call the per-request capture wrapper');
+select ok(not has_function_privilege('anon','public.get_public_location_share_status(text)','execute'),
+  'anonymous clients cannot call the private capability status RPC directly');
+select ok(has_function_privilege('service_role','public.get_public_location_share_status(text)','execute'),
+  'the location Edge Function can read capability-scoped status');
+select ok(not has_function_privilege('anon','public.get_public_assistance_status_v2(text)','execute'),
+  'anonymous clients cannot bypass the request status Edge Function');
+select ok(has_function_privilege('service_role','public.get_public_assistance_status_v2(text)','execute'),
+  'the public status Edge Function can read the backward-compatible v2 contract');
 
 insert into auth.users(id,email,email_confirmed_at) values
   ('f1100000-0000-4000-8000-000000000041','location-evidence-official@example.test',now()),
@@ -46,7 +54,7 @@ values('f5500000-0000-4000-8000-000000000041','f2200000-0000-4000-8000-000000000
 set local role service_role;
 select is((select case_status from public.create_public_assistance_request_with_location(
   repeat('a',64),'f6600000-0000-4000-8000-000000000041',repeat('b',64),repeat('c',64),repeat('1',64),
-  '[SYNTHETIC] First requester',14.6101,120.9801,8,'[SYNTHETIC] North gate',now())),
+  '[SYNTHETIC] First requester',14.6101,120.9801,8,'[SYNTHETIC] North gate',clock_timestamp())),
   'new','an explicit first request creates one case with an optional initial location');
 reset role;
 select set_config('qralalay.test_case_id',(
@@ -62,6 +70,16 @@ select ok((select initial_device_captured_at is not null and initial_received_at
     and initial_expires_at=expires_at and initial_sequence=1
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'the initial record carries device time, server time, sequence, and the original expiry');
+select ok((select initial_location_submitted_at is not null
+  from qralalay.case_request_credentials where idempotency_key='f6600000-0000-4000-8000-000000000041'),
+  'successful one-time location submission leaves non-coordinate submission metadata');
+select is((select initial_location_submitted from public.get_public_assistance_status_v2(repeat('b',64))),
+  true,'the request owner can confirm an initial fix was previously submitted');
+select is((select initial_location_retained from public.get_public_assistance_status_v2(repeat('b',64))),
+  true,'the request owner can separately confirm the initial fix is still temporarily retained');
+select ok((select row_to_json(s)::text not like '%latitude%' and row_to_json(s)::text not like '%longitude%'
+  from public.get_public_assistance_status_v2(repeat('b',64)) s),
+  'the public status contract contains no location coordinates');
 select ok((select started_at is null and last_shared_at is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'submitting an initial fix does not start live sharing');
@@ -93,7 +111,13 @@ select ok(not has_table_privilege('service_role','qralalay.case_location_history
 set local role service_role;
 select ok(public.start_public_location_share(repeat('c',64)),'the first requester explicitly starts live sharing');
 select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000041',
-  14.611,120.981,9,now())->>'accepted'),'true','the first live update is accepted');
+  14.611,120.981,9,clock_timestamp())->>'reason'),'accepted','the first live update has an explicit accepted result');
+reset role;
+set local role service_role;
+select ok((public.get_public_location_share_status(repeat('c',64))->>'sharing')::boolean
+  and public.get_public_location_share_status(repeat('c',64))->>'expiresAt' is not null
+  and public.get_public_location_share_status(repeat('c',64))->>'terminatedAt' is null,
+  'the active session status includes expiry and no termination metadata');
 reset role;
 select ok((select sequence=2 and latitude=14.611 and longitude=120.981
   from qralalay.case_location_update_receipts r join qralalay.case_location_shares s
@@ -102,22 +126,30 @@ select ok((select sequence=2 and latitude=14.611 and longitude=120.981
   'an accepted update receives its own server sequence without replacing the initial point');
 set local role service_role;
 select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000041',
-  14.699,120.999,2,now())->>'duplicate'),'true','a repeated update ID is acknowledged idempotently');
+  14.699,120.999,2,clock_timestamp())->>'reason'),'duplicate','a repeated update ID is acknowledged idempotently');
 reset role;
 select ok((select latitude=14.611 and longitude=120.981 from qralalay.case_location_shares
   where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'a duplicate update ID cannot replace the first accepted coordinates');
 set local role service_role;
 select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000042',
-  14.612,120.982,10,now())->>'reason'),'too_soon','the server rejects updates inside the 15-second limit');
+  14.612,120.982,10,clock_timestamp())->>'reason'),'too_soon','the server rejects updates inside the 15-second limit');
 reset role;
 update qralalay.case_location_update_receipts set accepted_at=now()-interval '16 seconds'
 where location_session_id=(select location_session_id from qralalay.case_location_shares
   where idempotency_key='f6600000-0000-4000-8000-000000000041');
 set local role service_role;
 select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000043',
-  14.612,120.982,10,now())->>'accepted'),'true','an update is accepted after the throttle window');
+  14.612,120.982,10,clock_timestamp())->>'accepted'),'true','an update is accepted after the throttle window');
 reset role;
+set local role service_role;
+select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000046',
+  14.699,120.999,2,clock_timestamp()-interval '1 hour')->>'reason'),'out_of_order',
+  'a delayed device fix is rejected before it can replace a newer point');
+reset role;
+select ok((select latitude=14.612 and longitude=120.982
+  from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
+  'rejecting an out-of-order fix preserves the latest accepted coordinates');
 select is((select count(*)::integer from qralalay.case_location_history_points),0,
   'accepted GPS updates are not retained chronologically while the long-term policy is disabled');
 
@@ -153,7 +185,7 @@ where location_session_id=(select location_session_id from qralalay.case_locatio
   where idempotency_key='f6600000-0000-4000-8000-000000000041');
 set local role service_role;
 select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000044',
-  14.613,120.983,7,now())->>'accepted'),'true','a consented subsequent location update is accepted');
+  14.613,120.983,7,clock_timestamp())->>'accepted'),'true','a consented subsequent location update is accepted');
 reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
@@ -168,6 +200,20 @@ select is((select count(*)::integer from qralalay.case_location_update_receipts
   where location_session_id=(select location_session_id from qralalay.case_location_shares
     where idempotency_key='f6600000-0000-4000-8000-000000000041')),
   3,'each accepted update ID is retained only as a short-lived coordinate-free receipt');
+
+insert into qralalay.case_location_update_receipts(
+  location_session_id,update_id,request_session_id,case_id,sequence,device_captured_at,accepted_at,expires_at
+)
+select s.location_session_id,
+  ('f7700000-0000-4000-8000-' || lpad(g.seq::text,12,'0'))::uuid,
+  s.idempotency_key,s.case_id,g.seq,clock_timestamp(),clock_timestamp()-interval '16 seconds',s.expires_at
+from qralalay.case_location_shares s cross join generate_series(5,121) g(seq)
+where s.idempotency_key='f6600000-0000-4000-8000-000000000041';
+set local role service_role;
+select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-4000-8000-000000000047',
+  14.614,120.984,7,clock_timestamp())->>'reason'),'session_limit',
+  'the 120-update session cap returns a distinct machine-readable result');
+reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
@@ -210,6 +256,10 @@ reset role;
 select ok((select stopped_at is not null and latitude is null and longitude is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'stopping live sharing clears its operational latest point');
+set local role service_role;
+select is(public.get_public_location_share_status(repeat('c',64))->>'terminationReason','manual_stop',
+  'manual stop is retained as the session termination reason');
+reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
   'stopping live sharing preserves separately consented history');
@@ -232,9 +282,36 @@ select ok((select initial_latitude is null and latitude is null
   'cancellation clears that request initial and latest coordinates');
 
 set local role service_role;
+select is((select joined_existing from public.create_public_assistance_request_with_location(
+  repeat('a',64),'f6600000-0000-4000-8000-000000000043',repeat('f',64),repeat('7',64),repeat('3',64),
+  '[SYNTHETIC] Third requester',null,null,null,null,null)),true,
+  'a third fictional requester can join the same still-active incident');
+select ok(public.start_public_location_share(repeat('7',64)),
+  'the third requester starts an independent live session');
+select ok(public.cancel_public_assistance_request(repeat('f',64)),
+  'the third requester can withdraw their own assistance request');
+select ok(public.get_public_location_share_status(repeat('7',64))->>'sharing'='false'
+  and public.get_public_location_share_status(repeat('7',64))->>'terminationReason'='request_cancelled',
+  'request cancellation records its reason and stops only that request session');
+reset role;
+
+set local role service_role;
+select is((select joined_existing from public.create_public_assistance_request_with_location(
+  repeat('a',64),'f6600000-0000-4000-8000-000000000044',repeat('8',64),repeat('8',64),repeat('4',64),
+  '[SYNTHETIC] Expiry requester',null,null,null,null,null)),true,
+  'a fourth fictional requester joins without creating a second incident');
+reset role;
+update qralalay.case_location_shares set expires_at=clock_timestamp()-interval '1 second'
+where idempotency_key='f6600000-0000-4000-8000-000000000044';
+set local role service_role;
+select is(public.get_public_location_share_status(repeat('8',64))->>'terminationReason','session_expired',
+  'an elapsed session is reported as expired before scheduled cleanup runs');
+reset role;
+
+set local role service_role;
 select ok(public.start_public_location_share(repeat('e',64)),'the remaining requester can start a separate live session');
 select is((public.record_public_location_update(repeat('e',64),'f7700000-0000-4000-8000-000000000045',
-  14.62,120.99,13,now())->>'accepted'),'true','the remaining requester location updates independently');
+  14.62,120.99,13,clock_timestamp())->>'accepted'),'true','the remaining requester location updates independently');
 reset role;
 update qralalay.assistance_cases set status='closed',outcome='assisted_independently',
   closed_by='f3300000-0000-4000-8000-000000000041',closed_at=now(),
@@ -245,6 +322,10 @@ select ok((select bool_and(stopped_at is not null and latitude is null and longi
   from qralalay.case_location_shares where case_id=(select id from qralalay.assistance_cases
     where resident_id='f4400000-0000-4000-8000-000000000041')),
   'case closure stops and clears every remaining live and temporary location');
+set local role service_role;
+select is(public.get_public_location_share_status(repeat('e',64))->>'terminationReason','case_closed',
+  'official case closure is retained as the location session termination reason');
+reset role;
 select is((select status from qralalay.assistance_cases
   where resident_id='f4400000-0000-4000-8000-000000000041'),'closed',
   'case closure remains a separate official workflow action');

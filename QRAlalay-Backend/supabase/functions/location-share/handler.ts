@@ -27,6 +27,7 @@ export async function handleLocationShare(request: Request) {
       /^(start|update|stop|renew|status|withdraw|policy|history_consent)$/,
     );
     let sharing = false;
+    let status: Record<string, unknown> | null = null;
     if (action === "policy") {
       const policy = await serviceRpc(
         "get_public_location_retention_policy",
@@ -76,15 +77,18 @@ export async function handleLocationShare(request: Request) {
         p_request_token_hash: await sha256Hex(requestToken),
         p_location_token_hash: await sha256Hex(newLocationToken),
       }) === true;
+      if (sharing) {
+        status = await readLocationShareStatus(await sha256Hex(newLocationToken));
+        sharing = status.sharing === true;
+      }
     } else if (action === "status") {
       const token = requireString(
         body.locationToken,
         "location credential",
         /^[A-Za-z0-9_-]{40,64}$/,
       );
-      sharing = await serviceRpc("check_public_location_share", {
-        p_location_token_hash: await sha256Hex(token),
-      }) === true;
+      status = await readLocationShareStatus(await sha256Hex(token));
+      sharing = status.sharing === true;
     } else {
       const token = requireString(
         body.locationToken,
@@ -116,14 +120,18 @@ export async function handleLocationShare(request: Request) {
         sharing = await serviceRpc("start_public_location_share", {
           p_location_token_hash: tokenHash,
         }) === true;
+        status = await readLocationShareStatus(tokenHash);
+        sharing = status.sharing === true;
       } else if (action === "stop") {
         await serviceRpc("stop_public_location_share", {
           p_location_token_hash: tokenHash,
         });
+        status = await readLocationShareStatus(tokenHash);
       } else if (action === "withdraw") {
         await serviceRpc("withdraw_public_location_retention", {
           p_location_token_hash: tokenHash,
         });
+        status = await readLocationShareStatus(tokenHash);
       } else {
         const latitude = optionalFinite(body.latitude, "latitude", -90, 90);
         const longitude = optionalFinite(
@@ -166,6 +174,7 @@ export async function handleLocationShare(request: Request) {
         });
         const accepted = result?.accepted === true;
         sharing = result?.sharing === true;
+        if (!sharing) status = await readLocationShareStatus(tokenHash);
         return jsonResponse(
           {
             data: {
@@ -177,6 +186,14 @@ export async function handleLocationShare(request: Request) {
               sequence: result?.sequence ?? null,
               serverReceivedAt: result?.serverReceivedAt ?? null,
               retryAfterSeconds: result?.retryAfterSeconds ?? null,
+              reason: typeof result?.reason === "string"
+                ? result.reason
+                : accepted ? "accepted" : result?.duplicate === true ? "duplicate" : "unknown",
+              ...(status ? {
+                expiresAt: status.expiresAt ?? null,
+                terminatedAt: status.terminatedAt ?? null,
+                terminationReason: status.terminationReason ?? null,
+              } : {}),
             },
           },
           200,
@@ -185,13 +202,32 @@ export async function handleLocationShare(request: Request) {
       }
     }
     return jsonResponse(
-      { data: { ok: true, sharing } },
+      { data: {
+        ok: true,
+        sharing,
+        ...(status ? {
+          expiresAt: status.expiresAt ?? null,
+          terminatedAt: status.terminatedAt ?? null,
+          terminationReason: status.terminationReason ?? null,
+        } : {}),
+      } },
       200,
       corsHeaders(request),
     );
   } catch (error) {
     return safeError(error, request);
   }
+}
+
+async function readLocationShareStatus(tokenHash: string): Promise<Record<string, unknown>> {
+  const result = await serviceRpc("get_public_location_share_status", {
+    p_location_token_hash: tokenHash,
+  });
+  const row = Array.isArray(result) ? result[0] : result;
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    throw new HttpError(503, "LOCATION_STATUS_UNAVAILABLE", "The sharing status could not be verified.");
+  }
+  return row as Record<string, unknown>;
 }
 
 function optionalTimestamp(value: unknown, name: string): string | null {

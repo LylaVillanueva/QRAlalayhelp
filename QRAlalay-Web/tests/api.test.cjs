@@ -277,11 +277,20 @@ test('historical retention requires a verified policy and stores only the consen
 });
 
 test('request status uses only the browser-held request token', async () => {
-  await withApi([response({ status: 'in_progress', createdAt: '2026-11-26T01:00:00Z', cancellableUntil: '2026-11-26T01:02:00Z', cancelled: false })], async (api, calls) => {
+  await withApi([response({ status: 'in_progress', createdAt: '2026-11-26T01:00:00Z', cancellableUntil: '2026-11-26T01:02:00Z', cancelled: false, initialLocationSubmitted: true, initialLocationRetained: false })], async (api, calls) => {
     const status = await api.getRequestStatus('request-proof');
     assert.equal(status.status, 'in_progress');
+    assert.equal(status.initialLocationSubmitted, true);
+    assert.equal(status.initialLocationRetained, false);
     assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/public-assistance-status');
     assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-proof' });
+  });
+});
+
+test('request status accepts older servers without location booleans and rejects malformed new values', async () => {
+  await withApi([response({ status: 'new', cancelled: false }), response({ status: 'new', cancelled: false, initialLocationSubmitted: 'yes' })], async (api) => {
+    assert.equal((await api.getRequestStatus('request-proof')).status, 'new');
+    await assert.rejects(api.getRequestStatus('request-proof'), /invalid request status/i);
   });
 });
 

@@ -54,7 +54,12 @@ function request(
 }
 
 Deno.test("location retention consent is capability-scoped before sharing starts", async () => {
-  await withRpcResponses([true, true, true], async (calls) => {
+  await withRpcResponses([true, true, true, {
+    sharing: true,
+    expiresAt: "2026-12-05T01:30:00.000Z",
+    terminatedAt: null,
+    terminationReason: null,
+  }], async (calls) => {
     const token = "L".repeat(43);
     const response = await handleLocationShare(
       request("start", {
@@ -68,9 +73,10 @@ Deno.test("location retention consent is capability-scoped before sharing starts
       response.status === 200 && body.data.sharing === true,
       "consented location sharing starts",
     );
+    assert(body.data.expiresAt === "2026-12-05T01:30:00.000Z", "the start response includes server expiry");
     assert(
       calls.map((call) => call.name).join(",") ===
-        "consume_public_request_quota,consent_public_location_retention,start_public_location_share",
+        "consume_public_request_quota,consent_public_location_retention,start_public_location_share,get_public_location_share_status",
       "consent is checked before the session starts",
     );
     assert(
@@ -140,11 +146,34 @@ Deno.test("resuming a location session requires renewed explicit confirmation", 
   });
 });
 
+Deno.test("renewal returns the new server expiry without echoing either capability", async () => {
+  await withRpcResponses([true, true, {
+    sharing: true,
+    expiresAt: "2026-12-05T02:15:00.000Z",
+    terminatedAt: null,
+    terminationReason: null,
+  }], async (calls) => {
+    const requestToken = "R".repeat(43);
+    const locationToken = "N".repeat(43);
+    const response = await handleLocationShare(request("renew", {
+      requestToken, locationToken, explicitConsent: true,
+    }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.sharing === true, "a fresh session is confirmed");
+    assert(body.data.expiresAt === "2026-12-05T02:15:00.000Z", "renewal returns authoritative expiry");
+    assert(calls[1].name === "renew_public_location_share" && calls[2].name === "get_public_location_share_status",
+      "renewal succeeds before the new capability status is read");
+    assert(!JSON.stringify(body).includes(requestToken) && !JSON.stringify(body).includes(locationToken),
+      "capability values are never echoed");
+  });
+});
+
 Deno.test("location updates use a stable update ID, device time, and a hashed capability", async () => {
   await withRpcResponses([true, {
     accepted: true,
     sharing: true,
     duplicate: false,
+    reason: "accepted",
     updateId: "f7700000-0000-4000-8000-000000000001",
     sequence: 2,
     serverReceivedAt: "2026-12-04T01:00:00.000Z",
@@ -161,7 +190,7 @@ Deno.test("location updates use a stable update ID, device time, and a hashed ca
     const body = await response.json();
     assert(
       response.status === 200 && body.data.accepted === true &&
-        body.data.sequence === 2,
+        body.data.sequence === 2 && body.data.reason === "accepted",
       "the accepted response includes only safe update metadata",
     );
     assert(
@@ -207,6 +236,28 @@ Deno.test("server throttling does not incorrectly mark an active share stopped",
       body.data.retryAfterSeconds === 9,
       "the server supplies a bounded retry hint",
     );
+    assert(body.data.reason === "too_soon", "the Edge Function preserves the database's machine-readable reason");
+  });
+});
+
+Deno.test("terminal update responses include the authoritative end reason and time", async () => {
+  await withRpcResponses([true, {
+    accepted: false, sharing: false, duplicate: false, reason: "session_expired",
+  }, {
+    sharing: false,
+    expiresAt: "2026-12-05T02:00:00.000Z",
+    terminatedAt: "2026-12-05T02:00:00.000Z",
+    terminationReason: "session_expired",
+  }], async (calls) => {
+    const response = await handleLocationShare(request("update", {
+      locationToken: "E".repeat(43), latitude: 14.61, longitude: 120.98,
+    }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.sharing === false, "the ended session is not shown as active");
+    assert(body.data.reason === "session_expired" && body.data.terminationReason === "session_expired",
+      "both machine result and authoritative termination reason are preserved");
+    assert(body.data.expiresAt === body.data.terminatedAt, "expiry is the session's terminal timestamp");
+    assert(calls[2].name === "get_public_location_share_status", "terminal update retrieves protected status metadata");
   });
 });
 
@@ -231,7 +282,12 @@ Deno.test("retention policy endpoint reports the disabled default without a capa
 });
 
 Deno.test("history retention consent sends a hashed location capability and reviewed policy version", async () => {
-  await withRpcResponses([true, true], async (calls) => {
+  await withRpcResponses([true, true, {
+    sharing: false,
+    expiresAt: "2026-12-05T01:30:00.000Z",
+    terminatedAt: "2026-12-05T01:12:00.000Z",
+    terminationReason: "retention_withdrawal",
+  }], async (calls) => {
     const token = "H".repeat(43);
     const response = await handleLocationShare(
       request("history_consent", {
@@ -261,14 +317,19 @@ Deno.test("history retention consent sends a hashed location capability and revi
 });
 
 Deno.test("retention withdrawal uses the private capability and returns no location data", async () => {
-  await withRpcResponses([true, true], async (calls) => {
+  await withRpcResponses([true, true, {
+    sharing: false,
+    expiresAt: "2026-12-05T01:30:00.000Z",
+    terminatedAt: "2026-12-05T01:12:00.000Z",
+    terminationReason: "retention_withdrawal",
+  }], async (calls) => {
     const response = await handleLocationShare(
       request("withdraw", { locationToken: "W".repeat(43) }),
     );
     const body = await response.json();
     assert(
       response.status === 200 && body.data.ok === true &&
-        body.data.sharing === false,
+        body.data.sharing === false && body.data.terminationReason === "retention_withdrawal",
       "withdrawal is acknowledged without returning coordinates",
     );
     assert(
@@ -279,6 +340,28 @@ Deno.test("retention withdrawal uses the private capability and returns no locat
       String(calls[1].args.p_location_token_hash).length === 64,
       "withdrawal sends only the hashed capability",
     );
+    assert(calls[2].name === "get_public_location_share_status", "withdrawal returns verified termination status");
+  });
+});
+
+Deno.test("status returns capability-scoped expiry and the authoritative termination reason", async () => {
+  await withRpcResponses([true, {
+    sharing: false,
+    expiresAt: "2026-12-05T01:30:00.000Z",
+    terminatedAt: "2026-12-05T01:12:00.000Z",
+    terminationReason: "manual_stop",
+  }], async (calls) => {
+    const token = "S".repeat(43);
+    const response = await handleLocationShare(request("status", { locationToken: token }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.sharing === false, "status reports the stopped state");
+    assert(body.data.expiresAt && body.data.terminatedAt && body.data.terminationReason === "manual_stop",
+      "status returns its server expiry and termination details");
+    assert(calls[1].name === "get_public_location_share_status", "status uses the scoped status RPC");
+    assert(String(calls[1].args.p_location_token_hash).length === 64 && calls[1].args.p_location_token_hash !== token,
+      "the database receives only the hashed location capability");
+    assert(!JSON.stringify(body).includes(token) && !JSON.stringify(body).includes("latitude"),
+      "status never returns the capability or coordinates");
   });
 });
 

@@ -165,13 +165,26 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
             await markPublicRequestTerminal(request.id, request.requestToken, requestStatusResult.data);
           } else if (active) {
             setStatus(requestStatusResult.data || request.status || null);
+            if (typeof requestStatusResult.data?.initialLocationSubmitted === 'boolean') {
+              setInitial({
+                shared: requestStatusResult.data.initialLocationSubmitted,
+                retained: requestStatusResult.data.initialLocationRetained === true,
+              });
+            }
             setStatusError(requestStatusResult.statusError
               ? t('savedRequestStatusUnavailable')
               : null);
             // A session still sharing on the server is shown as paused. Nothing
             // resumes until the requester taps Resume.
             const liveStarted = Boolean(request.locationState) && !['off', 'unavailable'].includes(request.locationState);
-            liveSession.restore({ locationToken: request.locationShareToken, sharing: locationStatus?.sharing === true, liveStarted });
+            liveSession.restore({
+              locationToken: request.locationShareToken,
+              sharing: locationStatus?.sharing === true,
+              liveStarted,
+              expiresAt: locationStatus?.expiresAt,
+              terminatedAt: locationStatus?.terminatedAt,
+              terminationReason: locationStatus?.terminationReason,
+            });
           }
         }
       } catch (err) { if (active) setError(err.message); }
@@ -196,6 +209,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       try {
         const current = await api.getPublicAssistanceStatus(result.cancelToken);
         setStatus(current);
+        if (typeof current?.initialLocationSubmitted === 'boolean') {
+          setInitial({ shared: current.initialLocationSubmitted, retained: current.initialLocationRetained === true });
+        }
         setStatusError(null);
         if (current?.cancelled || current?.status === 'closed') {
           await markPublicRequestTerminal(result.cancelToken, result.cancelToken, current);
@@ -325,6 +341,14 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         historyRetentionDays: null,
         lastLocationAt: null,
       });
+      if (submittedRequest?.recovered && submittedRequest.cancelToken) {
+        void api.getPublicAssistanceStatus(submittedRequest.cancelToken).then((recoveredStatus) => {
+          setStatus(recoveredStatus);
+          if (typeof recoveredStatus?.initialLocationSubmitted === 'boolean') {
+            setInitial({ shared: recoveredStatus.initialLocationSubmitted, retained: recoveredStatus.initialLocationRetained === true });
+          }
+        }).catch(() => {});
+      }
     } catch (err) { AppAlert.error(t('couldNotSendRequest'), err.message); }
     finally { submissionLock.current = false; setSubmitting(false); }
   }
@@ -388,6 +412,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     try {
       const nextStatus = await api.getPublicAssistanceStatus(result.cancelToken);
       setStatus(nextStatus);
+      if (typeof nextStatus?.initialLocationSubmitted === 'boolean') {
+        setInitial({ shared: nextStatus.initialLocationSubmitted, retained: nextStatus.initialLocationRetained === true });
+      }
       setStatusError(null);
       if (nextStatus?.cancelled || nextStatus?.status === 'closed') {
         await markPublicRequestTerminal(result.cancelToken, result.cancelToken, nextStatus);
@@ -406,13 +433,22 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     const last = live.lastAcceptedAt ? timeText(live.lastAcceptedAt) : null;
     switch (live.status) {
       case 'starting': return t('liveStarting');
-      case 'active': return last ? t('liveActive', { time: last }) : t('liveStarting');
+      case 'active': return `${last ? t('liveActive', { time: last }) : t('liveStarting')}${live.expiresAt ? ` · ${t('locationExpiresAt', { time: timeText(live.expiresAt) })}` : ''}`;
       case 'paused': return live.problem === 'resumeFailed' ? t('liveResumeFailed') : t('livePaused');
-      case 'stale': return last ? t('liveStale', { time: last }) : t('liveStaleNoUpdate');
+      case 'stale': return live.problem === 'out_of_order' || live.problem === 'device_timestamp_unavailable'
+        ? t('liveOutOfOrder') : last ? t('liveStale', { time: last }) : t('liveStaleNoUpdate');
       case 'unavailable': return live.problem === 'denied' ? t('liveUnavailableDenied') : t('liveUnavailableFailed');
       case 'stopped': return t('liveStopped');
       case 'stopFailed': return t('liveStopFailed');
-      case 'ended': return t('liveEnded');
+      case 'ended': {
+        const reasonKey = {
+          manual_stop: 'locationEndManual', session_expired: 'locationEndExpired',
+          request_cancelled: 'locationEndCancelled', case_closed: 'locationEndClosed',
+          safety_stopped: 'locationEndSafety', retention_withdrawal: 'locationEndWithdrawal',
+        }[live.terminationReason];
+        const reason = reasonKey ? t(reasonKey) : t('liveEnded');
+        return `${reason}${live.terminatedAt ? ` · ${t('locationEndAt', { time: timeText(live.terminatedAt) })}` : ''}`;
+      }
       case 'limit': return t('liveLimit');
       default: return t('liveOff');
     }
@@ -471,7 +507,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
 
         {!cancelled && <View style={styles.shareCard}>
           <Text style={styles.cardLabel}>{t('yourLocation')}</Text>
-          {initial?.shared ? <Text style={styles.smallBody}>{t('initialLocationSent', { meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—', time: timeText(initial.capturedAt) })}</Text>
+          {initial?.shared ? <Text style={styles.smallBody}>{initial.accuracy != null || initial.capturedAt
+            ? t('initialLocationSent', { meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—', time: timeText(initial.capturedAt) })
+            : t(initial.retained ? 'initialLocationRetained' : 'initialLocationNoLongerRetained')}</Text>
             : initial?.shared === false ? <Text style={styles.smallBody}>{t('initialLocationNotShared')}</Text> : null}
           <Text style={styles.shareStatus} accessibilityLiveRegion="polite">{liveText()}</Text>
           {liveNotice ? <Text style={styles.small} accessibilityRole="alert">{liveNotice}</Text> : null}

@@ -69,6 +69,11 @@ function requirePublicRequestStatus(value) {
   if (!value || !PUBLIC_REQUEST_STATUSES.has(value.status) || typeof value.cancelled !== 'boolean') {
     throw new Error('The server returned an invalid request status. The existing request was kept; retry status before submitting again.');
   }
+  for (const key of ['initialLocationSubmitted', 'initialLocationRetained']) {
+    if (key in value && typeof value[key] !== 'boolean') {
+      throw new Error('The server returned an invalid request status. The existing request was kept; retry status before submitting again.');
+    }
+  }
   return value;
 }
 

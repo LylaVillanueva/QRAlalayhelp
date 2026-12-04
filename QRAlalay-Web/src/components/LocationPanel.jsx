@@ -27,9 +27,19 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
   const { t } = useI18n();
   const status = live?.status || 'off';
   const last = live?.lastAcceptedAt ? formatTime(live.lastAcceptedAt) : null;
+  const expires = live?.expiresAt ? formatTime(live.expiresAt) : null;
+  const endedAt = live?.terminatedAt ? formatTime(live.terminatedAt) : null;
   const lastDetail = last
     ? (live.accuracy != null ? t('lastUpdateAccuracy', { time: last, m: live.accuracy }) : t('lastUpdate', { time: last }))
     : null;
+  const reasonKeys = {
+    manual_stop: 'liveEndedManual',
+    session_expired: 'liveEndedExpired',
+    request_cancelled: 'liveEndedCancelled',
+    case_closed: 'liveEndedClosed',
+    safety_stopped: 'liveEndedSafety',
+    retention_withdrawal: 'liveEndedWithdrawal',
+  };
 
   let row;
   let actions = null;
@@ -45,7 +55,8 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
       actions = <button type="button" className="button button--neutral loc-action" disabled aria-busy="true">{t('liveStartingButton')}</button>;
       break;
     case 'active':
-      row = <Row tone="success" icon="broadcast" title={t('liveActiveTitle')} detail={lastDetail} badge={t('badgeOn')} live />;
+      row = <Row tone="success" icon="broadcast" title={t('liveActiveTitle')}
+        detail={[lastDetail, expires && t('liveExpiresAt', { time: expires })].filter(Boolean).join(' · ')} badge={t('badgeOn')} live />;
       actions = button(t('stopLive'), onStop, 'neutral', 'stop');
       break;
     case 'paused':
@@ -53,7 +64,10 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
       actions = <div className="loc-actions">{button(t('resumeLive'), onResume, 'secondary', 'broadcast')}{button(t('stop'), onStop, 'neutral')}</div>;
       break;
     case 'stale':
-      row = <Row tone="warning" icon="alert" title={t('liveStaleTitle')} detail={last ? t('liveStaleBody', { time: last }) : t('liveStaleNoUpdate')} live />;
+      row = <Row tone="warning" icon="alert" title={t('liveStaleTitle')}
+        detail={live?.problem === 'out_of_order' || live?.problem === 'device_timestamp_unavailable'
+          ? t('liveUpdateOutOfOrder')
+          : last ? t('liveStaleBody', { time: last }) : t('liveStaleNoUpdate')} live />;
       actions = button(t('stopLive'), onStop, 'neutral', 'stop');
       break;
     case 'unavailable':
@@ -77,7 +91,9 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
       actions = button(t('retryStop'), onRetryStop, 'neutral');
       break;
     case 'ended':
-      row = <Row icon="clock" title={t('liveEndedTitle')} detail={t('liveEndedBody')} badge={t('badgeEnded')} live />;
+      row = <Row icon="clock" title={t('liveEndedTitle')}
+        detail={`${t(reasonKeys[live?.terminationReason] || 'liveEndedBody')}${endedAt ? ` · ${t('liveEndedAt', { time: endedAt })}` : ''}`}
+        badge={t('badgeEnded')} live />;
       actions = button(t('startNewSession'), onStart);
       break;
     case 'limit':
@@ -94,7 +110,9 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
       <h2 id="your-location" className="card-eyebrow">{t('yourLocation')}</h2>
       {initial?.shared
         ? <Row tone="info-plain" icon="location" title={t('initialSent')}
-            detail={initial.accuracy != null ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) }) : formatTime(initial.capturedAt)} />
+            detail={initial.accuracy != null ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
+              : initial.capturedAt ? formatTime(initial.capturedAt)
+                : t(initial.retained ? 'initialRetained' : 'initialNoLongerRetained')} />
         : initial?.shared === false
           ? <Row icon="location" title={t('initialNotShared')} detail={t('initialNotSharedBody')} />
           : null}

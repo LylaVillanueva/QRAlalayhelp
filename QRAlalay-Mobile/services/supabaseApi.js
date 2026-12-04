@@ -316,6 +316,11 @@ export const supabaseApi = {
     if (!status || !PUBLIC_REQUEST_STATUSES.has(status.status) || typeof status.cancelled !== 'boolean') {
       throw new Error('The server returned an invalid request status. Keep the existing request and retry before submitting again.');
     }
+    for (const key of ['initialLocationSubmitted', 'initialLocationRetained']) {
+      if (key in status && typeof status[key] !== 'boolean') {
+        throw new Error('The server returned an invalid request status. Keep the existing request and retry before submitting again.');
+      }
+    }
     return status;
   },
 

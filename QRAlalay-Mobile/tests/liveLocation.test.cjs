@@ -130,6 +130,38 @@ test('a throttled response keeps sharing and retries after the server hint', asy
   assert.equal(updates[1][2], updates[2][2], 'the throttled point is retried with its own ID');
 });
 
+test('out-of-order fixes are discarded and authoritative termination metadata survives status polling', async () => {
+  const { createLiveLocation } = await load();
+  const expiresAt = '2026-12-05T03:15:00.000Z';
+  const h = harness({
+    start: [{ ok: true, sharing: true, expiresAt }],
+    update: [
+      { ok: true, sharing: true, accepted: true, reason: 'accepted', serverReceivedAt: '2026-12-05T02:45:00Z' },
+      { ok: true, sharing: true, accepted: false, reason: 'out_of_order' },
+    ],
+    status: [{
+      ok: true, sharing: false, expiresAt,
+      terminatedAt: '2026-12-05T02:46:00.000Z', terminationReason: 'manual_stop',
+    }],
+  });
+  const live = createLiveLocation(h.deps);
+  live.setToken('t');
+  await live.start();
+  assert.equal(live.state.expiresAt, expiresAt);
+  h.watch.onPosition(fix(1));
+  await settle();
+  h.advance(15000);
+  h.watch.onPosition(fix(2));
+  await settle();
+  assert.equal(live.state.status, 'stale');
+  assert.equal(live.state.problem, 'out_of_order');
+  assert.equal(h.calls.filter((call) => call[0] === 'update').length, 2, 'the stale fix is not retried');
+  await h.tickIntervals();
+  assert.equal(live.state.status, 'ended');
+  assert.equal(live.state.terminationReason, 'manual_stop');
+  assert.equal(live.state.terminatedAt, '2026-12-05T02:46:00.000Z');
+});
+
 test('the session limit and a server-side end are shown without guessing a reason', async () => {
   const { createLiveLocation } = await load();
   const h = harness({ update: [{ ok: true, sharing: true, accepted: false, retryAfterSeconds: null }] });

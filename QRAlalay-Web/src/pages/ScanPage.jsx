@@ -144,7 +144,9 @@ export default function ScanPage({ token }) {
           if (!active) return;
           setResult(recovered);
           setStatusError(friendlyRequestError(error, t));
-          liveSession.restore({ locationToken: saved.locationToken, sharing: false, liveStarted: saved.liveStarted });
+          liveSession.restore({
+            locationToken: saved.locationToken, sharing: false, liveStarted: saved.liveStarted,
+          });
           setRetainedLastPoint(saved.retentionConsented);
           setPhase('sent');
           return;
@@ -155,16 +157,28 @@ export default function ScanPage({ token }) {
           resetToForm(latest.cancelled ? t('previousCancelled') : t('previousClosed'));
           return;
         }
-        let sharing = false;
-        if (saved.locationToken) {
-          const locationStatus = await api.checkLocationShare(saved.locationToken).catch(() => null);
-          sharing = locationStatus?.sharing === true;
-        }
         if (!active) return;
         setResult({ ...recovered, cancellableUntil: latest.cancellableUntil });
         setStatus({ ...latest, checkedAt: new Date() });
+        if (typeof latest.initialLocationSubmitted === 'boolean') {
+          setInitial({
+            shared: latest.initialLocationSubmitted,
+            retained: latest.initialLocationRetained === true,
+          });
+        }
         // A session that is still sharing is shown as paused, never resumed.
-        liveSession.restore({ locationToken: saved.locationToken, sharing, liveStarted: saved.liveStarted });
+        const locationStatus = saved.locationToken
+          ? await api.checkLocationShare(saved.locationToken).catch(() => null)
+          : null;
+        if (!active) return;
+        liveSession.restore({
+          locationToken: saved.locationToken,
+          sharing: locationStatus?.sharing === true,
+          liveStarted: saved.liveStarted,
+          expiresAt: locationStatus?.expiresAt,
+          terminatedAt: locationStatus?.terminatedAt,
+          terminationReason: locationStatus?.terminationReason,
+        });
         setRetainedLastPoint(saved.retentionConsented);
         setPhase('sent');
       })
@@ -189,6 +203,12 @@ export default function ScanPage({ token }) {
     try {
       const latest = await api.getRequestStatus(requestToken);
       setStatus({ ...latest, checkedAt: new Date() });
+      if (typeof latest.initialLocationSubmitted === 'boolean') {
+        setInitial({
+          shared: latest.initialLocationSubmitted,
+          retained: latest.initialLocationRetained === true,
+        });
+      }
       setResult((current) => (current ? { ...current, cancellableUntil: latest.cancellableUntil } : current));
       if (latest?.cancelled || latest?.status === 'closed') {
         await api.clearPublicRequest(token, requestToken).catch(() => {});
@@ -243,8 +263,8 @@ export default function ScanPage({ token }) {
       // Submission never starts live sharing; that is a separate choice.
       setResult(sent);
       setInitial(sent.recovered ? null : position
-        ? { shared: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
-        : { shared: false });
+        ? { shared: true, retained: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
+        : { shared: false, retained: false });
       setStatus(sent.status ? { status: sent.status, cancelled: false, checkedAt: new Date() } : null);
       liveSession.restore({ locationToken: sent.locationShareToken, sharing: false, liveStarted: false });
       setRetainedLastPoint(false);

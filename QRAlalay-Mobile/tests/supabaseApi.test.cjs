@@ -668,7 +668,10 @@ test('a bystander request sends the landmark and one-time location, and status u
       context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
     } };
     if (name === 'submit-assistance-request') return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, cancellableUntil: '2026-11-26T02:00:00Z', locationToken: options.body.locationToken } }, error: null };
-    return { data: { data: { status: 'in_progress', cancelled: false } }, error: null };
+    return { data: { data: {
+      status: 'in_progress', cancelled: false,
+      initialLocationSubmitted: true, initialLocationRetained: false,
+    } }, error: null };
   };
   globalThis.crypto ??= require('node:crypto').webcrypto;
   const { supabaseApi } = await loadSupabaseApi(mock);
@@ -681,6 +684,8 @@ test('a bystander request sends the landmark and one-time location, and status u
   const statusCall = mock.calls.filter((call) => call.name === 'public-assistance-status')[1];
   assert.equal(statusCall.options.body.requestToken, result.cancelToken);
   assert.equal(status.status, 'in_progress');
+  assert.equal(status.initialLocationSubmitted, true);
+  assert.equal(status.initialLocationRetained, false);
 });
 
 test('a retry recovers an active request by capability before submitting again', async () => {
