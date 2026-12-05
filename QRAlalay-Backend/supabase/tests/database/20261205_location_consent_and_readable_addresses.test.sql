@@ -195,7 +195,7 @@ select is((select count(*)::integer from qralalay.case_request_credentials
       where idempotency_key='f6600000-0000-4000-8000-000000000051') and cancelled_at is null),1,
   'the other active requester keeps the assistance case open');
 set local role service_role;
-select ok(public.cancel_public_assistance_request(repeat('2',64)),
+select ok(public.cancel_public_assistance_request(repeat('d',64)),
   'the remaining requester can independently withdraw');
 reset role;
 select is((select status from qralalay.assistance_cases
