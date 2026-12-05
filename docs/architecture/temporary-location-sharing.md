@@ -24,6 +24,8 @@ Historical evidence includes record and update IDs, request and location session
 
 `public.list_case_location_history` is authenticated and role-scoped. It requires same-barangay case access for an official, an assigned responder, or a verified linked guardian. Each read creates a rate-limited audit record with case and actor identifiers, never coordinates. The deployed `public.list_case_location_history_with_addresses` RPC delegates to the same case authorization and audit path and returns the saved estimate beside its point without a new geocoding lookup. Public QR, request-status, and cancellation endpoints do not read or expose history. Existing current-location and legacy snapshot RPCs remain available for older clients.
 
+`public.list_case_location_history_status` returns a coordinate-free status row for each request session. It uses the same case authorization and history audit path, and does not suppress a requester's evidence when active request count is zero. Mobile loads this status separately from location rows so a status error is not mistaken for an address-history error. Production returned the expected authorization rejection to an anonymous PostgREST request after both RPCs were deployed.
+
 Precise history remains unavailable when the policy is disabled. Cancellation, retention withdrawal, expiry, and case permissions continue to control visibility. A cancellation or withdrawal erases only the affected request's precise evidence; non-coordinate case and audit history remains.
 
 ## Map, address, and privacy
