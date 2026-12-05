@@ -168,7 +168,11 @@ jobs:
             -v ON_ERROR_STOP=1 -v qr_token_hash="$qr_token_hash" \
             -f "$backend_workdir/supabase/tests/integration/location_browser_fixture.sql"
 
-          printf '%s\n' 'PUBLIC_WEB_ORIGINS=http://127.0.0.1:4173' > "$functions_env"
+          test_rate_limit_pepper="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$test_rate_limit_pepper"
+          printf 'PUBLIC_WEB_ORIGINS=http://127.0.0.1:4173\nRATE_LIMIT_PEPPER=%s\n' \
+            "$test_rate_limit_pepper" > "$functions_env"
+          unset test_rate_limit_pepper
           supabase functions serve public-qr-view public-assistance-status location-share \
             --workdir "$backend_workdir" --env-file "$functions_env" \
             > "$RUNNER_TEMP/location-functions.log" 2>&1 &
