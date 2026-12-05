@@ -92,10 +92,13 @@ select ok(exists(select 1 from qralalay.audit_logs where action='public_location
 select is((select count(*)::integer from qralalay.audit_logs where action='public_location.initial_received'
     and (coalesce(detail,'') like '%14.6101%' or coalesce(result,'') like '%120.9801%')),
   0,'ordinary audit data contains no precise coordinates');
+select set_config('qralalay.test_initial_location_case_id',
+  (select id::text from qralalay.assistance_cases
+    where resident_id='f4400000-0000-4000-8000-000000000041'),true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
 select is((select count(*)::integer from public.list_case_location_history(
-    (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))
+    current_setting('qralalay.test_initial_location_case_id')::uuid)
     where record_type='initial' and record_state='initial'),
   1,'an authorized official can retrieve the initial GPS point before live sharing starts');
 reset role;
