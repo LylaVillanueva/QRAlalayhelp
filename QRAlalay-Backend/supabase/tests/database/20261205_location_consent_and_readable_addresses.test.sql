@@ -282,9 +282,6 @@ select ok(not exists(select 1 from qralalay.case_location_history_points
   and exists(select 1 from qralalay.audit_logs where action='public_location.history_consent_withdrawn'
     and correlation_id='f6600000-0000-4000-8000-000000000051'),
   'history withdrawal erases remaining addresses and coordinates but retains its audit event');
-select diag('withdrawal audit='||coalesce((select string_agg(a.action||'/'||a.target_type||'/'||a.result,', ' order by a.created_at)
-  from qralalay.audit_logs a where a.target_id=current_setting('qralalay.test_case_id')::uuid
-    and a.correlation_id='f6600000-0000-4000-8000-000000000051'),'none'));
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 select is((select history_status||'|'||location_submission_status
@@ -380,9 +377,6 @@ where request_session_id='f6600000-0000-4000-8000-000000000053';
 set local role service_role;
 select public.cleanup_expired_location_shares(500);
 reset role;
-select diag('expiry audit='||coalesce((select string_agg(a.action||'/'||a.target_type||'/'||a.result,', ' order by a.created_at)
-  from qralalay.audit_logs a where a.target_id=current_setting('qralalay.test_closed_address_case_id')::uuid
-    and a.correlation_id='f6600000-0000-4000-8000-000000000053'),'none'));
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 select is((select history_status||'|'||location_submission_status

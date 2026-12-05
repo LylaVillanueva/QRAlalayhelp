@@ -117,9 +117,14 @@ begin
         when coalesce(r.location_submitted_at,r.initial_location_submitted_at) is null
           and not r.initial_audited and r.started_at is null then 'no_location_submitted'
         when d.granted is false then 'retention_declined'
-        when a.expired_at>coalesce(d.decided_at,'-infinity'::timestamptz)
-          and (a.deleted_at is null or a.expired_at>=a.deleted_at) then 'retention_expired'
-        when a.deleted_at>coalesce(d.decided_at,'-infinity'::timestamptz) then 'evidence_deleted'
+        -- Audit created_at uses transaction_timestamp(), while consent
+        -- decisions use clock_timestamp(). Comparing them can reverse events
+        -- performed in the same transaction. The scoped audit event itself
+        -- is the durable evidence that expiry/deletion happened.
+        when r.history_consent_withdrawn_at is not null and a.deleted_at is not null
+          then 'evidence_deleted'
+        when a.expired_at is not null then 'retention_expired'
+        when a.deleted_at is not null then 'evidence_deleted'
         when r.history_consent_withdrawn_at is not null then 'retention_withdrawn'
         when v_policy.status is distinct from 'enabled'
           or (d.granted and d.policy_version is distinct from v_policy.policy_version)
