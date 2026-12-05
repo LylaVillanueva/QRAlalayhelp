@@ -11,7 +11,10 @@
 //   cancelable: Android back or the backdrop dismisses it (as in Alert.alert)
 //   onDismiss: called after a cancelable dismissal
 //   layout: 'choices' lists the options in the given order with equal weight
-//           (pickers such as Take photo / Choose from gallery)
+//           (short pickers inside a dialog)
+//           'sheet' shows the options as rows in a branded bottom sheet,
+//           with Cancel last (Take photo / Choose from gallery). A button
+//           may carry an `icon` (a FontAwesome 5 name) for its row.
 //
 // AppAlert.progress(title, message) shows a non-dismissable processing dialog
 // and returns a function that closes it.
@@ -20,6 +23,7 @@
 // showing or waiting is not added again; a button works once, so a double tap
 // cannot run an action twice; nothing closes on a timer.
 
+const LAYOUTS = ['actions', 'choices', 'sheet'];
 const listeners = new Set();
 let queue = [];
 let nextId = 1;
@@ -66,7 +70,7 @@ export const AppAlert = {
       message: message == null ? '' : String(message), buttons: list,
       tone: inferTone(list, options.tone), cancelable: options.cancelable === true,
       onDismiss: typeof options.onDismiss === 'function' ? options.onDismiss : null,
-      layout: options.layout === 'choices' ? 'choices' : 'actions',
+      layout: LAYOUTS.includes(options.layout) ? options.layout : 'actions',
     });
   },
   // Same arguments as alert(), with the tone chosen by intent. A destructive
@@ -128,6 +132,16 @@ export function dialogActions(buttons, gotItLabel, layout = 'actions') {
     })),
     ...cancel.map((button) => ({ button, variant: others.length ? 'text' : 'primary' })),
   ];
+}
+
+// Bottom-sheet rows: every non-cancel button in the given order (red when
+// destructive), then the Cancel button, if any, shown apart at the bottom.
+export function sheetChoices(buttons) {
+  return {
+    options: buttons.filter((button) => button.style !== 'cancel')
+      .map((button) => ({ button, danger: button.style === 'destructive' })),
+    cancel: buttons.find((button) => button.style === 'cancel') || null,
+  };
 }
 
 export function subscribeDialogs(listener) {
