@@ -56,6 +56,10 @@ test('cancellation follows the server deadline and uses a destructive confirmati
 
 test('case card reads the location history RPC and keeps requesters separate', () => {
   assert.match(card, /api\.listCaseLocationHistory\(alert\.id\)/);
+  assert.match(card, /api\.listCaseLocationHistoryStatus\(alert\.id\)/);
+  assert.match(card, /historyStatusLabel/);
+  assert.doesNotMatch(card, /if \(current\.status === 'rejected'\) throw/);
+  assert.match(card, /current\.status === 'fulfilled' && Array\.isArray\(current\.value\)/);
   assert.match(card, /groupRequesterHistory/);
   assert.match(card, /accessibilityRole="tablist"/);
   // Points are separate markers; no line or shape layers join them.
@@ -88,4 +92,9 @@ test('the case card has honest empty states for closed cases and requesters with
   assert.match(card, /locClosedNoHistory/);
   assert.match(card, /locNoRequesterLocation/);
   assert.match(card, /locHistoryUnavailable/);
+  assert.match(card, /locHistoryStatusUnavailable/);
+  for (const key of ['locStatusHistoryAvailable', 'locStatusRetentionDeclined', 'locStatusRetentionExpired',
+    'locStatusEvidenceDeleted', 'locStatusRetentionDisabled', 'locSubmissionUnknown']) {
+    assert.ok(read('constants/translations.js').includes(`${key}:`), `${key} is translated`);
+  }
 });

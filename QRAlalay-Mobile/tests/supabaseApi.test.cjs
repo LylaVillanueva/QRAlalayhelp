@@ -192,6 +192,25 @@ test('historical evidence uses the dedicated scoped history RPC without exposing
   assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history_with_addresses', args: { p_case_id: 'case-1' } }]);
 });
 
+test('location history status maps only requester states from the scoped RPC', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [
+      { requester_number: 1, history_status: 'history_available', location_submission_status: 'submitted' },
+      { requester_number: 2, history_status: 'no_location_submitted', location_submission_status: 'not_submitted' },
+      { requester_number: 3, history_status: 'retention_expired', location_submission_status: 'submitted', latitude: 14.6 },
+    ], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.listCaseLocationHistoryStatus('case-1'), [
+    { requesterNumber: 1, historyStatus: 'history_available', locationSubmissionStatus: 'submitted' },
+    { requesterNumber: 2, historyStatus: 'no_location_submitted', locationSubmissionStatus: 'not_submitted' },
+    { requesterNumber: 3, historyStatus: 'retention_expired', locationSubmissionStatus: 'submitted' },
+  ]);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history_status', args: { p_case_id: 'case-1' } }]);
+});
+
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
   const mock = exportFixture(200, { residentId: 'resident-1' });
   const { supabaseApi } = await loadSupabaseApi(mock);

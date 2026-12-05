@@ -753,6 +753,14 @@ export const supabaseApi = {
     return rows(await rpc('list_case_location_history_with_addresses', { p_case_id: caseId }));
   },
 
+  async listCaseLocationHistoryStatus(caseId) {
+    return rows(await rpc('list_case_location_history_status', { p_case_id: caseId })).map((row) => ({
+      requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
+      historyStatus: row.history_status || 'history_unavailable',
+      locationSubmissionStatus: row.location_submission_status || 'unknown',
+    }));
+  },
+
   async listAuditLogs() {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
   },

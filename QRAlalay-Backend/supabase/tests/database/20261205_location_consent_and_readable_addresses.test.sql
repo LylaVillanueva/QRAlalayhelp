@@ -1,7 +1,7 @@
 begin;
 
 -- Fictional locations and policy approval exist only inside this rolled-back test.
-select plan(61);
+select plan(73);
 
 select ok(position('pg_advisory_xact_lock' in pg_get_functiondef(
       'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)'::regprocedure))>0
@@ -30,6 +30,10 @@ select ok(not has_function_privilege('anon','public.list_case_location_history_w
   'anonymous clients cannot read address-bearing history');
 select ok(has_function_privilege('authenticated','public.list_case_location_history_with_addresses(uuid)','execute'),
   'signed-in clients can call the role-scoped address history RPC');
+select ok(has_function_privilege('authenticated','public.list_case_location_history_status(uuid)','execute')
+    and not has_function_privilege('anon','public.list_case_location_history_status(uuid)','execute')
+    and not has_function_privilege('service_role','public.list_case_location_history_status(uuid)','execute'),
+  'location history status is callable only by signed-in clients through its authorization checks');
 select ok((select status='pending_review' and retention_days is null
   from qralalay.location_retention_policy where singleton),
   'historical collection remains disabled until documented policy review');
@@ -180,6 +184,9 @@ select is((select count(distinct estimated_address)::integer
   where request_session_id='f6600000-0000-4000-8000-000000000051'
     and estimated_address is not null),3,
   'initial, intermediate, and latest estimates remain paired with separate history points');
+select ok((select location_submitted_at is not null from qralalay.case_request_credentials
+    where idempotency_key='f6600000-0000-4000-8000-000000000051'),
+  'an accepted live update leaves only a coordinate-free submission timestamp');
 
 select set_config('qralalay.test_case_id',(select case_id::text from qralalay.case_request_credentials
   where idempotency_key='f6600000-0000-4000-8000-000000000051'),true);
@@ -228,6 +235,19 @@ select is((select count(*)::integer from public.list_case_location_history_with_
     current_setting('qralalay.test_case_id')::uuid)
     where active_request_count=0 and estimated_address is not null),3,
   'authorized history remains readable after final withdrawal when active request count is zero');
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_case_id')::uuid)
+    where requester_number=1),'history_available|submitted',
+  'history status remains available after final withdrawal and zero active requesters');
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_case_id')::uuid)
+    where requester_number=2),'no_location_submitted|not_submitted',
+  'a requester who declined GPS is distinguished from an RPC error or erased evidence');
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000052',true);
+select throws_ok($test$select * from public.list_case_location_history_status(
+    current_setting('qralalay.test_case_id')::uuid)$test$,
+  '42501','Not authorized for this case','the history status RPC rejects an official from another barangay');
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 reset role;
 select ok((select count(*)=3
       and bool_and(retention_expires_at>clock_timestamp()+interval '89 days')
@@ -262,6 +282,13 @@ select ok(not exists(select 1 from qralalay.case_location_history_points
   and exists(select 1 from qralalay.audit_logs where action='public_location.history_consent_withdrawn'
     and correlation_id='f6600000-0000-4000-8000-000000000051'),
   'history withdrawal erases remaining addresses and coordinates but retains its audit event');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_case_id')::uuid)
+    where requester_number=1),'evidence_deleted|submitted',
+  'the state distinguishes erased precise evidence from declined consent and an empty RPC result');
+reset role;
 
 set local role service_role;
 select public.record_public_location_consent_decision(repeat('a',64),
@@ -332,11 +359,80 @@ select is((select count(*)::integer from public.list_case_location_history_with_
     where estimated_address in ('[SYNTHETIC] Closure estimate',
       '[SYNTHETIC] Closure intermediate address','[SYNTHETIC] Closure latest address')),
   3,'authorized case details return all saved addresses after closure without another geocoding lookup');
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_closed_address_case_id')::uuid)
+    where requester_number=1),'history_available|submitted',
+  'consented address history remains available after official case closure');
 reset role;
 set local role service_role;
 select ok(not (public.record_public_location_update(repeat('7',64),'f8800000-0000-4000-8000-000000000053',
     14.6311,120.9711,9,clock_timestamp())->>'sharing')::boolean,
   'no new location is accepted after official closure');
+reset role;
+
+update qralalay.case_location_history_points set retention_expires_at=clock_timestamp()-interval '1 second'
+where request_session_id='f6600000-0000-4000-8000-000000000053';
+update qralalay.case_historical_locations set retention_expires_at=clock_timestamp()-interval '1 second'
+where request_session_id='f6600000-0000-4000-8000-000000000053';
+set local role service_role;
+select public.cleanup_expired_location_shares(500);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_closed_address_case_id')::uuid)
+    where requester_number=1),'retention_expired|submitted',
+  'closed-case status distinguishes policy expiry from an empty history response');
+reset role;
+
+-- A submitted fix whose separate history choice was declined.
+set local role service_role;
+select public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000054',repeat('4',64),repeat('5',64),
+    'f7700000-0000-4000-8000-000000000063','one_time_gps',true,'location-consent-2026-12-v1');
+select public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000054',repeat('4',64),repeat('5',64),
+    'f7700000-0000-4000-8000-000000000064','historical_retention',false,'synthetic-address-v1');
+select public.create_public_assistance_request_with_consent(
+    repeat('a',64),'f6600000-0000-4000-8000-000000000054',repeat('4',64),repeat('5',64),repeat('4',64),
+    '[SYNTHETIC] Retention declined status',14.6401,120.9601,8,'[SYNTHETIC] West entrance',clock_timestamp(),
+    '[SYNTHETIC] Declined estimate');
+select ok(public.cancel_public_assistance_request(repeat('4',64)),
+  'the fictional no-history request can close without storing its precise location');
+reset role;
+select set_config('qralalay.test_declined_case_id',(select case_id::text from qralalay.case_request_credentials
+  where idempotency_key='f6600000-0000-4000-8000-000000000054'),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_declined_case_id')::uuid)
+    where requester_number=1),'retention_declined|submitted',
+  'a submitted location with declined historical retention is identified accurately');
+reset role;
+
+-- A submitted request while historical retention is disabled has a separate state.
+update qralalay.location_retention_policy set status='pending_review',policy_version=null,
+  retention_days=null,policy_reference=null,adviser_approved_at=null,controller_approved_at=null,updated_at=now()
+where singleton;
+set local role service_role;
+select public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000055',repeat('2',64),repeat('3',64),
+    'f7700000-0000-4000-8000-000000000065','one_time_gps',true,'location-consent-2026-12-v1');
+select public.create_public_assistance_request_with_consent(
+    repeat('a',64),'f6600000-0000-4000-8000-000000000055',repeat('2',64),repeat('3',64),repeat('5',64),
+    '[SYNTHETIC] Retention disabled status',14.6501,120.9501,9,'[SYNTHETIC] South entrance',clock_timestamp(),
+    '[SYNTHETIC] Disabled estimate');
+select ok(public.cancel_public_assistance_request(repeat('2',64)),
+  'the fictional request closes while historical retention is disabled');
+reset role;
+select set_config('qralalay.test_disabled_case_id',(select case_id::text from qralalay.case_request_credentials
+  where idempotency_key='f6600000-0000-4000-8000-000000000055'),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_disabled_case_id')::uuid)
+    where requester_number=1),'retention_disabled|submitted',
+  'a submitted location with no enabled retention policy is not mislabeled as erased or expired');
 reset role;
 
 select * from finish();

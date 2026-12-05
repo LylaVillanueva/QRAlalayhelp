@@ -73,6 +73,21 @@ function requesterStateLabel(state, t) {
   return t('locUnavailable');
 }
 
+function historyStatusLabel(status, t) {
+  const keys = {
+    history_available: 'locStatusHistoryAvailable',
+    temporary_location_available: 'locStatusTemporaryAvailable',
+    no_location_submitted: 'locNoRequesterLocation',
+    retention_declined: 'locStatusRetentionDeclined',
+    retention_expired: 'locStatusRetentionExpired',
+    evidence_deleted: 'locStatusEvidenceDeleted',
+    retention_withdrawn: 'locStatusRetentionWithdrawn',
+    retention_disabled: 'locStatusRetentionDisabled',
+    history_unavailable: 'locStatusHistoryUnclear',
+  };
+  return t(keys[status] || 'locStatusHistoryUnclear');
+}
+
 function pointTitle(point, kind, t) {
   if (point.source === 'scan') return t('locInitialScan');
   if (kind === 'initial') return t('locPointInitial');
@@ -96,7 +111,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const { t } = useAccessibilitySettings();
   const [currentRows, setCurrentRows] = useState([]);
   const [historyRows, setHistoryRows] = useState([]);
+  const [historyStatusRows, setHistoryStatusRows] = useState([]);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const [historyStatusUnavailable, setHistoryStatusUnavailable] = useState(false);
   const [selectedRequester, setSelectedRequester] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -134,7 +151,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   useEffect(() => {
     setCurrentRows([]);
     setHistoryRows([]);
+    setHistoryStatusRows([]);
     setHistoryUnavailable(false);
+    setHistoryStatusUnavailable(false);
     setSelectedRequester(null);
     setSelectedPoint(null);
     setDetailsOpen(false);
@@ -148,21 +167,29 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   useEffect(() => {
     let active = true;
     const refresh = async () => {
+      let requestListFailed = false;
       try {
         if (allowRequesterLocations) {
-          if (typeof api.listCaseRequestLocations !== 'function') throw new Error('Location list is unavailable.');
-          const [current, history] = await Promise.allSettled([
-            api.listCaseRequestLocations(alert.id),
+          const [current, history, historyStatus] = await Promise.allSettled([
+            typeof api.listCaseRequestLocations === 'function' ? api.listCaseRequestLocations(alert.id) : Promise.reject(new Error('unavailable')),
             typeof api.listCaseLocationHistory === 'function' ? api.listCaseLocationHistory(alert.id) : Promise.reject(new Error('unavailable')),
+            typeof api.listCaseLocationHistoryStatus === 'function' ? api.listCaseLocationHistoryStatus(alert.id) : Promise.reject(new Error('unavailable')),
           ]);
-          if (current.status === 'rejected') throw current.reason;
           if (!active) return;
-          setCurrentRows(Array.isArray(current.value) ? current.value : []);
+          requestListFailed = current.status === 'rejected';
+          setCurrentRows(current.status === 'fulfilled' && Array.isArray(current.value) ? current.value : []);
           if (history.status === 'fulfilled') {
             setHistoryRows(Array.isArray(history.value) ? history.value : []);
             setHistoryUnavailable(false);
           } else {
             setHistoryUnavailable(true);
+          }
+          if (historyStatus.status === 'fulfilled') {
+            setHistoryStatusRows(Array.isArray(historyStatus.value) ? historyStatus.value : []);
+            setHistoryStatusUnavailable(false);
+          } else {
+            setHistoryStatusRows([]);
+            setHistoryStatusUnavailable(true);
           }
         } else if (typeof api.getCaseLiveLocation === 'function') {
           const value = await api.getCaseLiveLocation(alert.id);
@@ -170,7 +197,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         } else if (active) {
           setCurrentRows([]);
         }
-        if (active) setRefreshUnavailable(false);
+        if (active) setRefreshUnavailable(requestListFailed);
       } catch {
         if (active) setRefreshUnavailable(true);
       } finally {
@@ -201,7 +228,12 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         requestSessionId: `current-${row.requesterNumber}`,
       }))
       : historyRows;
-    const list = groupRequesterHistory(currentRows, evidence);
+    const requesterRows = [...currentRows];
+    for (const status of historyStatusRows) {
+      if (status.requesterNumber == null || requesterRows.some((row) => Number(row.requesterNumber) === status.requesterNumber)) continue;
+      requesterRows.push({ requesterNumber: status.requesterNumber, activeRequestCount: 0, state: 'unavailable' });
+    }
+    const list = groupRequesterHistory(requesterRows, evidence);
     // Legacy fallback: the case's initial scan point, only while history is
     // unavailable, the case is open and the 30-minute window has not passed.
     const latitude = allowRequesterLocations ? alert.scan_latitude : (alert.scan_latitude ?? alert.mapLatitude);
@@ -222,7 +254,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       list.push({ requesterNumber: null, scan: true, current: null, records: [point], initial: point, latest: null, intermediate: [] });
     }
     return list;
-  }, [currentRows, historyRows, historyUnavailable, allowRequesterLocations, alert.scan_latitude, alert.scan_longitude,
+  }, [currentRows, historyRows, historyStatusRows, historyUnavailable, allowRequesterLocations, alert.scan_latitude, alert.scan_longitude,
     alert.mapLatitude, alert.mapLongitude, alert.location_captured_at, alert.created_at, alert.status,
     alert.scan_accuracy_meters, alert.accuracy_meters]);
 
@@ -278,6 +310,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const kindOf = (item) => markerKind(item, group?.latest);
   const pointKind = point ? kindOf(point) : null;
   const groupState = group ? requesterState(group) : 'unavailable';
+  const groupHistoryStatus = group
+    ? historyStatusRows.find((row) => row.requesterNumber === group.requesterNumber) || null
+    : null;
 
   return <View style={styles.card}>
     <View style={styles.headingRow}>
@@ -347,11 +382,16 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
 
     {refreshUnavailable && <Text style={styles.error}>{t('locRefreshFailed')}</Text>}
     {historyUnavailable && allowRequesterLocations && <Text style={styles.error}>{t('locHistoryUnavailable')}</Text>}
+    {historyStatusUnavailable && allowRequesterLocations && !historyUnavailable && <Text style={styles.error}>{t('locHistoryStatusUnavailable')}</Text>}
     {loading && !currentRows.length && !historyRows.length ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View> : null}
 
     {!loading && group && !point ? <View style={styles.summary}>
       <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
-      <Text style={styles.meta}>{alert.status === 'closed' ? t('locClosedNoHistory') : t('locNoRequesterLocation')}</Text>
+      {groupHistoryStatus
+        ? <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>
+        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
+      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
+        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
       {group.current?.locationDescription ? <Text style={styles.meta}>{t('locLandmark', { landmark: group.current.locationDescription })}</Text> : null}
     </View> : null}
     {!loading && !group ? <View style={styles.summary}>
@@ -360,7 +400,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           <Text style={styles.address}>{alert.location}</Text>
           <Text style={styles.meta}>{t('locReportedAddress')}</Text>
         </>
-        : <Text style={styles.meta}>{alert.status === 'closed' ? t('locClosedNoHistory') : t('locNoCoordinates')}</Text>}
+        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
     </View> : null}
 
     {point ? <View style={styles.summary}>
@@ -379,6 +419,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
             <Text style={styles.meta}>{t('locAddressUnavailable')}</Text>
           </>}
       <Text style={[styles.status, { color: stateColor(point.recordState) }]}>{pointTitle(point, pointKind, t)} · {pointStateLabel(point, t)}</Text>
+      {groupHistoryStatus && <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>}
+      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
+        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
       {!group.scan && group.requesterNumber != null && <Text style={styles.meta}>{t('locReportedBy', { number: group.requesterNumber })}</Text>}
       {nearbyAddress && point.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: point.locationDescription })}</Text>}
       {!nearbyAddress && !point.locationDescription && <Text style={styles.meta}>{t('locAddressFallback')}</Text>}
