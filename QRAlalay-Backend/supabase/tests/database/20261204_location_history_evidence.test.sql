@@ -95,7 +95,7 @@ select is((select count(*)::integer from qralalay.audit_logs where action='publi
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
 select is((select count(*)::integer from public.list_case_location_history(
-    (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))
+    current_setting('qralalay.test_case_id')::uuid)
     where record_type='initial' and record_state='initial'),
   1,'an authorized official can retrieve the initial GPS point before live sharing starts');
 reset role;
