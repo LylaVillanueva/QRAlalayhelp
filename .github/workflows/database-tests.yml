@@ -213,7 +213,7 @@ jobs:
           request_count="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
             -c "select count(*) from qralalay.case_request_credentials r join qralalay.assistance_cases c on c.id=r.case_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
           location_state="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
-            -c "select (stopped_at is not null)::text||'|'||termination_reason||'|'||(latitude is null)::text||'|'||(longitude is null)::text from qralalay.case_location_shares s join qralalay.assistance_cases c on c.id=s.case_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
+            -c "select (s.stopped_at is not null)::text||'|'||s.termination_reason||'|'||(s.latitude is null)::text||'|'||(s.longitude is null)::text from qralalay.case_location_shares s join qralalay.assistance_cases c on c.id=s.case_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
           test "$case_count" = '1'
           test "$request_count" = '1'
           test "$location_state" = 'true|manual_stop|true|true'
