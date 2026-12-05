@@ -44,21 +44,30 @@ export function matchesAlertFilter(alert, key) {
 // Safety observations, not case outcomes. 'Waiting' means no observation yet.
 function decisionLabel(value) { return value === 'safe' ? 'Safe' : value === 'not_safe' ? 'Not Safe' : value === 'unable_to_verify' ? 'Unable to verify' : 'Waiting'; }
 
-function liveLocationNote(row) {
-  const updated = row.live_location_updated_at ? new Date(row.live_location_updated_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-  const where = readableLocation(row.live_address, row.live_latitude, row.live_longitude, row.live_location_updated_at);
-  return row.live_location_sharing
-    ? `Bystander is now at ${where} · updated ${updated}`
-    : `Bystander stopped sharing · last seen at ${where} at ${updated}`;
+function readableLocation(address) {
+  return typeof address === 'string' && address.trim() ? address.trim() : null;
 }
 
-// The backend turns coordinates into a street address a few seconds after
-// they arrive. Until then (or if the lookup failed) show rounded coordinates.
-function readableLocation(address, latitude, longitude, createdAt) {
-  if (address) return address;
-  if (latitude == null || longitude == null) return null;
-  const isFresh = createdAt && Date.now() - new Date(createdAt).getTime() < 60000;
-  return isFresh ? 'Finding address…' : `Near ${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)}`;
+function hasLocationCoordinates(latitude, longitude) {
+  const lat = Number(latitude); const lon = Number(longitude);
+  return latitude != null && longitude != null && Number.isFinite(lat) && lat >= -90 && lat <= 90
+    && Number.isFinite(lon) && lon >= -180 && lon <= 180;
+}
+
+function liveLocationNote(row) {
+  const updated = row.live_location_updated_at ? new Date(row.live_location_updated_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const where = readableLocation(row.live_address);
+  if (row.live_location_sharing) return `Bystander is sharing a live location${where ? ` near ${where}` : ''}${updated ? ` · updated ${updated}` : ''}`;
+  return `Bystander stopped sharing${where ? ` · last reported near ${where}` : ' · last location is available in case details'}${updated ? ` · ${updated}` : ''}`;
+}
+
+// Dashboard summaries show only a requester-reported address. Coordinates
+// are resolved on the authorized case-details screen, never formatted as a
+// fake address here. The registered home address is intentionally ignored.
+export function incidentLocationSummary(alert, t) {
+  if (alert?.location) return t('locReportedAddressSummary', { address: alert.location });
+  if (alert?.locationHasCoordinates) return t('locationAddressInDetails');
+  return t('locationUnavailable');
 }
 
 function escalationReason(row) {
@@ -74,7 +83,7 @@ export function mapIncident(row, residents = [], users = []) {
   const responder = users.find((user) => user.id === row.assigned_responder_id);
   // A bystander may keep sharing their live position after the scan; when
   // they have, the map opens that newer position instead of the scan spot.
-  const hasLiveLocation = row.live_latitude != null && row.live_longitude != null;
+  const hasLiveLocation = hasLocationCoordinates(row.live_latitude, row.live_longitude);
   return { ...row, status: incidentStatus(row), backendStatus: row.status,
     residentId: row.resident_id, residentName: row.resident_name || resident?.name || 'Care recipient',
     residentType: row.resident_type || resident?.type || 'Resident', residentCode: row.resident_code || resident?.code || '', guardianName: resident?.guardianName || '',
@@ -101,8 +110,9 @@ export function mapIncident(row, residents = [], users = []) {
     scannedAt: row.created_at ? new Date(row.created_at).toLocaleString() : '',
     // Every assistance case starts from a public QR card scan.
     scannedBy: 'Public bystander (QR card)',
-    location: readableLocation(row.scan_address, row.scan_latitude, row.scan_longitude, row.created_at) || 'Location unavailable',
-    liveAddress: hasLiveLocation ? readableLocation(row.live_address, row.live_latitude, row.live_longitude, row.live_location_updated_at) : '',
+    location: readableLocation(row.scan_address),
+    locationHasCoordinates: hasLocationCoordinates(row.scan_latitude, row.scan_longitude) || hasLiveLocation,
+    liveAddress: hasLiveLocation ? readableLocation(row.live_address) || '' : '',
     reportCount: row.report_count || 1,
     mapLatitude: hasLiveLocation ? row.live_latitude : row.scan_latitude,
     mapLongitude: hasLiveLocation ? row.live_longitude : row.scan_longitude,

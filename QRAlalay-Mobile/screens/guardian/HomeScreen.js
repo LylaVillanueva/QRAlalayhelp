@@ -1,6 +1,6 @@
 import { colors, font, spacing, typography, radius, shadow } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
-import { sortAlertsByPriority } from '../../utils/models';
+import { incidentLocationSummary, sortAlertsByPriority } from '../../utils/models';
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import React, { useMemo } from 'react';
@@ -82,7 +82,7 @@ export default function HomeScreen({ navigation }) {
                 </View>
                 <Chip label={stageLabel(currentAlert.status, t)} tone={stageTone(currentAlert.status)} />
               </View>
-              {currentAlert.location ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: currentAlert.location })}>{currentAlert.location}</InfoLine> : null}
+              {(currentAlert.location || currentAlert.locationHasCoordinates) ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: incidentLocationSummary(currentAlert, t) })}>{incidentLocationSummary(currentAlert, t)}</InfoLine> : null}
               {currentAlert.bystanderNote ? <InfoLine icon="comment-alt" muted accessibilityLabel={t('bystanderNoteIs', { note: currentAlert.bystanderNote })}>“{currentAlert.bystanderNote}”</InfoLine> : null}
               <View style={styles.chips}>
                 <Chip label={t('responderStatusChip', { status: currentAlert.responderStatus !== 'Waiting' ? observationLabel(currentAlert.responderStatus, t) : currentAlert.responderName ? t('assigned') : t('notAssignedYet') })}

@@ -94,13 +94,19 @@ test('verified barangay contact cache stores only public confirmed values and su
 });
 
 test('incident mapping uses scan location and retains the saved report', async () => {
-  const { mapIncident } = await models;
+  const { incidentLocationSummary, mapIncident } = await models;
   const incident = mapIncident({ id: 'i1', status: 'resolved', scan_address: 'Library entrance', home_address: 'Private home', final_action_summary: 'Resident assisted', assigned_responder_id: 'r1' });
   assert.equal(incident.location, 'Library entrance');
   assert.equal(incident.incidentReport, 'Resident assisted');
   assert.equal(incident.responderId, 'r1');
-  assert.equal(mapIncident({ scan_latitude: 0, scan_longitude: 0 }).location, 'Near 0.0000, 0.0000');
-  assert.equal(mapIncident({ home_address: 'Private home' }).location, 'Location unavailable');
+  assert.equal(mapIncident({ scan_latitude: 0, scan_longitude: 0 }).location, null);
+  const coordinateOnly = mapIncident({ scan_latitude: 0, scan_longitude: 0, home_address: 'Private home' });
+  assert.equal(coordinateOnly.locationHasCoordinates, true);
+  assert.equal(mapIncident({ scan_latitude: 999, scan_longitude: 0 }).locationHasCoordinates, false);
+  assert.equal(incidentLocationSummary(coordinateOnly, (key) => key), 'locationAddressInDetails');
+  assert.equal(mapIncident({ home_address: 'Private home' }).location, null);
+  assert.equal(mapIncident({ home_address: 'Private home' }).locationHasCoordinates, false);
+  assert.equal(incidentLocationSummary(incident, (key, params) => `${key}: ${params.address}`), 'locReportedAddressSummary: Library entrance');
 });
 
 test('guardian and responder loads never call official-only account or audit endpoints', async () => {

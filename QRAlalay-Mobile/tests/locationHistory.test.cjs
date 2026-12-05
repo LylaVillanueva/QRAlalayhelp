@@ -15,6 +15,12 @@ test('rows without valid coordinates are dropped, never invented', () => {
   assert.equal(normalizeHistoryRow(row({})).accuracyMeters, 10);
 });
 
+test('saved estimated addresses travel with authorized history rows', () => {
+  assert.equal(normalizeHistoryRow(row({ estimated_address: '12 Rizal Street, Manila' })).estimatedAddress,
+    '12 Rizal Street, Manila');
+  assert.equal(normalizeHistoryRow(row({ estimatedAddress: 'North gate' })).estimatedAddress, 'North gate');
+});
+
 test('order is server receipt time, then sequence, then update id (device time ignored)', () => {
   const records = [
     row({ update_id: 'b', sequence: 2, server_received_at: '2026-12-05T01:00:30Z', device_captured_at: '2026-12-05T00:00:00Z' }),

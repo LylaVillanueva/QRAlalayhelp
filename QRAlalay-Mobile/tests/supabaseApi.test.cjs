@@ -9,6 +9,8 @@ const apiSource = fs.readFileSync(sourcePath, 'utf8');
 let moduleNumber = 0;
 const residentPhotoModule = `data:text/javascript;base64,${Buffer.from(
   fs.readFileSync(path.join(__dirname, '../constants/residentPhoto.js'), 'utf8')).toString('base64')}`;
+const locationConsentModule = `data:text/javascript;base64,${Buffer.from(
+  fs.readFileSync(path.join(__dirname, '../constants/locationConsent.js'), 'utf8')).toString('base64')}`;
 
 function asModule(source) {
   return `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
@@ -22,6 +24,7 @@ async function loadSupabaseApi(fixture) {
     .replace("import { getExpoPushToken } from './notifications';", `const { getExpoPushToken } = globalThis.${fixtureKey};`)
     .replace("import { sessionStorage } from './sessionStorage';", `const { sessionStorage } = globalThis.${fixtureKey};`)
     .replace("import * as Crypto from 'expo-crypto';", `const { Crypto } = globalThis.${fixtureKey};`)
+    .replace("from '../constants/locationConsent';", `from '${locationConsentModule}';`)
     .replace("from '../constants/residentPhoto';", `from '${residentPhotoModule}';`);
   return import(asModule(injected));
 }
@@ -176,15 +179,17 @@ test('historical evidence uses the dedicated scoped history RPC without exposing
       location_session_id: 'fictional-session', requester_number: 1, active_request_count: 0, record_type: 'legacy_snapshot',
       sequence: 1, latitude: 14.62, longitude: 120.99, accuracy_meters: 16, device_captured_at: null,
       server_received_at: '2026-12-02T02:00:00Z', source: 'legacy_current_latest', location_description: 'Fictional landmark',
-      record_state: 'historical', policy_version: 'fictional-v1', retention_expires_at: '2026-12-12T02:00:00Z' }], error: null };
+      record_state: 'historical', policy_version: 'fictional-v1', retention_expires_at: '2026-12-12T02:00:00Z',
+      estimated_address: '[SYNTHETIC] 12 Rizal Street, Tondo, Manila' }], error: null };
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
   const result = await supabaseApi.listCaseLocationHistory('case-1');
   assert.equal(result.length, 1);
   assert.equal(result[0].record_type, 'legacy_snapshot');
   assert.equal(result[0].record_state, 'historical');
+  assert.equal(result[0].estimated_address, '[SYNTHETIC] 12 Rizal Street, Tondo, Manila');
   assert.equal(JSON.stringify(result).includes('request_token_hash'), false);
-  assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history', args: { p_case_id: 'case-1' } }]);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history_with_addresses', args: { p_case_id: 'case-1' } }]);
 });
 
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
@@ -748,6 +753,56 @@ test('request cancellation after app reload clears the persisted QR capability m
   assert.equal(store.has(`qralalay.public-request-owner.${request.cancelToken}`), false);
 });
 
+test('request cancellation preserves its capability when separate history consent must still be withdrawn', async () => {
+  globalThis.crypto ??= require('node:crypto').webcrypto;
+  const store = new Map();
+  const mock = fixture();
+  mock.sessionStorage = {
+    async getItem(key) { return store.get(key) ?? null; },
+    async setItem(key, value) { store.set(key, value); },
+    async removeItem(key) { store.delete(key); },
+  };
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    if (name === 'cancel-assistance-request') return { data: { data: { cancelled: true } }, error: null };
+    return { data: { data: { ok: true } }, error: null };
+  };
+  store.set('qralalay.public-request.qr-with-history', JSON.stringify({
+    idempotencyKey: 'synthetic-session', requestToken: 'synthetic-request', locationToken: 'synthetic-location',
+    historyPolicyVersion: 'synthetic-policy-v1', historyRetentionDays: 7,
+  }));
+  store.set('qralalay.public-request-owner.synthetic-request', 'qr-with-history');
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await supabaseApi.cancelQrScan('synthetic-request', { historyPolicyVersion: 'synthetic-policy-v1' });
+  assert.equal(store.has('qralalay.public-request.qr-with-history'), true);
+  assert.equal(store.has('qralalay.public-request-owner.synthetic-request'), true);
+});
+
+test('history withdrawal clears only the local history marker after the server confirms erasure', async () => {
+  const store = new Map([
+    ['qralalay.public-request.qr-with-history', JSON.stringify({
+      idempotencyKey: 'synthetic-session', requestToken: 'synthetic-request', locationToken: 'synthetic-location',
+      historyPolicyVersion: 'synthetic-policy-v1', historyRetentionDays: 7,
+    })],
+    ['qralalay.public-request-owner.synthetic-request', 'qr-with-history'],
+  ]);
+  const mock = fixture();
+  mock.sessionStorage = {
+    async getItem(key) { return store.get(key) ?? null; },
+    async setItem(key, value) { store.set(key, value); },
+    async removeItem(key) { store.delete(key); },
+  };
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    return { data: { data: { withdrawn: true } }, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await supabaseApi.withdrawLocationHistoryConsent('synthetic-location', 'synthetic-request');
+  const saved = JSON.parse(store.get('qralalay.public-request.qr-with-history'));
+  assert.equal(saved.historyPolicyVersion, null);
+  assert.equal(saved.locationToken, 'synthetic-location');
+});
+
 test('resident edits never fall back to the full-row overwrite', async () => {
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
@@ -975,6 +1030,6 @@ test('request submission forwards the one-time fix time and the history RPC is c
   assert.equal(submit.options.body.deviceCapturedAt, '2026-12-05T01:00:00.000Z');
   assert.equal(mock.calls.some((c) => c.name === 'location-share'), false);
   const history = await supabaseApi.listCaseLocationHistory('case-1');
-  assert.deepEqual(mock.calls.find((c) => c.rpc === 'list_case_location_history').args, { p_case_id: 'case-1' });
+  assert.deepEqual(mock.calls.find((c) => c.rpc === 'list_case_location_history_with_addresses').args, { p_case_id: 'case-1' });
   assert.equal(history.length, 1);
 });

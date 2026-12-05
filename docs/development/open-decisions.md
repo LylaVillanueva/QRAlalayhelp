@@ -13,7 +13,7 @@ These decisions require the responsible team, adviser, barangay, privacy personn
 | Privileged MFA requirement and enforcement | Protect official access | Project owner/adviser | Required before real resident data per target report |
 | Verify guardian identity/relationship procedure | Prevent unauthorized ward access/handover | Barangay | Pending policy |
 | Approve QR public disclosure fields | QR can be copied; sensitive information risk | Controller/privacy personnel | No approval evidence supplied |
-| Approve retention, deletion, archive and audit periods | Legal and privacy obligations | Controller/privacy personnel | Pending |
+| Approve retention, deletion, archive and audit periods | Legal and privacy obligations | Controller/privacy personnel | A 90-day period for eligible, separately consented location evidence in closed and withdrawn cases is proposed only. No controlled approval record, confirmed controller, lawful-purpose decision, or approved retention period is documented. Keep production historical collection disabled pending review. |
 | Approve safeguarding and refusal/escalation handling | Physical safety and resident autonomy | Barangay/adviser | Pending |
 | Confirm push notification operation and fallback | Delivery is not guaranteed | Barangay/team | Provider operation unverified |
 | Confirm production hosting/budget/backups | Reliability and recovery | Team/university/barangay | Pending |

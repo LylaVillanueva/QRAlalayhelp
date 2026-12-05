@@ -13,6 +13,7 @@ import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import ScreenState from "../../components/ScreenState";
 import { ActionButton, Card, Chip, EmptyState, InfoLine, SectionHeader } from "../../components/CaseParts";
 import { residentTypeLabel } from "../../utils/labels";
+import { incidentLocationSummary } from '../../utils/models';
 import { AppAlert } from '../../services/dialog';
 
 export default function AssignResponder({ route, navigation }) {
@@ -81,7 +82,7 @@ export default function AssignResponder({ route, navigation }) {
               <Text style={styles.small}>{residentTypeLabel(alert.residentType, t)}</Text>
             </View>
           </View>
-          {alert.location ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: alert.location })}>{alert.location}</InfoLine> : null}
+          {(alert.location || alert.locationHasCoordinates) ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: incidentLocationSummary(alert, t) })}>{incidentLocationSummary(alert, t)}</InfoLine> : null}
           {alert.bystanderNote ? <InfoLine icon="comment-alt" muted accessibilityLabel={t('bystanderNoteIs', { note: alert.bystanderNote })}>“{alert.bystanderNote}”</InfoLine> : null}
           {isReassign ? <Chip label={t('currentlyAssignedTo', { name: alert.responderName || t('aResponder') })} tone="info" /> : null}
         </Card>

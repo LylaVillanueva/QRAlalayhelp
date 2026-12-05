@@ -1,5 +1,5 @@
 import { colors, font, spacing, typography, radius, shadow } from '../../constants/theme';
-import { sortAlertsByPriority } from '../../utils/models';
+import { incidentLocationSummary, sortAlertsByPriority } from '../../utils/models';
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import React, { useMemo, useState } from 'react';
@@ -101,7 +101,7 @@ export default function HomeScreen({ navigation }) {
                 <Chip label={stageLabel(currentAssignment.status, t)} tone={stageTone(currentAssignment.status)} />
               </View>
 
-              {currentAssignment.location ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: currentAssignment.location })}>{currentAssignment.location}</InfoLine> : null}
+              {(currentAssignment.location || currentAssignment.locationHasCoordinates) ? <InfoLine icon="map-marker-alt" accessibilityLabel={t('locationIs', { location: incidentLocationSummary(currentAssignment, t) })}>{incidentLocationSummary(currentAssignment, t)}</InfoLine> : null}
               {currentAssignment.bystanderNote ? <InfoLine icon="comment-alt" muted accessibilityLabel={t('bystanderNoteIs', { note: currentAssignment.bystanderNote })}>“{currentAssignment.bystanderNote}”</InfoLine> : null}
 
               <View style={styles.chips}>

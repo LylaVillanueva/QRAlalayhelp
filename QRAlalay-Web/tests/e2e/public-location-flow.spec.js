@@ -75,6 +75,9 @@ test('real browser request, status, live consent, stop and independent cancellat
     throw error;
   }
   await page.getByRole('button', { name: 'Use my current location' }).click();
+  const gpsConsentDialog = page.getByRole('dialog');
+  await expect(gpsConsentDialog).toContainText('Before GPS is read');
+  await gpsConsentDialog.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(page.getByText('Location captured', { exact: true })).toBeVisible();
   const submitResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith('/functions/v1/submit-assistance-request'));
@@ -131,11 +134,13 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith('/functions/v1/cancel-assistance-request'));
   await page.getByRole('button', { name: /Cancel request/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel request', exact: true }).click();
+  const cancellationDialog = page.getByRole('alertdialog');
+  await expect(cancellationDialog).toContainText('Canceling stops updates and removes temporary location.');
+  await cancellationDialog.getByRole('button', { name: 'Cancel request', exact: true }).click();
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
-  await expect(page.getByText('Your request was cancelled. Send a new one if someone still needs help.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your previous request was cancelled. You can send a new one if needed.', { exact: true })).toBeVisible();
 
   const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
   const anonKey = process.env.PLAYWRIGHT_SUPABASE_ANON_KEY;

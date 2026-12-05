@@ -22,6 +22,7 @@ import { relationshipLabel, residentTypeLabel, stageLabel } from '../../utils/la
 import { photoErrorKey } from '../../constants/residentPhoto';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { AppAlert } from '../../services/dialog';
+import { incidentLocationSummary } from '../../utils/models';
 
 const RELATIONSHIPS = ['Parent', 'Grandparent', 'Child', 'Grandchild', 'Sibling', 'Spouse', 'Guardian'];
 const PENDING = 'BACKEND_UPDATE_PENDING';
@@ -409,7 +410,7 @@ export default function ProfileScreen({ route, navigation }) {
             {residentAlerts.map((alert, index) => (
               <ListRow key={alert.id} first={index === 0} icon={alert.status === 'closed' ? 'check' : 'hands-helping'}
                 iconTone={stageTone(alert.status)} title={stageLabel(alert.status, t)}
-                subtitle={alert.location || t('locationUnavailable')} trailing={alert.scannedAt}
+                subtitle={incidentLocationSummary(alert, t)} trailing={alert.scannedAt}
                 onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })} />
             ))}
           </Card>

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
-import * as Location from 'expo-location';
 import Text from './AppText';
 import { colors, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
@@ -27,23 +26,6 @@ const NativeCamera = MapLibre?.Camera;
 const NativeMarker = MapLibre?.Marker;
 const MAP_STYLE_URL = resolveMapStyleUrl(process.env.EXPO_PUBLIC_MAP_STYLE_URL);
 const MAP_LOAD_TIMEOUT_MS = 15000;
-const GEOCODE_MIN_INTERVAL_MS = 30 * 1000; // platform geocoders rate-limit callers
-const SAME_PLACE_METERS = 250;
-
-function metersBetween(a, b) {
-  return Math.hypot(
-    (a.latitude - b.latitude) * 111320,
-    (a.longitude - b.longitude) * 111320 * Math.cos(a.latitude * Math.PI / 180),
-  );
-}
-
-function readableAddress(value) {
-  if (!value) return '';
-  if (value.formattedAddress) return value.formattedAddress;
-  return [value.name, [value.streetNumber, value.street].filter(Boolean).join(' '), value.district, value.city, value.region]
-    .filter((part, index, all) => part && all.indexOf(part) === index)
-    .join(', ');
-}
 
 function coordinatesText(latitude, longitude) {
   return `${Number(latitude).toFixed(5)}, ${Number(longitude).toFixed(5)}`;
@@ -118,15 +100,11 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [selectedRequester, setSelectedRequester] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [addresses, setAddresses] = useState({});
-  const [geocodeTick, setGeocodeTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapUnavailable, setMapUnavailable] = useState(false);
   const [mapRetry, setMapRetry] = useState(0);
-  const lastGeocodeAt = useRef(0);
-  const geocoding = useRef(new Set());
   const cameraRef = useRef(null);
   const mapLoadTimer = useRef(null);
   const lastFitSignature = useRef('');
@@ -160,7 +138,6 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     setSelectedRequester(null);
     setSelectedPoint(null);
     setDetailsOpen(false);
-    setAddresses({});
     setMapReady(false);
     setMapUnavailable(false);
     clearMapLoadTimer();
@@ -220,6 +197,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         accuracyMeters: row.accuracyMeters ?? null,
         serverReceivedAt: row.lastSharedAt || null,
         locationDescription: row.locationDescription || null,
+        estimatedAddress: row.estimatedAddress || row.estimated_address || null,
         requestSessionId: `current-${row.requesterNumber}`,
       }))
       : historyRows;
@@ -237,6 +215,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         latitude: Number(latitude), longitude: Number(longitude),
         accuracyMeters: alert.scan_accuracy_meters ?? alert.accuracy_meters ?? null,
         serverReceivedAt: alert.location_captured_at || alert.created_at || null,
+        locationDescription: alert.location || null,
+        estimatedAddress: alert.estimated_address || alert.estimatedAddress || null,
         requestSessionId: 'scan',
       };
       list.push({ requesterNumber: null, scan: true, current: null, records: [point], initial: point, latest: null, intermediate: [] });
@@ -257,16 +237,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     ? Number(currentRows[0]?.activeRequestCount || historyRows[0]?.active_request_count || 0)
     : null;
   const markerSignature = `${group ? groupKey(group) : ''}:${points.map(recordKey).join('|')}`;
-  const address = point ? addresses[`${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`] : undefined;
-  const nearbyAddress = useMemo(() => {
-    if (!point || address !== undefined) return address;
-    // A point within the same place as one already resolved uses that result.
-    for (const [key, value] of Object.entries(addresses)) {
-      const [latitude, longitude] = key.split(',').map(Number);
-      if (value && metersBetween(point, { latitude, longitude }) < SAME_PLACE_METERS) return value;
-    }
-    return undefined;
-  }, [point?.latitude, point?.longitude, address, addresses]);
+  const storedEstimatedAddress = point?.estimatedAddress?.trim() || '';
+  const nearbyAddress = storedEstimatedAddress;
 
   useEffect(() => {
     if (!NativeMap || !NativeCamera || !NativeMarker || !points.length || mapUnavailable) {
@@ -294,26 +266,6 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     const center = coordinatesForMap(point);
     if (center) cameraRef.current.easeTo({ center, zoom: 16, duration: 350 });
   }, [selectedPoint, mapReady, point?.latitude, point?.longitude]);
-
-  // Reverse geocoding stays on this authorized device. QRAlalay never stores
-  // or sends the result, and it never substitutes the recipient's home address.
-  useEffect(() => {
-    if (!point || nearbyAddress !== undefined) return undefined;
-    const key = `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;
-    if (geocoding.current.has(key)) return undefined;
-    const wait = lastGeocodeAt.current + GEOCODE_MIN_INTERVAL_MS - Date.now();
-    if (wait > 0) {
-      const timer = setTimeout(() => setGeocodeTick((value) => value + 1), wait);
-      return () => clearTimeout(timer);
-    }
-    lastGeocodeAt.current = Date.now();
-    geocoding.current.add(key);
-    Location.reverseGeocodeAsync({ latitude: point.latitude, longitude: point.longitude })
-      .then((results) => setAddresses((current) => ({ ...current, [key]: readableAddress(results?.[0]) || '' })))
-      .catch(() => setAddresses((current) => ({ ...current, [key]: '' })))
-      .finally(() => geocoding.current.delete(key));
-    return undefined;
-  }, [point?.latitude, point?.longitude, nearbyAddress, geocodeTick]);
 
   async function directions() {
     const url = directionsUrlForLocation(point);
@@ -403,21 +355,35 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       {group.current?.locationDescription ? <Text style={styles.meta}>{t('locLandmark', { landmark: group.current.locationDescription })}</Text> : null}
     </View> : null}
     {!loading && !group ? <View style={styles.summary}>
-      <Text style={styles.meta}>{alert.status === 'closed' ? t('locClosedNoHistory') : t('locNoCoordinates')}</Text>
-      {alert.location && alert.location !== 'Location unavailable' && <Text style={styles.meta}>{t('locLandmark', { landmark: alert.location })}</Text>}
+      {alert.location
+        ? <>
+          <Text style={styles.address}>{alert.location}</Text>
+          <Text style={styles.meta}>{t('locReportedAddress')}</Text>
+        </>
+        : <Text style={styles.meta}>{alert.status === 'closed' ? t('locClosedNoHistory') : t('locNoCoordinates')}</Text>}
     </View> : null}
 
     {point ? <View style={styles.summary}>
-      {/* A resolved address comes first; the status is a separate label. */}
-      <Text style={styles.address}>{nearbyAddress
-        ? nearbyAddress
-        : nearbyAddress === '' ? t('locAddressUnavailable') : t('locFindingAddress')}</Text>
+      {nearbyAddress
+        ? <>
+          <Text style={styles.address}>{nearbyAddress}</Text>
+          <Text style={styles.meta}>{t('locSavedEstimatedAddress')}</Text>
+        </>
+        : point.locationDescription
+          ? <>
+            <Text style={styles.address}>{point.locationDescription}</Text>
+            <Text style={styles.meta}>{t('locReportedAddress')}</Text>
+          </>
+          : <>
+            <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(point.latitude, point.longitude) })}</Text>
+            <Text style={styles.meta}>{t('locAddressUnavailable')}</Text>
+          </>}
       <Text style={[styles.status, { color: stateColor(point.recordState) }]}>{pointTitle(point, pointKind, t)} · {pointStateLabel(point, t)}</Text>
       {!group.scan && group.requesterNumber != null && <Text style={styles.meta}>{t('locReportedBy', { number: group.requesterNumber })}</Text>}
-      {point.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: point.locationDescription })}</Text>}
+      {nearbyAddress && point.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: point.locationDescription })}</Text>}
+      {!nearbyAddress && !point.locationDescription && <Text style={styles.meta}>{t('locAddressFallback')}</Text>}
       {point.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(point.accuracyMeters) })}</Text>}
       {when(point.serverReceivedAt) && <Text style={styles.meta}>{t('locServerTime', { time: when(point.serverReceivedAt) })}</Text>}
-      <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(point.latitude, point.longitude) })}</Text>
       <TouchableOpacity style={styles.button} accessibilityRole="button" onPress={directions}>
         <Text style={styles.buttonText}>{t('locDirections')}</Text>
       </TouchableOpacity>
@@ -442,6 +408,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
             {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locServerTime', { time: when(item.serverReceivedAt) })}</Text>}
             {when(item.deviceCapturedAt) && <Text style={styles.meta}>{t('locDeviceTime', { time: when(item.deviceCapturedAt) })}</Text>}
             {item.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(item.accuracyMeters) })}</Text>}
+            {item.estimatedAddress && <Text style={styles.address}>{item.estimatedAddress}</Text>}
             <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>
           </View>
           {selected && <Text style={styles.selectedLabel}>{t('locSelected')}</Text>}

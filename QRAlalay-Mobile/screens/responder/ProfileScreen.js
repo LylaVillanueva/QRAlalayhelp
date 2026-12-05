@@ -11,6 +11,7 @@ import TabBar from "../../components/tabs/ResponderTabButtons";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { Card, EmptyState, ListRow, SectionHeader, stageTone } from "../../components/CaseParts";
 import { observationLabel, relationshipLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { incidentLocationSummary } from '../../utils/models';
 
 export default function ProfileScreen({ route, navigation }) {
   const { t } = useAccessibilitySettings();
@@ -51,7 +52,7 @@ export default function ProfileScreen({ route, navigation }) {
           <Card style={styles.listCard}>
             {scanHistory.map((alert, index) => (
               <ListRow key={alert.id} first={index === 0} icon={alert.status === 'closed' ? 'check' : 'hands-helping'}
-                iconTone={stageTone(alert.status)} title={`${stageLabel(alert.status, t)} · ${alert.location || t('locationUnavailable')}`}
+                iconTone={stageTone(alert.status)} title={`${stageLabel(alert.status, t)} · ${incidentLocationSummary(alert, t)}`}
                 subtitle={caseSummary(alert)} trailing={alert.scannedAt}
                 onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })} />
             ))}

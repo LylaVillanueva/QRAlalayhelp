@@ -3,6 +3,7 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || impor
 const FUNCTIONS_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null;
 const REQUEST_STORAGE_PREFIX = 'qralalay.public-request.';
 const PUBLIC_REQUEST_STATUSES = new Set(['new', 'in_progress', 'escalated', 'closed']);
+const LOCATION_CONSENT_NOTICE_VERSION = 'location-consent-2026-12-v1';
 
 function configuration() {
   if (!FUNCTIONS_URL || !SUPABASE_ANON_KEY) {
@@ -180,6 +181,11 @@ export const api = {
         cancellableUntil: existing.cancellableUntil,
         locationShareToken: capabilities.locationToken,
         recovered: true,
+        ...(capabilities.historyPolicyVersion ? {
+          historyRetentionConsented: true,
+          historyPolicyVersion: capabilities.historyPolicyVersion,
+          historyRetentionDays: capabilities.historyRetentionDays,
+        } : {}),
       };
     }
     if (existing) {
@@ -203,26 +209,59 @@ export const api = {
       accuracyMeters: body.accuracyMeters,
       deviceCapturedAt: body.deviceCapturedAt,
       locationDescription: body.locationDescription,
+      initialEstimatedAddress: body.initialEstimatedAddress,
     });
+    if (data.historyRetentionConsented === true && body.historyPolicyVersion
+      && Number.isInteger(body.historyRetentionDays) && body.historyRetentionDays > 0) {
+      rememberLocationHistoryConsent(
+        capabilities.locationToken, body.historyPolicyVersion, body.historyRetentionDays,
+      );
+    }
     return {
       status: data.status,
       joined: data.joinedExisting,
       cancelToken: data.requestToken,
       cancellableUntil: data.cancellableUntil,
       locationShareToken: data.locationToken,
+      ...(typeof data.historyRetentionConsented === 'boolean'
+        ? { historyRetentionConsented: data.historyRetentionConsented } : {}),
+      ...(data.historyRetentionConsented === true && body.historyPolicyVersion ? {
+        historyPolicyVersion: body.historyPolicyVersion,
+        historyRetentionDays: body.historyRetentionDays,
+      } : {}),
       ...(typeof data.initialLocationSubmitted === 'boolean' ? { initialLocationSubmitted: data.initialLocationSubmitted } : {}),
       ...(typeof data.initialLocationRetained === 'boolean' ? { initialLocationRetained: data.initialLocationRetained } : {}),
     };
   },
 
+  async recordLocationConsentDecision(token, consentType, granted, policyVersion = LOCATION_CONSENT_NOTICE_VERSION) {
+    const capability = await capabilitiesFor(token);
+    return invoke('location-share', {
+      action: 'consent', token, idempotencyKey: capability.idempotencyKey,
+      requestToken: capability.requestToken, locationToken: capability.locationToken,
+      eventId: crypto.randomUUID(), consentType, granted: granted === true, policyVersion,
+    });
+  },
+
   // Called only from the requester's explicit "Start sharing" confirmation,
   // never from request submission. retainLastKnown is the separate, optional
   // consent to keep the last point until this 30-minute session ends.
-  async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
+  async startLocationShare(locationToken, { retainLastKnown = false, historyConsent = null } = {}) {
     const result = await invoke('location-share', {
-      action: 'start', locationToken, explicitConsent: true, retainLastKnown: retainLastKnown === true,
+      action: 'start', locationToken, explicitConsent: true,
+      retainLastKnown: retainLastKnown === true,
+      consentPolicyVersion: LOCATION_CONSENT_NOTICE_VERSION,
+      ...(historyConsent && typeof historyConsent.granted === 'boolean' ? {
+        historyConsent: historyConsent.granted,
+        historyPolicyVersion: historyConsent.policyVersion,
+      } : {}),
     });
-    if (result?.sharing) rememberLiveSession(locationToken, retainLastKnown === true);
+    if (result?.sharing) {
+      rememberLiveSession(locationToken, retainLastKnown === true);
+      if (result.historyConsented === true && historyConsent?.granted === true) {
+        rememberLocationHistoryConsent(locationToken, historyConsent.policyVersion, historyConsent.retentionDays);
+      }
+    }
     return result;
   },
   async getLocationRetentionPolicy() {
@@ -273,9 +312,11 @@ export const api = {
     return { ...result, locationToken: result?.sharing ? locationToken : null };
   },
 
-  async cancelScan(cancelToken) {
+  async cancelScan(cancelToken, { historyPolicyVersion = null } = {}) {
     const result = await invoke('cancel-assistance-request', { requestToken: cancelToken });
-    if (result?.cancelled) await clearPublicRequestByCapability(cancelToken);
+    if (result?.cancelled && !historyPolicyVersion && !hasHistoryConsentForRequest(cancelToken)) {
+      await clearPublicRequestByCapability(cancelToken);
+    }
     return result;
   },
 
@@ -319,15 +360,31 @@ function rememberLocationHistoryConsent(locationToken, policyVersion, retentionD
 }
 
 function clearLocationHistoryConsent(locationToken) {
-  try {
-    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
-      const key = localStorage.key(index);
-      if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
-      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
-      if (parsed?.locationToken === locationToken) {
-        localStorage.setItem(key, JSON.stringify({ ...parsed, historyPolicyVersion: null, historyRetentionDays: null }));
-        break;
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      for (let index = storage.length - 1; index >= 0; index -= 1) {
+        const key = storage.key(index);
+        if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
+        const parsed = JSON.parse(storage.getItem(key) || 'null');
+        if (parsed?.locationToken === locationToken) {
+          storage.setItem(key, JSON.stringify({ ...parsed, historyPolicyVersion: null, historyRetentionDays: null }));
+          break;
+        }
       }
-    }
-  } catch { /* The server remains authoritative if browser storage is unavailable. */ }
+    } catch { /* The server remains authoritative if browser storage is unavailable. */ }
+  }
+}
+
+function hasHistoryConsentForRequest(requestToken) {
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      for (let index = storage.length - 1; index >= 0; index -= 1) {
+        const key = storage.key(index);
+        if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
+        const parsed = JSON.parse(storage.getItem(key) || 'null');
+        if (parsed?.requestToken === requestToken && parsed.historyPolicyVersion) return true;
+      }
+    } catch { /* Continue with the other browser storage location. */ }
+  }
+  return false;
 }

@@ -7,6 +7,8 @@ const path = require('node:path');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const screen = read('screens/shared/BystanderPublicWebScreen.js');
 const card = read('components/CaseLocationCard.js');
+const address = read('utils/locationAddress.js');
+const liveLocation = read('services/liveLocation.js');
 const body = (source, name) => {
   const start = source.indexOf(`async function ${name}(`);
   assert.ok(start >= 0, `${name} exists`);
@@ -21,7 +23,7 @@ test('submitting a request never starts live sharing', () => {
 });
 
 test('the initial location is a single reading, not a watcher', () => {
-  const capture = body(screen, 'captureLocation');
+  const capture = body(screen, 'collectLocationAfterConsent');
   assert.match(capture, /getCurrentPositionAsync/);
   assert.doesNotMatch(capture, /watchPositionAsync/);
   // The only watcher is the live-session adapter.
@@ -60,10 +62,26 @@ test('case card reads the location history RPC and keeps requesters separate', (
   assert.doesNotMatch(card, /LineLayer|ShapeSource|Polyline/);
 });
 
-test('a resolved address is shown before the point status label', () => {
+test('stored estimates and coordinates are shown without a new device geocoding lookup', () => {
   const summary = card.slice(card.indexOf('{point ? <View style={styles.summary}>'));
   assert.ok(summary.indexOf('nearbyAddress') < summary.indexOf('pointStateLabel(point, t)'));
-  assert.match(card, /never substitutes the recipient's home address/);
+  assert.doesNotMatch(card, /home_address|homeAddress|resident\.address/);
+  assert.match(card, /const storedEstimatedAddress = point\?\.estimatedAddress\?\.trim\(\) \|\| ''/);
+  assert.match(card, /t\('locSavedEstimatedAddress'\)/);
+  assert.match(card, /t\('locCoordinates', \{ value: coordinatesText\(point\.latitude, point\.longitude\) \}\)/);
+  assert.doesNotMatch(card, /resolveNativeAddress|reverseGeocodeAsync|requestForegroundPermissionsAsync/);
+});
+
+test('native reverse geocoding saves only the requester location estimate with its accepted point', () => {
+  assert.match(address, /reverseGeocodeAsync\(\{ latitude, longitude \}\)/);
+  assert.match(address, /getForegroundPermissionsAsync\(\)/);
+  assert.doesNotMatch(card, /getCurrentPositionAsync|watchPositionAsync/);
+  const requestSubmit = body(screen, 'submitRequest');
+  assert.match(requestSubmit, /initialEstimatedAddress: capture\.resolvedAddress \|\| null/);
+  assert.match(requestSubmit, /locationDescription: landmark\.trim\(\) \|\| null/);
+  assert.match(screen, /saveInitialLocationAddress\(result\.locationShareToken, capture\.resolvedAddress\)/);
+  assert.match(liveLocation, /saveLocationAddress\(addressToken, point\.updateId, cleanAddress\)/);
+  assert.doesNotMatch(screen, /resident\.address|homeAddress/);
 });
 
 test('the case card has honest empty states for closed cases and requesters without a location', () => {

@@ -14,6 +14,7 @@ import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsCo
 import TabBar from "../../components/tabs/GuardianTabButtons";
 import { Card, Chip, EmptyState, ListRow, SectionHeader, stageTone } from "../../components/CaseParts";
 import { relationshipLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { incidentLocationSummary } from '../../utils/models';
 
 export default function ProfileScreen({ route, navigation }) {
   const { t } = useAccessibilitySettings();
@@ -75,7 +76,7 @@ export default function ProfileScreen({ route, navigation }) {
             {wardAlerts.map((alert, index) => (
               <ListRow key={alert.id} first={index === 0} icon={alert.status === 'closed' ? 'check' : 'hands-helping'}
                 iconTone={stageTone(alert.status)} title={stageLabel(alert.status, t)}
-                subtitle={alert.location || t('locationUnavailable')} trailing={alert.scannedAt}
+                subtitle={incidentLocationSummary(alert, t)} trailing={alert.scannedAt}
                 onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })} />
             ))}
           </Card>

@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { getExpoPushToken } from './notifications';
 import { sessionStorage } from './sessionStorage';
 import * as Crypto from 'expo-crypto';
+import { LOCATION_CONSENT_NOTICE_VERSION } from '../constants/locationConsent';
 import {
   RESIDENT_PHOTO_NOT_STORED, RESIDENT_PHOTO_NOT_STORED_MESSAGE, RESIDENT_PHOTO_REQUIRED, RESIDENT_PHOTO_REQUIRED_MESSAGE,
   RESIDENT_PHOTO_UPLOAD_FAILED, RESIDENT_PHOTO_CONSENT_REQUIRED, RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE,
@@ -334,6 +335,11 @@ export const supabaseApi = {
         cancellableUntil: existing.cancellableUntil,
         locationShareToken: capability.locationToken,
         recovered: true,
+        ...(capability.historyPolicyVersion ? {
+          historyRetentionConsented: true,
+          historyPolicyVersion: capability.historyPolicyVersion,
+          historyRetentionDays: capability.historyRetentionDays,
+        } : {}),
       };
     }
     if (existing) {
@@ -355,16 +361,26 @@ export const supabaseApi = {
         accuracyMeters: body.accuracyMeters ?? null,
         ...(body.deviceCapturedAt ? { deviceCapturedAt: body.deviceCapturedAt } : {}),
         locationDescription: body.locationDescription ?? null,
+        initialEstimatedAddress: body.initialEstimatedAddress ?? null,
       },
     });
     await functionFailure(error);
     const result = data?.data;
+    if (result?.historyRetentionConsented === true && body.historyPolicyVersion
+      && Number.isInteger(body.historyRetentionDays) && body.historyRetentionDays > 0) {
+      await sessionStorage.setItem(requestKey(token), JSON.stringify({
+        ...capability,
+        historyPolicyVersion: body.historyPolicyVersion,
+        historyRetentionDays: body.historyRetentionDays,
+      }));
+    }
     return {
       status: result?.status,
       joined: result?.joinedExisting,
       cancelToken: result?.requestToken,
       cancellableUntil: result?.cancellableUntil,
       locationShareToken: result?.locationToken,
+      historyRetentionConsented: result?.historyRetentionConsented === true,
       ...(typeof result?.initialLocationSubmitted === 'boolean'
         ? { initialLocationSubmitted: result.initialLocationSubmitted } : {}),
       ...(typeof result?.initialLocationRetained === 'boolean'
@@ -372,12 +388,31 @@ export const supabaseApi = {
     };
   },
 
+  async recordLocationConsentDecision(qrToken, consentType, granted, policyVersion = LOCATION_CONSENT_NOTICE_VERSION) {
+    const capability = await publicCapabilities(qrToken);
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'consent', token: qrToken, idempotencyKey: capability.idempotencyKey,
+      requestToken: capability.requestToken, locationToken: capability.locationToken,
+      eventId: Crypto.randomUUID(), consentType, granted: granted === true, policyVersion,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+
   // Called only after the requester confirms "Share live location"; request
   // submission never starts sharing. retainLastKnown is the separate consent
   // to keep the last point until this 30-minute session ends.
-  async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
+  async startLocationShare(locationToken, { retainLastKnown = false, historyConsent = null } = {}) {
     const { data, error } = await supabase.functions.invoke('location-share', {
-      body: { action: 'start', locationToken, explicitConsent: true, retainLastKnown: retainLastKnown === true },
+      body: {
+        action: 'start', locationToken, explicitConsent: true,
+        retainLastKnown: retainLastKnown === true,
+        consentPolicyVersion: LOCATION_CONSENT_NOTICE_VERSION,
+        ...(historyConsent && typeof historyConsent.granted === 'boolean' ? {
+          historyConsent: historyConsent.granted,
+          historyPolicyVersion: historyConsent.policyVersion,
+        } : {}),
+      },
     });
     await functionFailure(error);
     return data?.data;
@@ -399,11 +434,26 @@ export const supabaseApi = {
     await functionFailure(error);
     return data?.data;
   },
-  async withdrawLocationHistoryConsent(locationToken) {
+  async withdrawLocationHistoryConsent(locationToken, requestToken = null) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: {
       action: 'history_withdraw', locationToken,
     } });
     await functionFailure(error);
+    if (data?.data?.withdrawn === true && requestToken) {
+      const qrToken = qrTokenByRequestToken.get(requestToken)
+        || await sessionStorage.getItem(requestOwnerKey(requestToken)).catch(() => null);
+      if (qrToken) {
+        const key = requestKey(qrToken);
+        try {
+          const capability = JSON.parse(await sessionStorage.getItem(key) || 'null');
+          if (capability?.requestToken === requestToken && capability.locationToken === locationToken) {
+            await sessionStorage.setItem(key, JSON.stringify({
+              ...capability, historyPolicyVersion: null, historyRetentionDays: null,
+            }));
+          }
+        } catch { /* The server remains authoritative; the owner can retry. */ }
+      }
+    }
     return data?.data;
   },
   async checkLocationShare(locationToken) {
@@ -419,6 +469,20 @@ export const supabaseApi = {
       latitude: position.latitude, longitude: position.longitude,
       accuracyMeters: typeof position.accuracy === 'number' && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
       ...(position.capturedAt ? { deviceCapturedAt: position.capturedAt } : {}),
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async saveInitialLocationAddress(locationToken, estimatedAddress) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'address', locationToken, estimatedAddress,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async saveLocationAddress(locationToken, updateId, estimatedAddress) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'address', locationToken, updateId, estimatedAddress,
     } });
     await functionFailure(error);
     return data?.data;
@@ -448,15 +512,24 @@ export const supabaseApi = {
     return { ...data?.data, locationToken: data?.data?.sharing ? locationToken : null };
   },
 
-  async cancelQrScan(cancelToken) {
+  async cancelQrScan(cancelToken, { historyPolicyVersion = null } = {}) {
     const { data, error } = await supabase.functions.invoke('cancel-assistance-request', { body: { requestToken: cancelToken } });
     await functionFailure(error);
-    const token = qrTokenByRequestToken.get(cancelToken) || await sessionStorage.getItem(requestOwnerKey(cancelToken));
-    if (data?.data?.cancelled && token) {
-      await sessionStorage.removeItem(requestKey(token)).catch(() => {});
-      await sessionStorage.removeItem(requestOwnerKey(cancelToken)).catch(() => {});
+    if (data?.data?.cancelled === true && !historyPolicyVersion) {
+      const qrToken = qrTokenByRequestToken.get(cancelToken)
+        || await sessionStorage.getItem(requestOwnerKey(cancelToken)).catch(() => null);
+      if (qrToken) {
+        const key = requestKey(qrToken);
+        try {
+          const capability = JSON.parse(await sessionStorage.getItem(key) || 'null');
+          if (capability?.requestToken === cancelToken && !capability.historyPolicyVersion) {
+            await sessionStorage.removeItem(key).catch(() => {});
+            await sessionStorage.removeItem(requestOwnerKey(cancelToken)).catch(() => {});
+            qrTokenByRequestToken.delete(cancelToken);
+          }
+        } catch { /* Keep an unreadable receipt; the server remains authoritative. */ }
+      }
     }
-    qrTokenByRequestToken.delete(cancelToken);
     return data?.data;
   },
 
@@ -677,7 +750,7 @@ export const supabaseApi = {
   // Rows are returned as the server sent them; utils/locationHistory.js
   // normalizes, groups and orders them.
   async listCaseLocationHistory(caseId) {
-    return rows(await rpc('list_case_location_history', { p_case_id: caseId }));
+    return rows(await rpc('list_case_location_history_with_addresses', { p_case_id: caseId }));
   },
 
   async listAuditLogs() {
