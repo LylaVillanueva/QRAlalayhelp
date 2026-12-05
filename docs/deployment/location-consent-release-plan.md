@@ -1,59 +1,24 @@
-# Location consent and readable-address release plan
+# Location consent and readable-address release
 
-**Status: PREPARATION ONLY — no production migration, function deployment, or retention-policy enablement has been performed.**
+**Status: DEPLOYED to Supabase Project B (`jmzpqfgbjigbxkuofaae`), 2026-12-05. Historical retention remains disabled pending documented approval.**
 
-## Release contents
+## Production change and verification
 
-The isolated source contains these forward migrations, in order:
+- Project B now has all 34 local migrations applied; no local migration remains pending. The deployed migration is `20261205160000_location_consent_and_readable_addresses.sql`.
+- The mobile history-load failure was caused by the client calling `public.list_case_location_history_with_addresses(uuid)` before that RPC existed in production. The prior authorized base history RPC existed, but it did not return saved estimated addresses. After deployment, the new RPC is present in the database and visible through PostgREST; an anonymous call reaches it and is rejected with SQLSTATE `42501` rather than a schema-cache miss.
+- The RPC is `SECURITY DEFINER`, executable by `authenticated` only, and delegates to the existing same-barangay, case-role, and audited history path. Direct reads of consent/history tables remain denied to `anon` and `authenticated`.
+- `submit-assistance-request` is active at version 5 and `location-share` at version 10. Both remain `verify_jwt = false`; capability validation, Origin restrictions, quotas, and ownership checks remain in the handlers.
+- The existing `qralalay-location-cleanup` job is still the sole active schedule at `*/5 * * * *`; it now also purges expired unlinked consent events. No duplicate schedule was created.
+- The live policy row remains `pending_review`, with no retention duration, approval reference, adviser timestamp, or controller timestamp. The proposed 90-day period is not configured. The repository approval form is still blank.
 
-1. `20261205140000_separate_location_history_withdrawal_and_audit.sql`
-2. `20261205160000_location_consent_and_readable_addresses.sql`
+## Backup and test evidence
 
-The second migration stores each device-estimated address beside its matching accepted location record, adds consent events and an authorized case-history RPC, and extends the existing location cleanup job. It does not enable production historical retention. Updated `submit-assistance-request` and `location-share` functions preserve their capability authorization and `verify_jwt = false` configuration; their function contract and origin/rate/token checks must be rechecked before deployment.
+- A fresh custom-format database dump and Git bundle are stored in a protected local directory outside Git and cloud-synchronized folders. The database connection succeeded; file mode is 600, directory mode is 700, the SHA-256 sidecar matches, and `pg_restore --list` validated 901 archive entries. This is archive validation, not a restore rehearsal.
+- Isolated GitHub Actions run [47510821920](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47510821920) passed 34 migration applications, 19 database suites (644/644 assertions), 31 Edge Function tests, and the public browser test (1/1). This is isolated test evidence, not a production end-to-end test.
+- Production checks confirmed the RPC contract and permissions, migration ledger, function versions/JWT settings, retention-policy state, and the single cleanup schedule. Anonymous and ineligible authenticated RPC calls were rejected.
 
-## Preconditions
+## Retention and remaining acceptance
 
-- The isolated GitHub Actions workflow for the release branch passes all 34 migration applications, 19 database suites and 644 planned assertions, 31 Edge Function tests, and the isolated public website browser test.
-- The Mobile and Web unit suites and the Web production build pass on the same source commit.
-- Create and verify a fresh recoverable Project B backup, including any required private Storage objects, using the approved protected backup procedure. Keep the recovery copy outside Git and synchronized folders; do not call archive validation a restore test.
-- Read the current Project B migration ledger and compare checksums/source. Stop on an unexpected migration, checksum conflict, or unrelated pending migration.
-- Review the exact SQL/function diffs, existing cleanup job definition, function JWT settings, RLS/execute grants, and current policy row. Do not apply unrelated pending work.
-- Confirm the completed controlled adviser/controller record and approved consent text before enabling historical retention. Until then the policy remains `pending_review` with `retention_days = NULL`.
+When an enabled and approved policy exists and a requester separately consents, the database retains eligible initial, accepted intermediate, and latest locations with their paired saved estimates; the role-scoped history RPC returns those rows without a new geocoding lookup. Its query does not filter out a requester merely because the active request count is zero. With the current policy disabled, precise points are cleared on stop/withdrawal/closure and no 90-day history can be created.
 
-## Production sequence (not executed)
-
-From `QRAlalayhelp/QRAlalay-Backend`, use the authenticated Supabase CLI session only after the preconditions above are met:
-
-```sh
-supabase link --project-ref jmzpqfgbjigbxkuofaae
-supabase migration list --remote
-supabase db push --remote --dry-run
-```
-
-Review the dry-run output. If the only unapplied migrations are the two listed above, and they are in order, the owner-approved migration step is:
-
-```sh
-supabase db push --remote
-```
-
-If any other migration would be applied, or the ledger/checksum differs, stop and resolve the discrepancy before pushing. Do not use `--include-all`, reset, repair migration history, or modify applied migration files to bypass a conflict.
-
-After verifying both migration IDs in the remote ledger and checking that the singleton policy is still disabled, deploy only the reviewed functions:
-
-```sh
-supabase functions deploy submit-assistance-request --remote=jmzpqfgbjigbxkuofaae --no-verify-jwt
-supabase functions deploy location-share --remote=jmzpqfgbjigbxkuofaae --no-verify-jwt
-```
-
-The `--no-verify-jwt` setting is required for these public capability endpoints; authorization remains enforced inside each handler. Verify the deployed function configuration/version and exercise positive and negative capability, origin, rate-limit, consent, and ownership cases. Do not deploy unrelated functions or alter secrets, SMTP, QR encryption, or worker settings.
-
-Deploy the compatible Mobile/Web release only through its separately approved release process. Do not enable historical retention as part of migration or function deployment. A later, separately controlled policy update is permitted only after the completed approval record is verified; derive the policy version, exact duration, reference and approval timestamps from that record. If the record is incomplete or the controller remains unconfirmed, stop with production retention disabled.
-
-The commands use the current Supabase CLI `--remote` target syntax. Supabase's current CLI reference documents `db push --dry-run` and function deployment's `--no-verify-jwt`; the CLI v3 migration guide says the older `--linked` target flag is deprecated. See [CLI reference](https://supabase.com/docs/reference/cli/introduction) and [CLI v3 migration guide](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3).
-
-## Recovery and verification
-
-- If migration dry run or ledger verification fails, do not apply anything. Preserve logs and resolve the migration discrepancy.
-- If a post-deploy function or application check fails, stop new rollout, disable the affected application path if necessary, and use a reviewed forward repair or code rollback. Do not restore an older backup over newer production data.
-- Verify saved initial/intermediate/latest addresses by record ID and coordinates using fictional isolated data; verify authorized case details retrieve those stored values without calling a geocoder. Confirm unauthorized roles are rejected and public status/QR responses contain no coordinates or addresses.
-- Verify one 90-day test policy only in the isolated database. Production remains `pending_review` until the controlled approvals are complete; never copy test approval timestamps or references into Project B.
+The controlled approval record must be completed by the adviser and confirmed responsible controller before retention can be enabled. Do not invent approval details or copy test policy values. Production physical-device acceptance and a successful authenticated history read for a newly consented request remain unverified; no fresh production request was created during this deployment because no designated test QR/capability and notification-safe test path were available.

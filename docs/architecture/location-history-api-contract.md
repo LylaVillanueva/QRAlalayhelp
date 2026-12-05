@@ -1,6 +1,6 @@
 # Location lifecycle API contract
 
-The currently deployed location-history contract uses migrations `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`. The local pending migration `20261205160000_location_consent_and_readable_addresses.sql` adds consent-event enforcement and stored estimated addresses; it also extends the existing five-minute cleanup command to purge only pre-request consent rows after their 24-hour expiry. It creates no additional schedule. Do not assume those additions are live until that migration and the matching Edge Functions are deployed. Public capability endpoints remain unauthenticated by JWT and are protected by hashed capabilities, origin rules, rate limits, and service-only database RPC execution.
+The deployed location-history contract includes migration `20261205160000_location_consent_and_readable_addresses.sql`. It adds consent-event enforcement and stored estimated addresses, and extends the existing five-minute cleanup command to purge only pre-request consent rows after their 24-hour expiry. It creates no additional schedule. Project B's `submit-assistance-request` v5 and `location-share` v10 functions are active with `verify_jwt=false`. Public capability endpoints remain unauthenticated by JWT and are protected by hashed capabilities, origin rules, rate limits, and service-only database RPC execution.
 
 ## Root causes and integrated corrections
 
@@ -12,7 +12,7 @@ The currently deployed location-history contract uses migrations `20261204110000
 
 ## Public request submission
 
-`submit-assistance-request` accepts optional `deviceCapturedAt` and a native estimated address paired to the initial fix. Optional latitude/longitude and accuracy remain valid; requests without GPS remain supported. The pending Edge Function update calls `create_public_assistance_request_with_consent`, which preserves existing idempotent request/case-deduplication rules and stores the initial fix and estimate separately for each request session only after matching one-time consent. A pre-request history decision is linked to the resulting case and applied only when the enabled policy version still matches.
+`submit-assistance-request` accepts optional `deviceCapturedAt` and a native estimated address paired to the initial fix. Optional latitude/longitude and accuracy remain valid; requests without GPS remain supported. The deployed Edge Function calls `create_public_assistance_request_with_consent`, which preserves existing idempotent request/case-deduplication rules and stores the initial fix and estimate separately for each request session only after matching one-time consent. A pre-request history decision is linked to the resulting case and applied only when the enabled policy version still matches.
 
 Submission never starts live location sharing. It returns the request and location capabilities needed for status, cancellation, and later explicit sharing. It does not return coordinates. Do not call `start` from the submission success handler.
 
@@ -86,7 +86,7 @@ The RPC is restricted to same-barangay officials, assigned responders, and verif
 
 ## Address display
 
-The requester device may resolve a reported point using its native platform geocoder. Store an accepted estimate only beside its corresponding coordinate. The pending `list_case_location_history_with_addresses(uuid)` RPC returns it through the same role, case, and barangay checks and view audit as the protected coordinates. Do not send the address to map tile providers or merge it with the manually reported landmark. Show a stored estimate before attempting a new device lookup; never substitute the resident's registered home address.
+The requester device may resolve a reported point using its native platform geocoder. Store an accepted estimate only beside its corresponding coordinate. The deployed `list_case_location_history_with_addresses(uuid)` RPC returns it through the same role, case, and barangay checks and view audit as the protected coordinates. Do not send the address to map tile providers or merge it with the manually reported landmark. Show a stored estimate before attempting a new device lookup; never substitute the resident's registered home address.
 
 ## Integrated client behavior and verification
 

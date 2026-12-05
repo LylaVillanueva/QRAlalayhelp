@@ -222,6 +222,13 @@ select is((select count(*)::integer from qralalay.case_location_history_points
     where request_session_id='f6600000-0000-4000-8000-000000000051'
       and estimated_address is not null),3,
   'explicitly consented addresses remain available after assistance withdrawal');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select is((select count(*)::integer from public.list_case_location_history_with_addresses(
+    current_setting('qralalay.test_case_id')::uuid)
+    where active_request_count=0 and estimated_address is not null),3,
+  'authorized history remains readable after final withdrawal when active request count is zero');
+reset role;
 select ok((select count(*)=3
       and bool_and(retention_expires_at>clock_timestamp()+interval '89 days')
       and bool_or(record_type='initial' and latitude=14.6101 and longitude=120.9801

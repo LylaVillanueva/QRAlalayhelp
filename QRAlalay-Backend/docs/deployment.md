@@ -41,6 +41,6 @@ The hosted templates have not yet been synchronized. Do not use `supabase config
 
 ## Backup and recovery
 
-A fresh custom-format Project B dump was saved outside Git and cloud-synchronized folders before the two migrations. The file is mode 600 in a mode-700 backup directory; its SHA-256 sidecar matches and `pg_restore --list` validated 1,150 archive entries. This validates archive readability, not a restore rehearsal. Keep the dump and checksum together and never restore an older dump over live Project B. Rehearse recovery only in an isolated database.
+A fresh custom-format Project B dump was saved outside Git and cloud-synchronized folders before migration `20261205160000_location_consent_and_readable_addresses.sql`. It is 919,511 bytes in a mode-700 backup directory with file mode 600; its SHA-256 sidecar matches and `pg_restore --list` validated 901 archive entries. This validates archive readability, not a restore rehearsal. Keep the dump and checksum together and never restore an older dump over live Project B. Rehearse recovery only in an isolated database.
 
-The source release candidate is also protected in a local Git bundle outside Git and cloud-synchronized folders. Preserve both recovery copies before future production changes.
+The source release candidate is also protected in a local Git bundle outside Git and cloud-synchronized folders; `git bundle verify` passed. Preserve both recovery copies before future production changes.
