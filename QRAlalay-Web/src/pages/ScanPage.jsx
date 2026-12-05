@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
-import { getCurrentPosition } from '../services/geolocation';
+import { getCurrentPosition, watchCurrentPosition } from '../services/geolocation';
+import { createLiveLocation } from '../services/liveLocation';
+import { friendlyRequestError } from '../services/requestErrors';
 import { useI18n } from '../i18n.jsx';
 import PageLayout from '../components/PageLayout.jsx';
 import CallActions from '../components/CallActions.jsx';
 import Notice from '../components/Notice.jsx';
 import Icon from '../components/Icon.jsx';
+import Dialog from '../components/Dialog.jsx';
+import LocationPanel, { formatTime } from '../components/LocationPanel.jsx';
 
 const NOTE_LIMIT = 1000;      // submit-assistance-request: publicNote max length
 const LANDMARK_LIMIT = 500;   // submit-assistance-request: locationDescription max length
+const STATUS_REFRESH_MS = 20000;
 
 // Turns an Edge Function failure into a page state. 404 means the card is not
 // active (revoked, replaced or unknown); anything without an HTTP status is a
@@ -20,33 +25,162 @@ function classifyLoadError(error) {
   return 'network';
 }
 
+function countdown(seconds) {
+  const s = Math.max(0, seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export default function ScanPage({ token }) {
   const { t } = useI18n();
-  const [phase, setPhase] = useState('loading'); // loading | ready | invalid | invalidLink | busy | network | sent | cancelled
+  const [phase, setPhase] = useState('loading'); // loading | ready | invalid | invalidLink | busy | network | sent
   const [card, setCard] = useState(null);
   const [landmark, setLandmark] = useState('');
   const [note, setNote] = useState('');
-  const [shareLocation, setShareLocation] = useState(true);
-  const [submitStep, setSubmitStep] = useState(null); // null | locating | sending
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [capture, setCapture] = useState({ status: 'idle' }); // idle | locating | captured | failed
+  const [locationPolicy, setLocationPolicy] = useState(null);
+  const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [result, setResult] = useState(null);
-  const [location, setLocation] = useState(null); // { shared, accuracy } | { shared: false, denied }
+  const [initial, setInitial] = useState(null); // { shared, accuracy, capturedAt } | { shared: false } | null
+  const [terminalNotice, setTerminalNotice] = useState(null);
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState(null);
   const [checking, setChecking] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [clock, setClock] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
   const [cancelMessage, setCancelMessage] = useState(null);
+  const [live, setLive] = useState({ status: 'off' });
+  const [retainedLastPoint, setRetainedLastPoint] = useState(false);
+  const [liveMessage, setLiveMessage] = useState(null);
+  const [dialog, setDialog] = useState(null); // start | resume | stop | cancel | blocked | nofix
+  const [retainChoice, setRetainChoice] = useState(false);
+  const [historyChoice, setHistoryChoice] = useState(false);
+  const submissionLock = useRef(false);
+  const checkingRef = useRef(false);
+  const resultRef = useRef(null);
+  const noteField = useRef(null);
+  resultRef.current = result;
+
+  const liveRef = useRef(null);
+  if (!liveRef.current) {
+    liveRef.current = createLiveLocation({
+      api,
+      watchPosition: watchCurrentPosition,
+      // Only while sharing: one fresh reading when the watcher has been silent.
+      requestFix: async () => {
+        const attempt = await getCurrentPosition({ timeoutMs: 15000 });
+        return attempt.status === 'acquired' ? attempt.position : null;
+      },
+      onChange: (next) => setLive(next),
+      // Renewal rotates the location capability. It runs only inside an
+      // explicit Start / Start again confirmation.
+      renew: async () => {
+        const current = resultRef.current;
+        if (!current?.cancelToken) return null;
+        const rotated = await api.renewLocationShare(token, current.cancelToken);
+        if (!rotated?.sharing || !rotated.locationToken) return null;
+        setResult((value) => (value ? { ...value, locationShareToken: rotated.locationToken } : value));
+        return rotated.locationToken;
+      },
+    });
+  }
+  const liveSession = liveRef.current;
+
+  // Hiding the page pauses live sharing. Coming back does NOT resume it: the
+  // requester has to tap Resume.
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) liveSession.pause(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); liveSession.dispose(); };
+  }, [liveSession]);
+
+  function resetToForm(notice) {
+    liveSession.dispose();
+    liveSession.restore({ locationToken: null, sharing: false, liveStarted: false });
+    setResult(null);
+    setStatus(null);
+    setStatusError(null);
+    setInitial(null);
+    setLiveMessage(null);
+    setCancelMessage(null);
+    setNote('');
+    setNoteOpen(false);
+    setLandmark('');
+    setCapture({ status: 'idle' });
+    setTerminalNotice(notice);
+    setPhase('ready');
+  }
 
   const load = useCallback(() => {
     let active = true;
     setPhase('loading');
+    setStatus(null);
+    setStatusError(null);
+    setResult(null);
+    setTerminalNotice(null);
+    setLocationPolicy(null);
     api.getPublicQrView(token)
-      .then((data) => {
+      .then(async (data) => {
         if (!active) return;
         if (data && data.active === false) { setPhase('invalid'); return; }
         setCard(data || {});
-        setPhase('ready');
+        const policy = await api.getLocationRetentionPolicy().catch(() => null);
+        if (!active) return;
+        setLocationPolicy(policy);
+        const saved = await api.getSavedPublicRequest(token);
+        if (!saved?.requestToken) { setPhase('ready'); return; }
+        const recovered = {
+          recovered: true,
+          joined: false,
+          cancelToken: saved.requestToken,
+          locationShareToken: saved.locationToken,
+          cancellableUntil: null,
+        };
+        let latest;
+        try {
+          latest = await api.getRequestStatus(saved.requestToken);
+        } catch (error) {
+          if (!active) return;
+          setResult(recovered);
+          setStatusError(friendlyRequestError(error, t));
+          liveSession.restore({
+            locationToken: saved.locationToken, sharing: false, liveStarted: saved.liveStarted,
+          });
+          setRetainedLastPoint(saved.retentionConsented);
+          setPhase('sent');
+          return;
+        }
+        if (latest?.cancelled || latest?.status === 'closed') {
+          await api.clearPublicRequest(token, saved.requestToken).catch(() => {});
+          if (!active) return;
+          resetToForm(latest.cancelled ? t('previousCancelled') : t('previousClosed'));
+          return;
+        }
+        if (!active) return;
+        setResult({ ...recovered, cancellableUntil: latest.cancellableUntil });
+        setStatus({ ...latest, checkedAt: new Date() });
+        if (typeof latest.initialLocationSubmitted === 'boolean') {
+          setInitial({
+            shared: latest.initialLocationSubmitted,
+            retained: latest.initialLocationRetained === true,
+          });
+        }
+        // A session that is still sharing is shown as paused, never resumed.
+        const locationStatus = saved.locationToken
+          ? await api.checkLocationShare(saved.locationToken).catch(() => null)
+          : null;
+        if (!active) return;
+        liveSession.restore({
+          locationToken: saved.locationToken,
+          sharing: locationStatus?.sharing === true,
+          liveStarted: saved.liveStarted,
+          expiresAt: locationStatus?.expiresAt,
+          terminatedAt: locationStatus?.terminatedAt,
+          terminationReason: locationStatus?.terminationReason,
+        });
+        setRetainedLastPoint(saved.retentionConsented);
+        setPhase('sent');
       })
       .catch((error) => { if (active) setPhase(classifyLoadError(error)); });
     return () => { active = false; };
@@ -54,76 +188,199 @@ export default function ScanPage({ token }) {
 
   useEffect(() => load(), [load]);
 
-  // Countdown for cancelling a mistaken request.
+  // The cancellation countdown follows the server's own deadline.
   useEffect(() => {
-    if (phase !== 'sent' || !result?.cancellableUntil || !result?.cancelToken) { setSecondsLeft(0); return undefined; }
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((new Date(result.cancellableUntil).getTime() - Date.now()) / 1000)));
-    tick();
-    const timer = setInterval(tick, 1000);
+    if (phase !== 'sent' || !result?.cancellableUntil) return undefined;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [phase, result]);
+  }, [phase, result?.cancellableUntil]);
 
   const checkStatus = useCallback(async (requestToken) => {
-    if (!requestToken) return;
+    if (!requestToken || checkingRef.current) return;
+    checkingRef.current = true;
     setChecking(true);
     setStatusError(null);
     try {
       const latest = await api.getRequestStatus(requestToken);
       setStatus({ ...latest, checkedAt: new Date() });
+      if (typeof latest.initialLocationSubmitted === 'boolean') {
+        setInitial({
+          shared: latest.initialLocationSubmitted,
+          retained: latest.initialLocationRetained === true,
+        });
+      }
+      setResult((current) => (current ? { ...current, cancellableUntil: latest.cancellableUntil } : current));
+      if (latest?.cancelled || latest?.status === 'closed') {
+        await api.clearPublicRequest(token, requestToken).catch(() => {});
+        resetToForm(latest.cancelled ? t('previousCancelled') : t('previousClosed'));
+      }
     } catch (error) {
-      setStatusError(error.status ? error.message : t('networkBody'));
+      setStatusError(friendlyRequestError(error, t));
     } finally {
+      checkingRef.current = false;
       setChecking(false);
     }
-  }, [t]);
+  }, [t, token]);
+
+  useEffect(() => {
+    if (phase !== 'sent' || !result?.cancelToken) return undefined;
+    const refresh = () => { if (!document.hidden) void checkStatus(result.cancelToken); };
+    const timer = setInterval(refresh, STATUS_REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [phase, result?.cancelToken, checkStatus]);
+
+  // One GPS reading, only when the requester taps "Use my current location".
+  async function captureCurrentLocation() {
+    if (capture.status === 'locating') return;
+    setCapture({ status: 'locating' });
+    const attempt = await getCurrentPosition();
+    if (attempt.status === 'acquired' && attempt.position) {
+      setCapture({ status: 'captured', position: attempt.position });
+      return;
+    }
+    setCapture({ status: 'failed', reason: attempt.status });
+    setDialog(attempt.status === 'denied' ? 'blocked' : 'nofix');
+  }
 
   async function submit(event) {
     event.preventDefault();
-    if (submitStep) return;
+    if (submissionLock.current || sending) return;
+    submissionLock.current = true;
     setSubmitError(null);
-    let position = null;
-    if (shareLocation) {
-      setSubmitStep('locating');
-      position = await getCurrentPosition();
-    }
-    setSubmitStep('sending');
+    setSending(true);
+    const position = capture.status === 'captured' ? capture.position : null;
     try {
+      const accuracy = position && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? Math.round(position.accuracy) : undefined;
       const sent = await api.recordScanEvent(token, {
         bystanderNotes: note.trim() || undefined,
         locationDescription: landmark.trim() || undefined,
         latitude: position?.latitude,
         longitude: position?.longitude,
-        accuracyMeters: position ? Math.round(position.accuracy) : undefined,
+        accuracyMeters: accuracy,
+        deviceCapturedAt: position?.capturedAt,
       });
+      // Submission never starts live sharing; that is a separate choice.
       setResult(sent);
-      setLocation(position ? { shared: true, accuracy: Math.round(position.accuracy) } : { shared: false, denied: shareLocation });
+      setInitial(sent.recovered ? null : position
+        ? { shared: true, retained: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
+        : { shared: false, retained: false });
+      setStatus(sent.status ? { status: sent.status, cancelled: false, checkedAt: new Date() } : null);
+      liveSession.restore({ locationToken: sent.locationShareToken, sharing: false, liveStarted: false });
+      setRetainedLastPoint(false);
       setPhase('sent');
-      checkStatus(sent.cancelToken);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (sent.recovered) void checkStatus(sent.cancelToken);
     } catch (error) {
-      setSubmitError(error.status === 429 ? t('busyBody') : error.status ? error.message : t('networkBody'));
+      setSubmitError(friendlyRequestError(error, t));
     } finally {
-      setSubmitStep(null);
+      setSending(false);
+      submissionLock.current = false;
     }
   }
 
-  async function cancel() {
+  function openStartDialog() {
+    setRetainChoice(false);
+    setHistoryChoice(false);
+    setLiveMessage(null);
+    setDialog('start');
+  }
+
+  async function confirmStart() {
+    setDialog(null);
+    const renewFirst = ['stopped', 'ended', 'limit', 'unavailable', 'stopFailed'].includes(live.status);
+    const outcome = await liveSession.start({ retainLastKnown: retainChoice, renewFirst });
+    if (['starting', 'active'].includes(outcome.status)) {
+      setRetainedLastPoint(retainChoice);
+      // Longer-term history is a separate consent, offered only when the
+      // backend reports an enabled, approved policy version.
+      if (historyChoice && locationPolicy?.enabled && liveSession.token) {
+        try {
+          const consent = await api.consentLocationHistory(liveSession.token, locationPolicy.policyVersion, locationPolicy.retentionDays);
+          if (consent?.consented !== true) setLiveMessage(t('historyConsentFailed'));
+        } catch {
+          setLiveMessage(t('historyConsentFailed'));
+        }
+      }
+    }
+  }
+
+  async function confirmResume() {
+    setDialog(null);
+    await liveSession.resume();
+  }
+
+  async function confirmStop() {
+    setDialog(null);
+    await liveSession.stop();
+  }
+
+  async function confirmCancel() {
     if (cancelling || !result?.cancelToken) return;
     setCancelling(true);
     setCancelMessage(null);
     try {
       const response = await api.cancelScan(result.cancelToken);
-      if (response?.cancelled) setPhase('cancelled');
-      else {
+      setDialog(null);
+      if (response?.cancelled) {
+        resetToForm(t('cancelledNotice'));
+      } else {
         setResult((current) => ({ ...current, cancellableUntil: null }));
         setCancelMessage(t('cannotCancel'));
       }
     } catch (error) {
-      setCancelMessage(error.status ? error.message : t('networkBody'));
+      setDialog(null);
+      setCancelMessage(friendlyRequestError(error, t));
     } finally {
       setCancelling(false);
     }
   }
+
+  const dialogs = (
+    <>
+      <Dialog open={dialog === 'start'} tone="blue" art="live" title={t('dlgStartTitle')}
+        confirmLabel={t('dlgStartConfirm')} onConfirm={confirmStart} cancelLabel={t('notNow')} onCancel={() => setDialog(null)}>
+        <p>{t('dlgStartBody')}</p>
+        <ul className="dialog__points">
+          <li><Icon name="check" size={18} /> {t('dlgStartPoint1')}</li>
+          <li><Icon name="check" size={18} /> {t('dlgStartPoint2')}</li>
+        </ul>
+        <label className="dialog__choice">
+          <input type="checkbox" checked={retainChoice} onChange={(event) => setRetainChoice(event.target.checked)} />
+          <span>{t('dlgRetainLabel')}</span>
+        </label>
+        {locationPolicy?.enabled && (
+          <label className="dialog__choice">
+            <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
+            <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
+          </label>
+        )}
+        <a className="dialog__link" href="/privacy" target="_blank" rel="noopener noreferrer">{t('privacyPolicy')}</a>
+      </Dialog>
+      <Dialog open={dialog === 'resume'} tone="blue" art="live" title={t('dlgResumeTitle')}
+        confirmLabel={t('dlgResumeConfirm')} onConfirm={confirmResume} cancelLabel={t('notNow')} onCancel={() => setDialog(null)}>
+        <p>{t('dlgResumeBody')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'stop'} tone="grey" art="stop" title={t('dlgStopTitle')}
+        confirmLabel={t('stopSharing')} onConfirm={confirmStop} cancelLabel={t('keepSharing')} onCancel={() => setDialog(null)}>
+        <p>{t('dlgStopBody')} {retainedLastPoint ? t('liveStoppedKept') : t('liveStoppedNotKept')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'cancel'} tone="yellow" art="cancel" destructive busy={cancelling} title={t('dlgCancelTitle')}
+        confirmLabel={cancelling ? t('cancelling') : t('dlgCancelConfirm')} onConfirm={confirmCancel} cancelLabel={t('keepRequest')} onCancel={() => setDialog(null)}>
+        <p>{t('dlgCancelBody')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'blocked'} tone="red" art="blocked" title={t('dlgBlockedTitle')}
+        confirmLabel={t('tryAgain')} onConfirm={() => { setDialog(null); void captureCurrentLocation(); }}
+        cancelLabel={t('continueWithout')} onCancel={() => { setDialog(null); setCapture({ status: 'idle' }); }}>
+        <p>{t('dlgBlockedBody')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'nofix'} tone="red" art="blocked" title={t('dlgNoFixTitle')}
+        confirmLabel={t('tryAgain')} onConfirm={() => { setDialog(null); void captureCurrentLocation(); }}
+        cancelLabel={t('continueWithout')} onCancel={() => { setDialog(null); setCapture({ status: 'idle' }); }}>
+        <p>{capture.reason ? t(`location_${capture.reason}`) : t('location_unavailable')} {t('locationOptional')}</p>
+      </Dialog>
+    </>
+  );
 
   if (phase === 'loading') {
     return (
@@ -133,7 +390,7 @@ export default function ScanPage({ token }) {
           <h1>{t('loadingTitle')}</h1>
           <p>{t('loadingBody')}</p>
         </section>
-        <CallActions showBarangay={false} />
+        <CallActions showBarangay={false} compact />
       </PageLayout>
     );
   }
@@ -157,106 +414,156 @@ export default function ScanPage({ token }) {
             <Icon name="refresh" /> {t('tryAgain')}
           </button>
         )}
-        <CallActions showBarangay={false} />
-      </PageLayout>
-    );
-  }
-
-  if (phase === 'cancelled') {
-    return (
-      <PageLayout protectFlow>
-        <h1 className="page-title">{t('cancelledTitle')}</h1>
-        <Notice tone="info" live><p>{t('cancelledBody')}</p></Notice>
-        <CallActions contacts={card?.contacts || []} />
+        <CallActions showBarangay={false} compact />
       </PageLayout>
     );
   }
 
   const barangay = card?.barangayName ? formatBarangay(card.barangayName) : null;
-  const cardSummary = (
-    <section className="card resident-card" aria-label={t('validCard')}>
-      <p className="badge badge--success"><Icon name="check" size={18} /> {t('validCard')}</p>
-      {barangay && <p className="resident-card__barangay"><span className="field-name">{t('barangay')}:</span> {barangay}</p>}
-      {card?.displayName && <p className="resident-card__detail"><span className="field-name">{t('approvedName')}:</span> {card.displayName}</p>}
-      {card?.assistanceInstructions && <p className="resident-card__detail"><span className="field-name">{t('approvedInstructions')}:</span> {card.assistanceInstructions}</p>}
-    </section>
-  );
+  const contacts = card?.contacts || [];
 
   if (phase === 'sent') {
     const stage = status?.cancelled ? 'cancelled' : status?.status;
+    const deadline = result?.cancellableUntil ? Date.parse(result.cancellableUntil) : NaN;
+    const secondsLeft = Number.isFinite(deadline) ? Math.ceil((deadline - clock) / 1000) : 0;
+    const open = !status?.cancelled && stage !== 'closed';
+    const canCancel = open && Boolean(result?.cancelToken) && secondsLeft > 0;
+    const cancelEnded = open && Number.isFinite(deadline) && secondsLeft <= 0;
     return (
       <PageLayout protectFlow>
-        <h1 className="page-title">{t('sentTitle')}</h1>
-        <Notice tone="success" live>
-          <p>{result?.joined ? t('joinedBody') : t('sentBody')}</p>
-        </Notice>
-
-        <section className="card" aria-labelledby="location-result">
-          <h2 id="location-result" className="card-title"><Icon name="location" /> {location?.shared ? t('locationShared') : t('locationNotShared')}</h2>
-          <p className="helper-text">
-            {location?.shared
-              ? t('locationAccuracy', { m: location.accuracy })
-              : location?.denied ? t('locationDenied') : t('locationOptedOut')}
-          </p>
+        <section className="received" role="status">
+          <span className="received__art" aria-hidden="true">
+            <svg width="48" height="48" viewBox="0 0 64 64"><path d="M32 54S12 42 12 26a11 11 0 0120-6.3A11 11 0 0152 26c0 16-20 28-20 28z" fill="#FFFFFF" stroke="#5BA83A" strokeWidth="3" strokeLinejoin="round" /><path d="M23 31l6 6 12-13" fill="none" stroke="#286C35" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          <h1 className="received__title">{t('receivedTitle')}</h1>
+          <p className="received__body">{result?.recovered ? t('recoveredBody') : result?.joined ? t('joinedBody') : t('receivedBody')}</p>
         </section>
 
-        <section className="card" aria-labelledby="status-heading" aria-live="polite">
-          <h2 id="status-heading" className="card-title"><Icon name="clock" /> {t('statusTitle')}</h2>
-          {stage ? <>
-            <p className={`stage stage--${stage}`}>{t(`stage_${stage}`)}</p>
-            <p className="helper-text">{t(`stageHint_${stage}`)}</p>
-            <p className="helper-text">{t('statusCheckedAt', { time: status.checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>
-          </> : <p className="helper-text">{t('statusUnknown')}</p>}
-          {statusError && <p className="error-text" role="alert">{statusError}</p>}
-          <button type="button" className="button button--secondary" onClick={() => checkStatus(result?.cancelToken)} disabled={checking}>
-            <Icon name="refresh" /> {checking ? t('checking') : t('checkStatus')}
-          </button>
-        </section>
-
-        {secondsLeft > 0 ? (
-          <section className="card">
-            <button type="button" className="button button--neutral" onClick={cancel} disabled={cancelling}>
-              <Icon name="close" /> {cancelling ? t('cancelling') : t('cancelRequest', { s: secondsLeft })}
+        <section className="card card--tight" aria-labelledby="status-heading" aria-live="polite">
+          <div className="card-head">
+            <h2 id="status-heading" className="card-eyebrow">{t('statusLabel')}</h2>
+            <button type="button" className="chip-button" onClick={() => checkStatus(result?.cancelToken)} disabled={checking}>
+              <Icon name="refresh" size={18} /> {checking ? t('refreshing') : t('refresh')}
             </button>
-            <p className="helper-text">{t('cancelHint')}</p>
+          </div>
+          {stage ? (
+            <>
+              <div className="status-line">
+                <span className={`stage stage--${stage}`}>{t(`stage_${stage}`)}</span>
+                {status?.checkedAt && <span className="helper-text">{t('checkedAt', { time: formatTime(status.checkedAt) })}</span>}
+              </div>
+              <p className="helper-text">{t(`stageHint_${stage}`)}</p>
+            </>
+          ) : <p className="helper-text">{statusError ? t('statusUnavailable') : t('checkingStatus')}</p>}
+          {statusError && <p className="error-text" role="alert">{statusError}</p>}
+        </section>
+
+        <LocationPanel
+          initial={initial}
+          live={live}
+          retainedLastPoint={retainedLastPoint}
+          onStart={openStartDialog}
+          onResume={() => setDialog('resume')}
+          onStop={() => setDialog('stop')}
+          onRetryStop={() => void liveSession.stop()}
+        />
+        {liveMessage && <Notice tone="warning" role="status"><p>{liveMessage}</p></Notice>}
+
+        {canCancel && (
+          <section className="card card--tight cancel-row">
+            <p className="helper-text">{t('sentByMistake')}</p>
+            <button type="button" className="button button--danger-outline" onClick={() => setDialog('cancel')} disabled={cancelling}>
+              {t('cancelRequest', { time: countdown(secondsLeft) })}
+            </button>
           </section>
-        ) : stage !== 'closed' && (!result?.cancellableUntil || Date.parse(result.cancellableUntil) <= Date.now()) && <Notice tone="warning" title={t('cancelExpired')} />}
+        )}
+        {!canCancel && cancelEnded && !cancelMessage && <Notice tone="warning" title={t('cancelExpired')} />}
         {cancelMessage && <Notice tone="warning" title={cancelMessage} role="alert" />}
 
-        <CallActions contacts={card?.contacts || []} />
+        <CallActions contacts={contacts} compact />
+        {dialogs}
       </PageLayout>
     );
   }
 
-  const busy = Boolean(submitStep);
   return (
     <PageLayout protectFlow>
-      <h1 className="page-title">{t('helpTitle')}</h1>
-      <p className="lead">{t('helpIntro')}</p>
-      {cardSummary}
-
-      <form className="card request-form" onSubmit={submit} noValidate>
-        <div className="field">
-          <label htmlFor="landmark" className="field-label">{t('landmarkLabel')}</label>
-          <input id="landmark" className="input" value={landmark} maxLength={LANDMARK_LIMIT} autoComplete="off"
-            aria-describedby="landmark-hint" onChange={(event) => setLandmark(event.target.value)} />
-          <p id="landmark-hint" className="helper-text">{t('landmarkHint')}</p>
+      <section className="card card--tight id-card" aria-label={t('cardDetails')}>
+        <span className="id-card__check" aria-hidden="true"><Icon name="check" size={26} /></span>
+        <div>
+          <p className="id-card__meta">{t('validCard')}{barangay ? ` · ${barangay}` : ''}</p>
+          {card?.displayName && <p className="id-card__name"><span className="visually-hidden">{t('recipient')}: </span>{card.displayName}</p>}
         </div>
+      </section>
+      {card?.assistanceInstructions && (
+        <details className="how-to-help" open>
+          <summary>{t('howToHelp')}</summary>
+          <p>{card.assistanceInstructions}</p>
+        </details>
+      )}
+      {terminalNotice && <Notice tone="info" live><p>{terminalNotice}</p></Notice>}
 
-        <div className="field">
-          <label htmlFor="note" className="field-label">{t('noteLabel')}</label>
-          <textarea id="note" className="input input--textarea" rows={4} value={note} maxLength={NOTE_LIMIT}
-            aria-describedby="note-hint" onChange={(event) => setNote(event.target.value)} />
-          <p id="note-hint" className="helper-text">{t('noteHint')} <span className="char-count">{note.length}/{NOTE_LIMIT}</span></p>
-        </div>
+      <h1 className="page-title page-title--form">{t('requestTitle')}</h1>
 
-        <div className="checkbox-field">
-          <input id="share-location" type="checkbox" checked={shareLocation} onChange={(event) => setShareLocation(event.target.checked)} aria-describedby="share-location-hint" />
-          <label htmlFor="share-location">
-            <span className="checkbox-field__label"><Icon name="location" size={20} /> {t('shareLocationLabel')}</span>
-            <span id="share-location-hint" className="helper-text">{t('shareLocationHint')}</span>
-          </label>
-        </div>
+      <form className="request-form" onSubmit={submit} noValidate>
+        <section className="card card--tight" aria-labelledby="where-heading">
+          <h2 id="where-heading" className="card-title">{t('whereTitle')}</h2>
+          <div className="field">
+            <label htmlFor="landmark" className="field-label field-label--small">{t('landmarkLabel')}</label>
+            <input id="landmark" className="input" value={landmark} maxLength={LANDMARK_LIMIT} autoComplete="off"
+              placeholder={t('landmarkPlaceholder')} onChange={(event) => setLandmark(event.target.value)} />
+          </div>
+
+          <div aria-live="polite">
+            {capture.status === 'captured' ? (
+              <div className="captured" role="status">
+                <span className="captured__icon" aria-hidden="true"><Icon name="location" size={22} /></span>
+                <span className="captured__text">
+                  <span className="captured__title">{t('locationCaptured')}</span>
+                  <span className="captured__meta">{Number.isFinite(capture.position.accuracy)
+                    ? t('capturedMeta', { m: Math.round(capture.position.accuracy), time: formatTime(capture.position.capturedAt) })
+                    : t('capturedTime', { time: formatTime(capture.position.capturedAt) })}</span>
+                </span>
+                <button type="button" className="captured__remove" onClick={() => setCapture({ status: 'idle' })} aria-label={t('removeLocationLabel')}>
+                  {t('removeLocation')}
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="button button--secondary" onClick={captureCurrentLocation}
+                disabled={capture.status === 'locating'} aria-busy={capture.status === 'locating' || undefined}>
+                <Icon name="crosshair" size={22} /> {capture.status === 'locating' ? t('gettingLocation') : t('useMyLocation')}
+              </button>
+            )}
+          </div>
+          <p className="helper-text helper-text--small">{t('oneTimeNote')} {t('oneTimeRetention')}</p>
+          <details className="disclosure">
+            <summary>{t('howLocationUsed')}</summary>
+            <ul>
+              <li>{t('locDetailWho')}</li>
+              <li>{t('locDetailWhat')}</li>
+              <li>{t('locDetailLive')}</li>
+              <li>{t('locDetailHistory')}</li>
+            </ul>
+            <a href="/privacy" target="_blank" rel="noopener noreferrer">{t('privacyPolicy')}</a>
+          </details>
+        </section>
+
+        {noteOpen ? (
+          <section className="card card--tight">
+            <div className="field">
+              <label htmlFor="note" className="field-label field-label--small">{t('noteLabel')} <span className="field-optional">{t('optional')}</span></label>
+              <textarea id="note" ref={noteField} className="input input--textarea" rows={3} value={note} maxLength={NOTE_LIMIT}
+                placeholder={t('notePlaceholder')} aria-describedby="note-hint" onChange={(event) => setNote(event.target.value)} />
+              <p id="note-hint" className="helper-text helper-text--small">{t('noteHint')} <span className="char-count">{t('charCount', { n: note.length, max: NOTE_LIMIT })}</span></p>
+            </div>
+          </section>
+        ) : (
+          <button type="button" className="add-note" aria-expanded="false"
+            onClick={() => { setNoteOpen(true); setTimeout(() => noteField.current?.focus(), 0); }}>
+            <span className="add-note__plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
+            {t('addNote')} <span className="field-optional">{t('optional')}</span>
+          </button>
+        )}
 
         {submitError && (
           <Notice tone="danger" title={t('submitFailed')} role="alert">
@@ -265,13 +572,14 @@ export default function ScanPage({ token }) {
           </Notice>
         )}
 
-        <button type="submit" className="button button--primary button--large" disabled={busy} aria-busy={busy}>
-          <Icon name="heart" /> {submitStep === 'locating' ? t('findingLocation') : submitStep === 'sending' ? t('sending') : t('requestAssistance')}
+        <button type="submit" className="button button--primary button--large" disabled={sending} aria-busy={sending || undefined}>
+          <Icon name="heart" /> {sending ? t('sending') : t('sendRequest')}
         </button>
-        <p className="helper-text">{t('privacyNoteScan')}</p>
+        <p className="helper-text helper-text--small helper-text--center">{t('locationOptional')}</p>
       </form>
 
-      <CallActions contacts={card?.contacts || []} />
+      <CallActions contacts={contacts} compact />
+      {dialogs}
     </PageLayout>
   );
 }

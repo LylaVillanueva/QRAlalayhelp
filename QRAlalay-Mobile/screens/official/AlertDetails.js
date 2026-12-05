@@ -1,24 +1,31 @@
-import { alertLayout, colors, typography, spacing } from '../../constants/theme';
+import { colors, typography, spacing, font, radius } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
-import { alertStageLabel } from '../../utils/models';
+import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import ScreenState from '../../components/ScreenState';
 import React, { useState } from 'react';
-import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Linking, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
-import { Divider } from "../../components/ui";
+import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone, stageTone } from "../../components/CaseParts";
+import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAppData } from "../../contexts/AppDataContext";
+import CaseLocationCard from "../../components/CaseLocationCard";
+import { AppAlert } from '../../services/dialog';
 
 export default function AlertDetails({ route, navigation }) {
-  const { alerts, account, closeIncident, markGuardianUnreachable } = useAppData();
+  const { t } = useAccessibilitySettings();
+  const { alerts, account, auditLogs = [], closeIncident, markGuardianUnreachable } = useAppData();
   const [closing, setClosing] = useState(false);
   const [showCloseReason, setShowCloseReason] = useState(false);
   const [showUnreachableModal, setShowUnreachableModal] = useState(false);
   const [markingUnreachable, setMarkingUnreachable] = useState(false);
   const alert = alerts.find((item) => item.id === (route.params?.alertId || route.params?.incidentId));
-  if (!alert) return <SafeAreaView style={styles.container}><Text onPress={() => navigation.goBack()}>‹ Back</Text><Text>Request not found. Return to the list and refresh.</Text></SafeAreaView>;
+  if (!alert) return <ScreenState error={t('requestNotFound')} onBack={() => navigation.goBack()} />;
 
   const guardianPending = alert.status !== 'closed' && !alert.officialReviewRequired && alert.guardianStatus === 'Waiting';
 
@@ -28,7 +35,7 @@ export default function AlertDetails({ route, navigation }) {
       await markGuardianUnreachable(alert.id, reason);
       setShowUnreachableModal(false);
     } catch (error) {
-      Alert.alert('Could not mark guardian unreachable', error.message);
+      AppAlert.error(t('couldNotMarkUnreachable'), error.message);
     } finally {
       setMarkingUnreachable(false);
     }
@@ -37,189 +44,171 @@ export default function AlertDetails({ route, navigation }) {
   const submitClosure = async (reason) => {
     setClosing(true);
     try { await closeIncident(alert.id, reason); setShowCloseReason(false); }
-    catch (error) { Alert.alert('Could not close the case', error.message); }
+    catch (error) { AppAlert.error(t('couldNotCloseCase'), error.message); }
     finally { setClosing(false); }
   };
 
-  const statusLabel = alertStageLabel(alert.status);
-  const statusStyle = alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger;
+  const statusLabel = stageLabel(alert.status, t);
+  const hasResponderReport = !!alert.report_submitted_at && !!alert.final_action_summary?.trim()
+    && alert.report_submitted_by === alert.assigned_responder_id;
+  const closureChecks = [
+    { label: t('checkResponderAccepted'), complete: alert.assignment_status === 'accepted' },
+    { label: t('checkResponderSafe'), complete: alert.responderStatus === 'Safe' },
+    { label: t('checkResponderReport'), complete: hasResponderReport },
+    { label: alert.guardian_required === false ? t('checkNoGuardianNeeded')
+      : alert.guardianUnreachableAt ? t('checkGuardianUnreachable') : t('checkGuardianSafe'),
+    complete: alert.guardian_required === false || !!alert.guardianUnreachableAt || alert.guardianStatus === 'Safe' },
+    { label: t('checkNoNotSafe'), complete: alert.guardianStatus !== 'Not Safe' && alert.responderStatus !== 'Not Safe' },
+  ];
+
+  const people = 1 + (alert.responderName ? 1 : 0) + (alert.guardian_required === false ? 0 : 1);
+  const checksDone = closureChecks.filter((item) => item.complete).length;
+  const timeline = buildCaseTimeline(alert, auditLogs, t);
+  const headline = alert.status === 'escalated' ? { tone: 'danger', icon: 'exclamation-triangle', title: t('stageEscalated'), body: alert.escalationReason || t('noteEscalated') }
+    : alert.hasDiscrepancy ? { tone: 'danger', icon: 'exclamation-triangle', title: t('disagreeTitle'), body: t('disagreeOfficialBody') }
+    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: alert.outcome === 'cancelled' ? t('timelineWithdrawn') : t('timelineClosed'), body: alert.outcome === 'cancelled' ? t('withdrawnOfficialBody') : null }
+    : null;
+  const next = alert.status === 'closed' ? null
+    : !alert.responderName ? { title: t('nextAssignResponder'), meta: t('noResponderYet'), label: t('assignResponder'), onPress: () => navigation.navigate('AssignResponder', { alertId: alert.id }), enabled: true }
+    : { title: t('nextCloseCase'), meta: t('checksDone', { done: checksDone, total: closureChecks.length }), label: closing ? t('closing') : t('reviewAndClose'), onPress: () => setShowCloseReason(true), enabled: alert.readyForReview && !closing };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        
-        <View style={[styles.residentCard, styles.shadow]}>
-          <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
-          <View style={{ flex: 1, margin: 0 }}>
-            <Text style={styles.contextTitle}>{alert.residentName}</Text>
-            <Text style={styles.small}>Type: {alert.residentType}</Text>
-          </View>
-        </View>
-
-        <View style={styles.statusHeader}>
-          <Text style={[styles.statusPill, statusStyle]}>{statusLabel}</Text>
-          <Text style={styles.time}>{alert.scannedAt}</Text>
-        </View>
-        <View style={styles.divider} />
-      </View>
-      
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('requestDetails')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.section}>Reported Location</Text>
-        <View style={styles.card}>
-          <View style={styles.iconRow}>
-            <FontAwesome5 name="map-marker-alt" size={18} color={colors.primary} />
-              <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.location}</Text>
-              {alert.liveLocationNote ? <Text style={styles.small}>{alert.liveLocationNote}</Text> : null}
-                <Text style={styles.small}>Location where the QR code was scanned</Text>
-              </View>
+        <View style={styles.summary}>
+          <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.residentName} accessibilityRole="header">{alert.residentName}</Text>
+            <Text style={styles.small}>{residentTypeLabel(alert.residentType, t)} · {alert.scannedAt}</Text>
           </View>
-          {alert.mapLatitude != null && alert.mapLongitude != null && <TouchableOpacity style={styles.mapButton} onPress={async () => { if (alert.mapLatitude == null || alert.mapLongitude == null) { Alert.alert('Location unavailable', 'No location was shared with this request.'); return; } 
-          try { await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${alert.mapLatitude},${alert.mapLongitude}`); } catch { Alert.alert('Could not open map'); } }}><Text style={styles.mapText}>View Location</Text></TouchableOpacity>}
-        </View>
-        
-        <Text style={styles.section}>Reported By</Text>
-        <View style={styles.card}><View style={styles.iconRow}>
-          <Image source={require("../../assets/profile.png")} style={styles.smallPhoto} />
-          <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.scannedBy}</Text>
-            <Text style={styles.small}>Sent the request by scanning the resident's QR card</Text>
-          </View>
-        </View></View>
-        
-        <Text style={styles.section}>Bystander Note</Text>
-        <View style={styles.card}><Text style={styles.note}>{alert.bystanderNote || 'No note was submitted by the bystander.'}</Text></View>
-        
-        <Text style={styles.section}>Responder Assignment</Text>
-        <View style={styles.card}>
-          {alert.responderName ? (
-            <View style={styles.iconRow}><Avatar uri={alert.responderPhotoUrl} name={alert.responderName} style={styles.smallPhoto} />
-            <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.responderName}</Text>
-              <Text style={styles.small}>Barangay Responder</Text>
-              <Text style={styles.assigned}>Assigned</Text>
-              {alert.status !== 'closed' && <TouchableOpacity style={styles.assignButton} onPress={() => navigation.navigate('AssignResponder', { alertId: alert.id })}>
-                <Text style={styles.assignText}>Reassign Responder</Text>
-              </TouchableOpacity>}
-          </View></View>
-          ) : (
-            <><Text style={styles.cardTitle}>No responder assigned</Text>
-              <Text style={styles.small}>This request is waiting for a responder.</Text>
-              {alert.status !== 'closed' && <TouchableOpacity style={styles.assignButton} onPress={() => navigation.navigate('AssignResponder', { alertId: alert.id })}>
-                <Text style={styles.assignText}>Assign Responder</Text>
-              </TouchableOpacity>}
-            </>
-          )}
+          <Chip label={statusLabel} tone={stageTone(alert.status)} />
         </View>
 
-        <Text style={styles.section}>Safety Observations</Text>
-        {alert.hasDiscrepancy && (
-          <View style={styles.discrepancyCard}>
-            <FontAwesome5 name="exclamation-triangle" size={16} color={colors.alertInk} />
-            <View style={{ flex: 1, marginLeft: 9 }}>
-              <Text style={styles.escalationTitle}>Guardian and Responder Disagree</Text>
-              <Text style={styles.small}>One says Safe, the other says Not Safe. Verify directly before closing.</Text>
+        {headline ? (
+          <View style={[styles.headline, { backgroundColor: TONES[headline.tone].bg }]} accessibilityRole="alert">
+            <FontAwesome5 name={headline.icon} size={18} color={TONES[headline.tone].ink} solid />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.headlineTitle, { color: TONES[headline.tone].ink }]}>{headline.title}</Text>
+              {headline.body ? <Text style={styles.headlineBody}>{headline.body}</Text> : null}
             </View>
           </View>
-        )}
-        <View style={styles.confirmCard}>
-          <Confirmation label="Guardian" value={alert.guardianStatus} />
-          <Divider />
-          <Confirmation label="Responder" value={alert.responderName ? alert.responderStatus : 'Waiting'} />
-          {alert.guardianUnreachableReason ? <Text style={[styles.small, { marginTop: 10 }]}>Guardian unreachable{alert.guardianUnreachableBySystem ? ' (auto-flagged after grace period)' : ''}: {alert.guardianUnreachableReason}</Text> : null}
-          {alert.responderUnreachableReason ? <Text style={[styles.small, { marginTop: 10 }]}>Responder reported unable to reach location: {alert.responderUnreachableReason}</Text> : null}
-          {guardianPending && (
-            <TouchableOpacity style={styles.unreachableButton} onPress={() => setShowUnreachableModal(true)}>
-              <Text style={styles.unreachableText}>Mark Guardian Unreachable</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        ) : null}
+
+        <CaseLocationCard alert={alert} allowRequesterLocations={account?.role === 'barangay_official'} />
+
+        <Card style={styles.panel}>
+          {next ? (
+            <View style={styles.nextRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.nextTitle}>{next.title}</Text>
+                <Text style={styles.small}>{next.meta}</Text>
+              </View>
+              <ActionButton label={next.label} onPress={next.onPress} disabled={!next.enabled} compact />
+            </View>
+          ) : null}
+
+          {alert.status !== 'closed' && alert.responderName ? (
+            <Collapsible title={t('closureChecks')} meta={`${checksDone}/${closureChecks.length}`} first={!next}>
+              {closureChecks.map((item) => (
+                <View key={item.label} style={styles.checkRow} accessible accessibilityLabel={`${item.complete ? t('done') : t('notYet')}: ${item.label}`}>
+                  <FontAwesome5 name={item.complete ? 'check-circle' : 'circle'} size={15} color={item.complete ? colors.successInk : colors.warningInk} solid={item.complete} />
+                  <Text style={styles.checkText}>{item.label}</Text>
+                </View>
+              ))}
+              <Text style={[styles.small, { marginTop: 6 }]}>{t('closureChecksNote')}</Text>
+            </Collapsible>
+          ) : null}
+
+          <Collapsible title={t('peopleInvolved')} meta={people} first={!next && !(alert.status !== 'closed' && alert.responderName)}>
+            <PersonRow icon="user" title={t('qrRequester')} subtitle={t('requestedHelpByQr')} />
+            {alert.bystanderNote ? <Text style={styles.note}>“{alert.bystanderNote}”</Text> : null}
+
+            {alert.responderName ? (
+              <PersonRow avatar={<Avatar uri={alert.responderPhotoUrl} name={alert.responderName} style={styles.smallPhoto} />}
+                title={alert.responderName}
+                subtitle={alert.assignment_status === 'pending_acceptance' ? t('responderPendingAcceptance') : t('responderAccepted')}
+                chip={<Chip label={alert.responderStatus === 'Waiting' ? t('noObservation') : observationLabel(alert.responderStatus, t)} tone={observationTone(alert.responderStatus)} />} />
+            ) : <PersonRow icon="user-clock" title={t('noResponderAssigned')} subtitle={t('waitingForOfficial')} />}
+            {alert.status !== 'closed' && alert.responderName ? (
+              <ActionButton label={t('reassignResponder')} variant="secondary" compact style={styles.inlineButton}
+                onPress={() => navigation.navigate('AssignResponder', { alertId: alert.id })} />
+            ) : null}
+            {alert.responderUnreachableReason ? <Text style={styles.small}>{t('couldNotReachLocation', { reason: alert.responderUnreachableReason })}</Text> : null}
+
+            {alert.guardian_required === false ? null : (
+              <PersonRow icon="user-friends" title={t('guardian')}
+                subtitle={alert.guardianUnreachableReason ? `${alert.guardianUnreachableBySystem ? t('unreachableAuto') : t('unreachable')}: ${alert.guardianUnreachableReason}` : t('safetyObservation')}
+                chip={<Chip label={alert.guardianStatus === 'Waiting' ? t('noObservation') : observationLabel(alert.guardianStatus, t)} tone={observationTone(alert.guardianStatus)} />} />
+            )}
+            {guardianPending ? (
+              <ActionButton label={t('markGuardianUnreachable')} variant="dangerSoft" compact style={styles.inlineButton}
+                onPress={() => setShowUnreachableModal(true)} />
+            ) : null}
+          </Collapsible>
+
+          {alert.incidentReport ? (
+            <Collapsible title={t('assistanceReport')} meta="1">
+              <Text style={styles.reportText}>{alert.incidentReport}</Text>
+            </Collapsible>
+          ) : null}
+
+          {timeline.length ? (
+            <Collapsible title={t('activity')} meta={timeline.length}>
+              <Timeline items={timeline} />
+            </Collapsible>
+          ) : null}
+        </Card>
 
         <ReasonPromptModal
           visible={showUnreachableModal}
-          title="Why is the guardian unreachable?"
-          placeholder="e.g. called three times over 20 minutes, no answer"
-          confirmLabel="Mark Unreachable"
+          title={t('unreachableReasonTitle')}
+          placeholder={t('unreachableReasonPlaceholder')}
+          confirmLabel={t('markUnreachable')}
           submitting={markingUnreachable}
           onCancel={() => setShowUnreachableModal(false)}
           onSubmit={submitGuardianUnreachable}
         />
-
-        <ReasonPromptModal visible={showCloseReason} title="Why is this case being closed?"
-          placeholder="Record the official's closure decision" confirmLabel="Review & Close" submitting={closing}
+        <ReasonPromptModal visible={showCloseReason} title={t('closeReasonTitle')}
+          placeholder={t('closeReasonPlaceholder')} confirmLabel={t('reviewAndClose')} submitting={closing}
           onCancel={() => setShowCloseReason(false)} onSubmit={submitClosure} />
-
-        {alert.incidentReport && <><Text style={styles.section}>Assistance Report</Text><View style={styles.card}><Text style={styles.note}>{alert.incidentReport}</Text></View></>}
-        {(alert.officialReviewRequired || account?.role === 'barangay_official') && <>
-          <Text style={styles.section}>Official Review</Text>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{alert.backendStatus === 'closed' ? 'Approved' : alert.status === 'closed' ? 'Inactive' : 'Pending review'}</Text>
-            <Text style={styles.small}>{alert.status === 'closed' ? 'This case was closed by an official.' : alert.readyForReview ? 'Review the responder’s Safe observation and assistance report before closing.' : 'Closing requires the accepted responder’s Safe observation and assistance report, a guardian Safe observation (or a documented unreachable guardian), and no Not Safe observation.'}</Text>
-            {alert.status !== 'closed' && <TouchableOpacity accessibilityRole="button" disabled={!alert.readyForReview || closing} style={[styles.mapButton, (!alert.readyForReview || closing) && { opacity: 0.5 }]} onPress={() => setShowCloseReason(true)}><Text style={styles.mapText}>{closing ? 'Closing…' : 'Review & Close'}</Text></TouchableOpacity>}
-          </View>
-        </>}
-
-        {alert.status === 'escalated' && <View style={styles.escalationCard}>
-          <FontAwesome5 name="exclamation-triangle" size={20} color={colors.alertInk} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={styles.escalationTitle}>Request Escalated</Text>
-            <Text style={styles.small}>{alert.escalationReason || 'Further response is required.'}</Text>
-          </View></View>}
-        
-        {alert.status === 'closed' && <View style={styles.closedCard}>
-          <FontAwesome5 name="check-circle" size={20} color={colors.successInk} />
-          <Text style={styles.closedText}>{alert.cancelledReason ? 'Cancelled by the bystander who raised it — likely a false alarm.' : 'This case is closed.'}</Text>
-        </View>}
       </ScrollView>
       <TabBar />
     </SafeAreaView>
   );
 }
 
-function Confirmation({ label, value }) {
-  const safe = value === 'Safe'; const notSafe = value === 'Not Safe';
-  return <View style={styles.confirmRow}><Text style={styles.confirmLabel}>{label}</Text><Text style={[styles.confirmPill, safe ? styles.safe : notSafe ? styles.notSafe : styles.waiting]}>{value}</Text></View>;
+function PersonRow({ icon, avatar, title, subtitle, chip }) {
+  return <View style={styles.personRow} accessible accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}>
+    {avatar || <View style={styles.personIcon}><FontAwesome5 name={icon} size={15} color={colors.primary} solid /></View>}
+    <View style={{ flex: 1 }}>
+      <Text style={styles.personTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.small}>{subtitle}</Text> : null}
+    </View>
+    {chip || null}
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background }, 
-  content: { padding: spacing.screen, paddingBottom: 0 , paddingTop: 4 }, 
-  scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 }, 
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
-  small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
-  contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 }, 
-
-  statusHeader: { flexWrap: 'wrap', gap: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 , ...alertLayout.headerRow }, 
-  statusPill: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
-  danger: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-  pending: { color: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  closed: { color: colors.successInk, backgroundColor: colors.successSoft }, 
-  time: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' }, 
-  section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 }, 
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 , ...alertLayout.card }, 
-  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, smallPhoto: { width: 45, height: 45, borderRadius: 23, backgroundColor: colors.border }, 
-  cardTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' }, 
-  note: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', lineHeight: Math.ceil(typography.caption * 1.5) }, 
-  mapButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingVertical: 7, alignItems: 'center', marginTop: 10 }, 
-  mapText: { color: colors.primary, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
-  assigned: { color: colors.successInk, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginTop: 3 }, 
-  assignButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 10 }, 
-  assignText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
-  
-  confirmCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, paddingVertical: 6, paddingBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 , ...alertLayout.card }, 
-  confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 }, 
-  confirmLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium' }, 
-  confirmPill: { minWidth: 90, textAlign: 'center', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
-  waiting: { color: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  safe: { color: colors.successInk, backgroundColor: colors.successSoft }, 
-  notSafe: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-  
-  escalationCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
-  escalationTitle: { fontSize: typography.detail, color: colors.alertInk, fontFamily: 'Poppins_600SemiBold' }, 
-  discrepancyCard: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: colors.alertBorder, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 12, marginBottom: 8 }, 
-  unreachableButton: { borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 12 }, 
-  unreachableText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
-  closedCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.successInk, backgroundColor: colors.successSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
-  closedText: { flex: 1, marginLeft: 10, color: colors.successInk, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
+  container: { flex: 1, backgroundColor: colors.background },
+  scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30, gap: 12 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  residentPhoto: { width: 60, height: 60 },
+  residentName: { fontSize: typography.body + 1, lineHeight: 25, fontFamily: font.semibold, color: colors.textPrimary },
+  small: { fontSize: typography.caption, lineHeight: 20, color: colors.textSecondary, fontFamily: font.regular },
+  headline: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: radius.lg, padding: 14 },
+  headlineTitle: { fontSize: typography.detail, fontFamily: font.semibold },
+  headlineBody: { fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary },
+  panel: { paddingVertical: 4 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, flexWrap: 'wrap' },
+  nextTitle: { fontSize: typography.detail, fontFamily: font.semibold, color: colors.textPrimary },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 5 },
+  checkText: { flex: 1, fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, flexWrap: 'wrap' },
+  personIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  personTitle: { fontSize: typography.caption + 1, fontFamily: font.semibold, color: colors.textPrimary },
+  smallPhoto: { width: 40, height: 40 },
+  note: { fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary, marginLeft: 52, marginBottom: 4 },
+  inlineButton: { alignSelf: 'flex-start', marginLeft: 52, marginBottom: 6 },
+  reportText: { fontSize: typography.caption + 1, lineHeight: 22, fontFamily: font.regular, color: colors.textPrimary },
 });

@@ -29,11 +29,8 @@ export const PRIVACY_POLICY = [
     heading: 'What we collect',
     body:
       'Account holders: full name, phone number or email (used as a login identifier), and role. ' +
-      'Residents (entered by barangay staff): full name, birth date, home address, medical notes, and whether the ' +
-      'resident is a senior citizen or person with disability — this last category is treated as sensitive personal ' +
-      'information under the Data Privacy Act and is only entered by barangay staff, never by the public. Guardian records ' +
-      'also include guardian relationship and contact details. Public scans show only the card status, issuing barangay, and information the barangay has approved for public disclosure, plus confirmed barangay contact numbers. ' +
-      'When someone requests assistance, the request may include a note, landmark, and device location if the scanner chooses to share it. The service also processes technical request data to prevent abuse and keep an audit trail.',
+      'Residents (entered by authorized staff): full name, birth date, phone number, home address, resident category, assistance instructions, public-disclosure settings, and a private photo. Resident category and assistance instructions may reveal sensitive information and require careful handling. Guardian records also include the approved relationship and contact details. Public scans show card status, issuing barangay, confirmed barangay contact numbers, and a display name or assistance instructions only when public disclosure has been approved. ' +
+      'When someone requests assistance, the request may include a note and landmark. Location is collected in three separate ways, each only by the requester’s choice. (1) One-time location: if the requester taps “Use my current location”, one reading is sent with the request; authorized officials, assigned responders and verified linked guardians can see it for up to 30 minutes, and it is deleted when that session ends, when the request is cancelled, or when the case closes. Sending a request never starts live sharing. (2) Live location: only after a separate “Share live location” confirmation, the device sends updates at most once every 15 seconds while the app or page is open. It stops when the requester stops it, when the request is cancelled, when the case closes, or when the 30-minute session ends; leaving the app pauses it until the requester chooses Resume. After it stops, the last point is kept only with the requester’s separate agreement, and only until the original 30-minute session ends. (3) Historical location retention beyond the session is not enabled; if a longer period is approved, its purpose, duration, access and separate consent will be explained first. Each location is reported by the requester’s device and is not a confirmed location of the care recipient. Privacy questions or requests can be sent to the contact below. Manual landmarks and case audit records follow the case record retention period, which remains under review. The service also processes technical request data to prevent abuse and keep an audit trail.',
   },
   {
     heading: 'How it’s used',
@@ -43,9 +40,14 @@ export const PRIVACY_POLICY = [
       'advertising, and we do not sell it.',
   },
   {
+    heading: 'Private photos',
+    body:
+      'Care Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Care Recipient: the Care Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
+  },
+  {
     heading: 'Who we share it with',
     body:
-      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. Opening a map sends the selected coordinates to the external map service.',
+      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. The MapLibre case map uses OpenFreeMap tiles; its provider receives the map area and coordinates needed to display tiles, not resident names, QR credentials, or assistance-request credentials. Get Directions opens an external Google Maps URL with the selected coordinates. Reverse geocoding uses the device platform service when available; the resulting address is displayed locally and is not stored by QRAlalay.',
   },
   {
     heading: 'What an anonymous scanner sees',
@@ -68,7 +70,7 @@ export const PRIVACY_POLICY = [
   {
     heading: 'Security',
     body:
-      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization; guardian relationships require verification and responders receive scoped case access.',
+      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization. An authorized official approves a guardian relationship when linking it; a guardian must also satisfy email-confirmation and account-activation requirements before resident access is available. Responders receive scoped case access.',
   },
 ];
 

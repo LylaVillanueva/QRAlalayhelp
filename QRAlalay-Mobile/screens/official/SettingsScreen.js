@@ -1,203 +1,179 @@
 import { typography, spacing, colors, font, radius } from '../../constants/theme';
 import { changePhoto } from '../../utils/photos';
-import Avatar from "../../components/Avatar";
 import { useAppData } from "../../contexts/AppDataContext";
 import React, { useState } from 'react';
-import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Alert, Modal, TextInput } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import Text from "../../components/AppText";
+import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/TabButtons";
-import InfoModal from "../../components/modals/InfoModal";
 import useNotificationPrefs from "../../hooks/useNotificationPrefs";
 import { Section, Divider, ToggleRow, LinkRow, InfoRow } from "../../components/ui";
-import { useAccessibilitySettings, FONT_SCALES, FONT_FAMILIES, LANGUAGES } from "../../contexts/AccessibilitySettingsContext";
+import { ActionButton, Chip } from "../../components/CaseParts";
+import { AccountHeader, AccessibilityGroup, AboutGroup, LogOutButton } from "../../components/SettingsParts";
+import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import { AppAlert } from '../../services/dialog';
 
 export default function SettingsScreen({ navigation, setSession }) {
+  const { t } = useAccessibilitySettings();
   const { account, myPhotoUrl, setAccountPhoto, barangayContacts = [], saveBarangayContact, verifyBarangayContact } = useAppData();
   const [contactModal, setContactModal] = useState(false);
   const [editingContact, setEditingContact] = useState(null);
-  const [contactLabel, setContactLabel] = useState('Barangay Hotline');
+  const [contactLabel, setContactLabel] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactAvailability, setContactAvailability] = useState('');
   const [contactPrimary, setContactPrimary] = useState(false);
-  const changeMyPhoto = () => changePhoto({ title: 'Your photo', hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
-  const { prefs, set, setPushEnabled, pushSupported } = useNotificationPrefs();
-  const { fontScaleKey, fontFamilyKey, languageKey, t } = useAccessibilitySettings();
+  const [savingContact, setSavingContact] = useState(false);
+  const changeMyPhoto = () => changePhoto({ t, title: t('yourPhoto'), hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
+  const { prefs, setPushEnabled, pushSupported } = useNotificationPrefs();
 
-  const [infoModal, setInfoModal] = useState(null); // { title, message }
-  const info = (title, message) => setInfoModal({ title, message });
   const editContact = (contact = null) => {
     setEditingContact(contact);
-    setContactLabel(contact?.label || 'Barangay Hotline');
+    setContactLabel(contact?.label || t('barangayHotline'));
     setContactPhone(contact?.phone || '');
     setContactAvailability(contact?.availability || '');
     setContactPrimary(Boolean(contact?.isPrimary));
     setContactModal(true);
   };
   const saveContact = async () => {
+    if (savingContact) return;
+    const label = contactLabel.trim();
+    const cleanPhone = contactPhone.replace(/[^+\d]/g, '');
+    if (!label) {
+      AppAlert.warning(t('missingLabel'), t('missingLabelBody'));
+      return;
+    }
+    if (!/^[+]?[0-9]{3,15}$/.test(cleanPhone)) {
+      AppAlert.warning(t('invalidPhone'), t('invalidPhoneBody'));
+      return;
+    }
+    setSavingContact(true);
     try {
-      await saveBarangayContact({ id: editingContact?.id || null, label: contactLabel.trim(), phone: contactPhone.trim(), availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
+      await saveBarangayContact({ id: editingContact?.id || null, label, phone: cleanPhone, availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
       setContactModal(false);
-    } catch (error) { Alert.alert('Unable to Save Contact', error.message || 'Check the details and try again.'); }
+    } catch (error) { AppAlert.error(t('couldNotSaveContact'), error.message || t('checkDetailsTryAgain')); }
+    finally { setSavingContact(false); }
   };
-  const confirmContact = (contact) => Alert.alert(
-    contact.isActive ? 'Deactivate Contact?' : 'Confirm Official Contact?',
+  const confirmContact = (contact) => AppAlert.alert(
+    contact.isActive ? t('pauseContactTitle') : t('confirmContactTitle'),
     contact.isActive
-      ? `Stop showing ${contact.label} as a current public contact?`
-      : `Confirm that ${contact.phone} is an official, reachable ${account.barangayName || 'barangay'} contact. This will make it available in the app and public QR help view.`,
+      ? t('pauseContactBody', { label: contact.label })
+      : t('confirmContactBody', { phone: contact.phone, barangay: account.barangayName || t('barangay') }),
     [
-      { text: 'Cancel', style: 'cancel' },
-      { text: contact.isActive ? 'Deactivate' : 'Confirm and Activate', style: contact.isActive ? 'destructive' : 'default', onPress: async () => {
+      { text: t('cancel'), style: 'cancel' },
+      { text: contact.isActive ? t('pause') : t('confirmAndActivate'), style: contact.isActive ? 'destructive' : 'default', onPress: async () => {
         try { await verifyBarangayContact(contact.id, !contact.isActive); }
-        catch (error) { Alert.alert('Unable to Update Contact', error.message || 'Please try again.'); }
+        catch (error) { AppAlert.error(t('couldNotUpdateContact'), error.message || t('pleaseTryAgain')); }
       } },
     ],
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.heading}>Settings</Text>
-        <View style={styles.divider} />
-      </View>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('settings')} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.residentCard, styles.shadow]}>
-          <Avatar uri={myPhotoUrl} name={account.fullName} style={styles.residentPhoto} onChangePress={changeMyPhoto} />
-          <View style={{ flex: 1, margin: 0 }}>
-            <Text style={styles.contextTitle}>{account.fullName}</Text>
-            <Text style={styles.small}>Barangay Official • {account.barangayName}</Text>
-          </View>
-        </View>
+        <AccountHeader name={account.fullName} roleLabel={t('roleOfficial')} barangayName={account.barangayName}
+          photoUrl={myPhotoUrl} onChangePhoto={changeMyPhoto} />
 
-        <Section compact title={t('accountInformation')} titleStyle={{ marginTop: 10 }}>
+        <Section compact title={t('accountInformation')}>
           <InfoRow compact label={t('name')} value={account.fullName} />
           <Divider />
-          <InfoRow compact label={t('position')} value={account.position || 'Not set'} />
+          <InfoRow compact label={t('position')} value={account.position || t('notSet')} />
           <Divider />
           <InfoRow compact label={t('barangay')} value={account.barangayName} />
         </Section>
 
-        {pushSupported && <Section compact title={t('notifications')}>
-          <ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} />
-        </Section>}
+        <Section compact title={t('notifications')}>
+          {pushSupported ? <><ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} /><Divider /></> : null}
+          <LinkRow compact icon="inbox" label={t('notificationInbox')} onPress={() => navigation.navigate('NotificationInbox')} />
+        </Section>
 
         <Section compact title={t('userAccessManagement')}>
           <LinkRow compact icon="users-cog" label={t('manageUsers')} onPress={() => navigation.navigate('ManageUsers')} />
+          <Divider />
+          <LinkRow compact icon="clipboard-list" label={t('auditLog')} onPress={() => navigation.navigate('AuditLogScreen')} />
         </Section>
 
-        {account.role === 'barangay_official' && <Section compact title="Barangay Contact Numbers">
-          <Text style={styles.contactHint}>Only confirmed active numbers appear to guardians and on public QR help pages. Editing a number requires confirmation again.</Text>
+        {account.role === 'barangay_official' && <Section compact title={t('barangayContactNumbers')}>
+          <Text style={styles.contactHint}>{t('contactNumbersHint')}</Text>
           {barangayContacts.map((contact, index) => <View key={contact.id}>
             {index > 0 && <Divider />}
             <View style={styles.contactRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.contactName}>{contact.label}{contact.isPrimary ? ' · Primary' : ''}</Text>
-                <Text style={styles.contactDetail}>{contact.phone} · {contact.isActive ? 'Active and confirmed' : 'Not active'}</Text>
-                {contact.availability ? <Text style={styles.contactDetail}>{contact.availability}</Text> : null}
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.contactName}>{contact.label}</Text>
+                <Text style={styles.contactDetail}>{contact.phone}{contact.availability ? ` · ${contact.availability}` : ''}</Text>
+                <View style={styles.chipRow}>
+                  <Chip label={contact.isActive ? t('activeConfirmed') : t('notActive')} tone={contact.isActive ? 'success' : 'neutral'} />
+                  {contact.isPrimary ? <Chip label={t('primary')} tone="info" /> : null}
+                </View>
               </View>
-              <TouchableOpacity onPress={() => editContact(contact)} accessibilityRole="button" accessibilityLabel={`Edit ${contact.label}`} style={styles.contactAction}>
-                <Text style={styles.contactActionText}>Edit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmContact(contact)} accessibilityRole="button" accessibilityLabel={contact.isActive ? `Deactivate ${contact.label}` : `Confirm ${contact.label}`} style={styles.contactAction}>
-                <Text style={styles.contactActionText}>{contact.isActive ? 'Pause' : 'Confirm'}</Text>
-              </TouchableOpacity>
+              <View style={styles.contactActions}>
+                <ActionButton compact variant="secondary" label={t('edit')} accessibilityLabel={t('editName', { name: contact.label })} onPress={() => editContact(contact)} />
+                <ActionButton compact variant={contact.isActive ? 'dangerSoft' : 'primary'} label={contact.isActive ? t('pause') : t('confirm')}
+                  accessibilityLabel={contact.isActive ? t('pauseName', { name: contact.label }) : t('confirmName', { name: contact.label })} onPress={() => confirmContact(contact)} />
+              </View>
             </View>
           </View>)}
           <TouchableOpacity style={styles.addContact} onPress={() => editContact()} accessibilityRole="button">
             <FontAwesome5 name="plus" size={13} color={colors.primary} />
-            <Text style={styles.contactActionText}> Add contact</Text>
+            <Text style={styles.addContactText}>{t('addContact')}</Text>
           </TouchableOpacity>
         </Section>}
 
-        <Section compact title={t('accessibility')}>
-          <LinkRow compact icon="language" label={t('language')} value={LANGUAGES.find((l) => l.key === languageKey)?.label} onPress={() => navigation.navigate('AccessibilityOptions', { type: 'language' })} />
-          <Divider />
-          <LinkRow compact icon="font" label={t('font')} value={FONT_FAMILIES.find((f) => f.key === fontFamilyKey)?.label} onPress={() => navigation.navigate('AccessibilityOptions', { type: 'fontFamily' })} />
-          <Divider />
-          <LinkRow compact icon="text-height" label={t('fontSize')} value={FONT_SCALES.find((s) => s.key === fontScaleKey)?.label} onPress={() => navigation.navigate('AccessibilityOptions', { type: 'fontSize' })} />
-        </Section>
-
-        <Section compact title={t('about')}>
-          <LinkRow compact icon="check-circle" label={t('appVersion')} value="1.0" />
-          <Divider />
-          <LinkRow compact icon="info-circle" label={t('aboutQrAlalay')} onPress={() => navigation.navigate('Legal', { type: 'about' })} />
-          <Divider />
-          <LinkRow compact icon="file-contract" label={t('termsOfService')} onPress={() => navigation.navigate('Legal', { type: 'terms' })} />
-          <Divider />
-          <LinkRow compact icon="user-shield" label={t('privacyPolicy')} onPress={() => navigation.navigate('Legal', { type: 'privacy' })} />
-        </Section>
-
-        <TouchableOpacity
-          style={styles.logout}
-          onPress={() => Alert.alert('Log Out?', 'Are you sure you want to log out?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log Out', style: 'destructive', onPress: () => setSession?.(null) }])}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-        >
-          <FontAwesome5 name="sign-out-alt" size={16} color={colors.primary} style={{ marginTop: -2 }} />
-          <Text style={styles.logoutText}>{t('logOut')}</Text>
-        </TouchableOpacity>
+        <AccessibilityGroup navigation={navigation} />
+        <AboutGroup navigation={navigation} />
+        <LogOutButton setSession={setSession} />
       </ScrollView>
       <Modal visible={contactModal} transparent animationType="slide" onRequestClose={() => setContactModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.contactModal}>
-            <Text style={styles.modalTitle}>{editingContact ? 'Edit Barangay Contact' : 'Add Barangay Contact'}</Text>
-            <Text style={styles.inputLabel}>Contact label</Text>
-            <TextInput value={contactLabel} onChangeText={setContactLabel} maxLength={100} style={styles.input} accessibilityLabel="Contact label" />
-            <Text style={styles.inputLabel}>Phone number</Text>
-            <TextInput value={contactPhone} onChangeText={setContactPhone} keyboardType="phone-pad" maxLength={16} style={styles.input} accessibilityLabel="Phone number" />
-            <Text style={styles.inputLabel}>Availability (optional)</Text>
-            <TextInput value={contactAvailability} onChangeText={setContactAvailability} maxLength={120} placeholder="For example, 24 hours" style={styles.input} accessibilityLabel="Availability" />
-            <TouchableOpacity style={styles.primaryToggle} onPress={() => setContactPrimary((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: contactPrimary }}>
-              <FontAwesome5 name={contactPrimary ? 'check-square' : 'square'} size={16} color={colors.primary} />
-              <Text style={styles.inputLabel}>  Set as primary</Text>
-            </TouchableOpacity>
-            <Text style={styles.contactHint}>A new number or changed number stays hidden until an official confirms it is correct and reachable.</Text>
-            <View style={styles.modalActions}>
-              <TouchableOpacity onPress={() => setContactModal(false)} style={styles.secondaryButton}><Text>Cancel</Text></TouchableOpacity>
-              <TouchableOpacity onPress={saveContact} style={styles.saveButton}><Text style={styles.saveButtonText}>Save</Text></TouchableOpacity>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
+            <View style={styles.contactModal}>
+              <Text style={styles.modalTitle} accessibilityRole="header">{editingContact ? t('editContactTitle') : t('addContactTitle')}</Text>
+              <Text style={styles.inputLabel}>{t('contactLabel')}</Text>
+              <TextInput value={contactLabel} onChangeText={setContactLabel} maxLength={100} style={styles.input} accessibilityLabel={t('contactLabel')} />
+              <Text style={styles.inputLabel}>{t('phoneNumber')}</Text>
+              <TextInput value={contactPhone} onChangeText={setContactPhone} keyboardType="phone-pad" maxLength={16} style={styles.input} accessibilityLabel={t('phoneNumber')} />
+              <Text style={styles.inputLabel}>{t('availabilityOptional')}</Text>
+              <TextInput value={contactAvailability} onChangeText={setContactAvailability} maxLength={120} placeholder={t('availabilityPlaceholder')} style={styles.input} accessibilityLabel={t('availabilityOptional')} />
+              <TouchableOpacity style={styles.primaryToggle} onPress={() => setContactPrimary((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: contactPrimary }}>
+                <FontAwesome5 name={contactPrimary ? 'check-square' : 'square'} size={18} color={colors.primary} />
+                <Text style={styles.toggleText}>{t('setAsPrimary')}</Text>
+              </TouchableOpacity>
+              <Text style={styles.contactHint}>{t('contactNeedsConfirmation')}</Text>
+              <View style={styles.modalActions}>
+                <ActionButton variant="secondary" label={t('cancel')} onPress={() => setContactModal(false)} disabled={savingContact} style={{ flex: 1 }} />
+                <ActionButton label={savingContact ? t('saving') : t('save')} onPress={saveContact} disabled={savingContact} style={{ flex: 1 }} />
+              </View>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
-      <InfoModal visible={!!infoModal} title={infoModal?.title} message={infoModal?.message} onClose={() => setInfoModal(null)} />
       <TabBar />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: spacing.screen, paddingTop: 8, paddingBottom: 0 },
-  scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 },
-  profileBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginTop: 10 },
-  photo: { width: 52, height: 52, borderRadius: 26, borderWidth: 1.8, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 13 },
-  name: { fontSize: typography.body, fontFamily: font.semibold },
-  meta: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: font.regular, marginTop: 2 },
-  heading: { fontSize: typography.title, fontFamily: font.semibold, marginBottom: 4 },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16, marginTop: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
-  small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
-  contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.dangerSurface, borderRadius: radius.md, paddingVertical: 13, marginTop: 22 },
-  logoutText: { color: colors.primary, fontFamily: font.semibold, marginLeft: 7 },
-  contactHint: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: Math.ceil(typography.caption * 1.5), marginBottom: 9 },
-  contactRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11 },
-  contactName: { fontSize: typography.detail, fontFamily: font.semibold, color: colors.text },
-  contactDetail: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary, marginTop: 2 },
-  contactAction: { paddingVertical: 8, paddingHorizontal: 8 },
-  contactActionText: { fontSize: typography.caption, color: colors.primary, fontFamily: font.semibold },
-  addContact: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-  modalBackdrop: { flex: 1, justifyContent: 'center', backgroundColor: colors.overlay, padding: spacing.screen },
-  contactModal: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.card },
-  modalTitle: { fontSize: typography.body, fontFamily: font.semibold, marginBottom: 12 },
-  inputLabel: { fontSize: typography.caption, color: colors.text, marginBottom: 4 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 9, marginBottom: 10, color: colors.text },
-  primaryToggle: { flexDirection: 'row', alignItems: 'center', marginVertical: 5 },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 },
-  secondaryButton: { paddingVertical: 10, paddingHorizontal: 14 },
-  saveButton: { backgroundColor: colors.primary, borderRadius: radius.sm, paddingVertical: 10, paddingHorizontal: 20, marginLeft: 8 },
-  saveButtonText: { color: colors.onPrimary, fontFamily: font.semibold },
+  container: { flex: 1, backgroundColor: colors.background },
+  scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  contactHint: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: 20, fontFamily: font.regular, marginVertical: 8, paddingHorizontal: 8 },
+  contactRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8, gap: 10, flexWrap: 'wrap' },
+  contactName: { fontSize: typography.detail, fontFamily: font.semibold, color: colors.textPrimary },
+  contactDetail: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
+  contactActions: { gap: 6 },
+  addContact: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 8 },
+  addContactText: { fontSize: typography.caption + 1, color: colors.primary, fontFamily: font.semibold },
+  modalBackdrop: { flex: 1, backgroundColor: colors.overlay },
+  modalScroll: { flexGrow: 1, justifyContent: 'center', padding: spacing.screen },
+  contactModal: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.card + 4 },
+  modalTitle: { fontSize: typography.body, fontFamily: font.semibold, color: colors.textPrimary, marginBottom: 12 },
+  inputLabel: { fontSize: typography.caption + 1, fontFamily: font.regular, color: colors.textSecondary, marginBottom: 6 },
+  input: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.sm, paddingHorizontal: 12, minHeight: 52, marginBottom: 12, color: colors.textPrimary, fontFamily: font.regular, fontSize: typography.detail, backgroundColor: colors.surfaceSunken },
+  primaryToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  toggleText: { fontSize: typography.caption + 1, fontFamily: font.medium, color: colors.textPrimary },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
 });

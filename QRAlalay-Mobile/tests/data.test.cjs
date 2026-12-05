@@ -3,7 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const asModule = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
-const modelsUrl = asModule(fs.readFileSync(path.join(__dirname, "../utils/models.js"), 'utf8'));
+const themeUrl = asModule(fs.readFileSync(path.join(__dirname, '../constants/theme.js'), 'utf8'));
+const auditTypesUrl = asModule(fs.readFileSync(path.join(__dirname, '../constants/auditTypes.js'), 'utf8')
+  .replace("'./theme'", JSON.stringify(themeUrl)));
+const auditLogUrl = asModule(fs.readFileSync(path.join(__dirname, '../utils/auditLog.js'), 'utf8')
+  .replace("'../constants/auditTypes'", JSON.stringify(auditTypesUrl)));
+const modelsUrl = asModule(fs.readFileSync(path.join(__dirname, "../utils/models.js"), 'utf8')
+  .replace("'./auditLog'", JSON.stringify(auditLogUrl))
+  .replace("'../constants/auditTypes'", JSON.stringify(auditTypesUrl)));
 const models = import(modelsUrl);
 const cacheSource = asModule(fs.readFileSync(path.join(__dirname, '../services/barangayContactCache.js'), 'utf8'));
 const contactCache = import(cacheSource);
@@ -162,13 +169,14 @@ test('urgent alerts precede newer closed alerts without changing shared data', a
 
 test('no-guardian review stays active and requires the assigned responder report', async () => {
   const { mapIncident } = await models;
-  const row = { status: 'assigned', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
+  const row = { status: 'assigned', assignment_status: 'accepted', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
   assert.equal(mapIncident(row).guardianStatus, 'Not registered');
   assert.equal(mapIncident(row).status, 'pending');
   assert.equal(mapIncident(row).readyForReview, false);
   const reported = { ...row, report_submitted_by: 'r1', report_submitted_at: '2026-09-17', final_action_summary: 'Assessed and safe' };
   assert.equal(mapIncident(reported).readyForReview, true);
   assert.equal(mapIncident({ ...reported, responder_decision: 'not_safe' }).readyForReview, false);
+  assert.equal(mapIncident({ ...reported, assignment_status: 'completed' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, assigned_responder_id: 'r2' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true }).officialReviewRequired, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true, guardian_decision: 'safe' }).readyForReview, true);
@@ -194,17 +202,18 @@ test('Supabase audit rows map actor, subject, category and reason', async () => 
   const base = { audit_id: 'a1', actor_id: 'off-1', actor_name: 'Official One', created_at: '2026-11-26T01:00:00Z' };
   const closed = mapAuditLog({ ...base, action: 'assistance_case.closed', target_type: 'assistance_case', target_id: 'case-1', result: 'success' }, users, residents, incidents);
   assert.equal(closed.id, 'a1');
-  assert.equal(closed.category, 'alertClosed');
+  assert.equal(closed.category, 'closure');
+  assert.equal(closed.titleKey, 'actRequestClosed');
   assert.equal(closed.title, 'Assistance case closed');
   assert.equal(closed.subject, 'Fictional Resident');
   assert.equal(closed.actor, 'Official One');
   assert.equal(closed.actorRole, 'Barangay Official');
   assert.equal(closed.detail, '');
   const assigned = mapAuditLog({ ...base, action: 'responder.assigned', target_type: 'assistance_case', target_id: 'case-1', result: 'success' }, users, residents, incidents);
-  assert.equal(assigned.category, 'assignment');
+  assert.equal(assigned.category, 'assignments');
   const unreachable = mapAuditLog({ ...base, action: 'guardian.unreachable_marked', target_type: 'assistance_case', target_id: 'case-1', result: 'Called 3 times' }, users, residents, incidents);
-  assert.equal(unreachable.category, 'alert');
+  assert.equal(unreachable.category, 'observations');
   assert.equal(unreachable.detail, 'Called 3 times');
-  assert.equal(mapAuditLog({ ...base, action: 'profile.activated', target_type: 'profile', target_id: 'off-1' }, users).category, 'user');
-  assert.equal(mapAuditLog({ ...base, action: 'qr_card.issued', target_type: 'resident', target_id: 'res-1' }, users, residents).category, 'resident');
+  assert.equal(mapAuditLog({ ...base, action: 'profile.activated', target_type: 'profile', target_id: 'off-1' }, users).category, 'accounts');
+  assert.equal(mapAuditLog({ ...base, action: 'qr_card.issued', target_type: 'resident', target_id: 'res-1' }, users, residents).category, 'qrCards');
 });

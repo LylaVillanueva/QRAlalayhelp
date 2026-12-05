@@ -2,14 +2,38 @@ import { supabase } from './supabase';
 import { getExpoPushToken } from './notifications';
 import { sessionStorage } from './sessionStorage';
 import * as Crypto from 'expo-crypto';
+import {
+  RESIDENT_PHOTO_NOT_STORED, RESIDENT_PHOTO_NOT_STORED_MESSAGE, RESIDENT_PHOTO_REQUIRED, RESIDENT_PHOTO_REQUIRED_MESSAGE,
+  RESIDENT_PHOTO_UPLOAD_FAILED, RESIDENT_PHOTO_CONSENT_REQUIRED, RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE,
+  RESIDENT_PHOTO_CONSENT_NOTICE_VERSION,
+} from '../constants/residentPhoto';
 
 const ROLE_FROM_DB = { official: 'barangay_official', guardian: 'guardian', responder: 'barangay_responder', resident: 'resident' };
 const PROFILE_PHOTO_BUCKET = 'profile-photos';
+const PUBLIC_REQUEST_STATUSES = new Set(['new', 'in_progress', 'escalated', 'closed']);
 let profileCache = null;
 const qrTokenByRequestToken = new Map();
 
 function fail(error) {
   if (!error) return;
+  // The backend refuses to issue a QR card, edit details or remove the photo
+  // of an active resident with no photo on file.
+  if (error.message === 'Resident photo required') {
+    const required = new Error(RESIDENT_PHOTO_REQUIRED_MESSAGE);
+    required.code = RESIDENT_PHOTO_REQUIRED;
+    throw required;
+  }
+  // The database found no uploaded file behind the photo path.
+  if (error.message === 'Resident photo not stored') {
+    const missing = new Error(RESIDENT_PHOTO_NOT_STORED_MESSAGE);
+    missing.code = RESIDENT_PHOTO_NOT_STORED;
+    throw missing;
+  }
+  if (error.message === 'Resident photo consent required') {
+    const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+    required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+    throw required;
+  }
   const result = new Error(error.message || 'The Supabase request failed.');
   result.code = error.code;
   result.status = error.status;
@@ -36,8 +60,11 @@ async function functionFailure(error) {
   if (!error) return;
   let body = null;
   try { body = await error.context?.json?.(); } catch { /* not JSON */ }
-  const result = new Error(body?.error?.message || error.message || 'The request failed.');
-  result.code = body?.error?.code || error.code;
+  const code = body?.error?.code || error.code;
+  const result = new Error(code === RESIDENT_PHOTO_REQUIRED ? RESIDENT_PHOTO_REQUIRED_MESSAGE
+    : code === RESIDENT_PHOTO_NOT_STORED ? RESIDENT_PHOTO_NOT_STORED_MESSAGE
+    : body?.error?.message || error.message || 'The request failed.');
+  result.code = code;
   result.status = error.context?.status;
   throw result;
 }
@@ -79,7 +106,7 @@ function photoBytes(base64) {
   return bytes;
 }
 
-async function savePhoto(folder, targetId, image, rpcName, profileId = targetId) {
+async function savePhoto(folder, targetId, image, rpcName, profileId = targetId, consent = null) {
   let currentRows = folder === 'profiles'
     ? await supabase.rpc('get_my_profile_with_photos')
     : await supabase.rpc('list_accessible_residents_with_photos');
@@ -91,12 +118,29 @@ async function savePhoto(folder, targetId, image, rpcName, profileId = targetId)
     current = rows(currentRows.data).find((row) => row.profile_id === targetId);
   }
   if (!current && folder === 'profiles') throw new Error('The profile is not available to this account.');
-  if (!current && folder === 'residents') throw new Error('The resident is not available to this account.');
+  if (!current && folder === 'residents') throw new Error('The care recipient is not available to this account.');
   const previousPath = current.photo_path || null;
   let nextPath = null;
   if (image) {
     const bytes = photoBytes(image);
     nextPath = `${folder}/${targetId}/${randomUuid()}.jpg`;
+    if (folder === 'residents') {
+      if (!consent?.authorityConfirmed || !['resident', 'authorized_representative'].includes(consent.source)
+        || !['in_person_verbal', 'written_consent'].includes(consent.method)) {
+        const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+        required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+        throw required;
+      }
+      await rpc('record_resident_photo_consent', {
+        p_resident_id: targetId,
+        p_photo_path: nextPath,
+        p_consent_source: consent.source,
+        p_confirmation_method: consent.method,
+        p_notice_version: RESIDENT_PHOTO_CONSENT_NOTICE_VERSION,
+        p_consent_confirmed: true,
+        p_source_and_authority_confirmed: true,
+      });
+    }
     const { error } = await supabase.storage.from(PROFILE_PHOTO_BUCKET).upload(nextPath, bytes, {
       contentType: 'image/jpeg', cacheControl: '3600', upsert: false,
     });
@@ -116,7 +160,14 @@ async function savePhoto(folder, targetId, image, rpcName, profileId = targetId)
   if (!nextPath) return { photo_url: null };
   const { data, error } = await supabase.storage.from(PROFILE_PHOTO_BUCKET).createSignedUrl(nextPath, 3600);
   fail(error);
-  return { photo_url: data?.signedUrl || null };
+  // Storage only signs objects that exist, and the database has already
+  // checked the object's size and image type before accepting the path.
+  if (!data?.signedUrl) {
+    const missing = new Error(RESIDENT_PHOTO_NOT_STORED_MESSAGE);
+    missing.code = RESIDENT_PHOTO_NOT_STORED;
+    throw missing;
+  }
+  return { photo_url: data.signedUrl };
 }
 
 function mapProfile(row, authUser = null) {
@@ -225,11 +276,12 @@ function randomUuid() {
   return Crypto.randomUUID();
 }
 
-function requestKey(token) { return `qralalay.public-request.${token}`; }
+function requestKey(token) { return `qralalay.public-request.${String(token).replace(/[^a-zA-Z0-9._-]/g, '_')}`; }
+function requestOwnerKey(token) { return `qralalay.public-request-owner.${String(token).replace(/[^a-zA-Z0-9_-]/g, '_')}`; }
 
-async function publicCapabilities(token) {
+async function publicCapabilities(token, forceNew = false) {
   const key = requestKey(token);
-  const stored = await sessionStorage.getItem(key);
+  const stored = forceNew ? null : await sessionStorage.getItem(key);
   if (stored) {
     try {
       const parsed = JSON.parse(stored);
@@ -249,15 +301,54 @@ export const supabaseApi = {
     return data?.data;
   },
 
+  async resolveResidentQr(token) {
+    const { data, error } = await supabase.functions.invoke('resolve-resident-qr', { body: { token } });
+    await functionFailure(error);
+    const residentId = data?.data?.residentId;
+    if (typeof residentId !== 'string') throw new Error('This QR code is not available to this account.');
+    return { residentId };
+  },
+
   async getPublicAssistanceStatus(requestToken) {
     const { data, error } = await supabase.functions.invoke('public-assistance-status', { body: { requestToken } });
     await functionFailure(error);
-    return data?.data;
+    const status = data?.data;
+    if (!status || !PUBLIC_REQUEST_STATUSES.has(status.status) || typeof status.cancelled !== 'boolean') {
+      throw new Error('The server returned an invalid request status. Keep the existing request and retry before submitting again.');
+    }
+    for (const key of ['initialLocationSubmitted', 'initialLocationRetained']) {
+      if (key in status && typeof status[key] !== 'boolean') {
+        throw new Error('The server returned an invalid request status. Keep the existing request and retry before submitting again.');
+      }
+    }
+    return status;
   },
 
   async recordQrScan(token, body = {}) {
-    const capability = await publicCapabilities(token);
+    let capability = await publicCapabilities(token);
+    let existing = null;
+    try {
+      existing = await this.getPublicAssistanceStatus(capability.requestToken);
+    } catch (error) {
+      if (error?.status !== 404 || error?.code !== 'REQUEST_NOT_FOUND') throw error;
+    }
+    if (existing && !existing.cancelled && existing.status !== 'closed') {
+      return {
+        status: existing.status,
+        joined: false,
+        cancelToken: capability.requestToken,
+        cancellableUntil: existing.cancellableUntil,
+        locationShareToken: capability.locationToken,
+        recovered: true,
+      };
+    }
+    if (existing) {
+      await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+      await sessionStorage.removeItem(requestOwnerKey(capability.requestToken)).catch(() => {});
+      capability = await publicCapabilities(token, true);
+    }
     qrTokenByRequestToken.set(capability.requestToken, token);
+    await sessionStorage.setItem(requestOwnerKey(capability.requestToken), token);
     const { data, error } = await supabase.functions.invoke('submit-assistance-request', {
       body: {
         token,
@@ -268,6 +359,7 @@ export const supabaseApi = {
         latitude: body.latitude ?? null,
         longitude: body.longitude ?? null,
         accuracyMeters: body.accuracyMeters ?? null,
+        ...(body.deviceCapturedAt ? { deviceCapturedAt: body.deviceCapturedAt } : {}),
         locationDescription: body.locationDescription ?? null,
       },
     });
@@ -282,13 +374,92 @@ export const supabaseApi = {
     };
   },
 
+  // Called only after the requester confirms "Share live location"; request
+  // submission never starts sharing. retainLastKnown is the separate consent
+  // to keep the last point until this 30-minute session ends.
+  async startLocationShare(locationToken, { retainLastKnown = false } = {}) {
+    const { data, error } = await supabase.functions.invoke('location-share', {
+      body: { action: 'start', locationToken, explicitConsent: true, retainLastKnown: retainLastKnown === true },
+    });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async getLocationRetentionPolicy() {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'policy' } });
+    await functionFailure(error);
+    const policy = data?.data?.policy;
+    if (!policy || typeof policy.enabled !== 'boolean'
+      || (policy.enabled && (typeof policy.policyVersion !== 'string' || !Number.isInteger(policy.retentionDays) || policy.retentionDays < 1))) {
+      throw new Error('The location retention policy could not be verified. Continue without sharing your location.');
+    }
+    return policy;
+  },
+  async consentLocationHistory(locationToken, policyVersion) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'history_consent', locationToken, policyVersion,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async checkLocationShare(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'status', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  // One GPS fix = one update ID; retries of the same fix reuse it so the
+  // server acknowledges a repeat instead of recording the point twice.
+  async updateLocationShare(locationToken, position) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'update', locationToken, updateId: position.updateId,
+      latitude: position.latitude, longitude: position.longitude,
+      accuracyMeters: typeof position.accuracy === 'number' && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
+      ...(position.capturedAt ? { deviceCapturedAt: position.capturedAt } : {}),
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  newLocationUpdateId() {
+    return Crypto.randomUUID();
+  },
+  async stopLocationShare(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'stop', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async withdrawLocationRetention(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'withdraw', locationToken } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async renewLocationShare(qrToken, requestToken) {
+    const key = requestKey(qrToken);
+    let capability;
+    try { capability = JSON.parse(await sessionStorage.getItem(key) || 'null'); } catch { /* create no replacement without proving request ownership */ }
+    if (!capability?.requestToken || capability.requestToken !== requestToken) throw new Error('This request session is unavailable.');
+    const locationToken = await randomCapability();
+    const { data, error } = await supabase.functions.invoke('location-share', { body: { action: 'renew', requestToken, locationToken, explicitConsent: true } });
+    await functionFailure(error);
+    if (data?.data?.sharing) await sessionStorage.setItem(key, JSON.stringify({ ...capability, locationToken }));
+    return { ...data?.data, locationToken: data?.data?.sharing ? locationToken : null };
+  },
+
   async cancelQrScan(cancelToken) {
     const { data, error } = await supabase.functions.invoke('cancel-assistance-request', { body: { requestToken: cancelToken } });
     await functionFailure(error);
-    const token = qrTokenByRequestToken.get(cancelToken);
-    if (data?.data?.cancelled && token) await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+    const token = qrTokenByRequestToken.get(cancelToken) || await sessionStorage.getItem(requestOwnerKey(cancelToken));
+    if (data?.data?.cancelled && token) {
+      await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+      await sessionStorage.removeItem(requestOwnerKey(cancelToken)).catch(() => {});
+    }
     qrTokenByRequestToken.delete(cancelToken);
     return data?.data;
+  },
+
+  async forgetPublicRequest(requestToken) {
+    const token = qrTokenByRequestToken.get(requestToken) || await sessionStorage.getItem(requestOwnerKey(requestToken));
+    if (token) await sessionStorage.removeItem(requestKey(token)).catch(() => {});
+    await sessionStorage.removeItem(requestOwnerKey(requestToken)).catch(() => {});
+    qrTokenByRequestToken.delete(requestToken);
   },
   async sendOtp({ channel, identifier }) {
     const credentials = channel === 'email' ? { email: identifier } : channel === 'phone' ? { phone: identifier } : null;
@@ -363,6 +534,23 @@ export const supabaseApi = {
     return rpc('verify_barangay_contact', { p_contact_id: contactId, p_confirmed: Boolean(confirmed) });
   },
 
+  async listMyNotifications(limit = 100) {
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 100;
+    return rows(await rpc('list_my_notifications', { p_limit: safeLimit })).map((row) => ({
+      id: row.notification_id,
+      caseId: row.case_id || null,
+      eventId: row.event_id,
+      eventType: row.event_type,
+      createdAt: row.created_at,
+      readAt: row.read_at || null,
+    }));
+  },
+
+  async markMyNotificationRead(notificationId) {
+    if (typeof notificationId !== 'string' || !notificationId) throw new Error('Choose a notification to mark as read.');
+    return rpc('mark_my_notification_read', { p_notification_id: notificationId });
+  },
+
   async listResidents() {
     return (await signPhotoRows(await rpc('list_accessible_residents_with_photos'))).map(mapResident);
   },
@@ -423,8 +611,106 @@ export const supabaseApi = {
     return mapCase({ ...row, ...detail, assigned_responder_photo_url: row?.assigned_responder_photo_url || detail.assigned_responder_photo_url });
   },
 
+  async getCaseReports(caseId) {
+    if (!caseId) throw new Error('Choose a case before viewing its report.');
+    return rows(await rpc('get_case_report_details', { p_case_id: caseId })).map((row) => ({
+      id: row.report_id,
+      caseId: row.case_id,
+      assignmentId: row.assignment_id,
+      submittedBy: row.submitted_by,
+      responderName: row.responder_name || 'Assigned responder',
+      actionsTaken: row.actions_taken,
+      residentCondition: row.resident_condition,
+      outcome: row.outcome,
+      handoverDetails: row.handover_details || null,
+      submittedAt: row.submitted_at,
+      reviewedBy: row.reviewed_by || null,
+      reviewerName: row.reviewer_name || null,
+      reviewedAt: row.reviewed_at || null,
+    }));
+  },
+
+  async getCaseLiveLocation(caseId) {
+    const result = await rpc('get_case_live_location', { p_case_id: caseId });
+    const row = rows(result)[0];
+    if (!row) return null;
+    return {
+      state: row.share_state,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracyMeters: row.accuracy_meters,
+      lastSharedAt: row.last_shared_at,
+      expiresAt: row.expires_at,
+    };
+  },
+
+  async listCaseRequestLocations(caseId) {
+    const [result, historyResult] = await Promise.all([
+      rpc('list_case_request_locations', { p_case_id: caseId }),
+      rpc('list_case_historical_locations', { p_case_id: caseId }),
+    ]);
+    const current = rows(result).map((row) => ({
+      requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
+      activeRequestCount: Number(row.active_request_count || 0),
+      state: row.sharing_status,
+      locationStatus: row.location_status || 'unavailable',
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracyMeters: row.accuracy_meters,
+      lastSharedAt: row.last_shared_at,
+      expiresAt: row.expires_at,
+    }));
+    const history = rows(historyResult);
+    for (const row of history) {
+      const requesterNumber = Number(row.requester_number);
+      const index = current.findIndex((item) => item.requesterNumber === requesterNumber);
+      const existing = current[index];
+      const currentTime = Date.parse(existing?.lastSharedAt || '') || 0;
+      const historyTime = Date.parse(row.last_shared_at || '') || 0;
+      if (existing && ['live', 'stale'].includes(existing.locationStatus) && currentTime > historyTime) continue;
+      const historical = {
+        requesterNumber,
+        activeRequestCount: Number(row.active_request_count || existing?.activeRequestCount || 0),
+        state: 'stopped',
+        locationStatus: 'historical',
+        latitude: row.latitude,
+        longitude: row.longitude,
+        accuracyMeters: row.accuracy_meters,
+        lastSharedAt: row.last_shared_at,
+        locationDescription: row.location_description || null,
+        terminationReason: row.termination_reason || null,
+        retentionExpiresAt: row.retention_expires_at || null,
+        expiresAt: existing?.expiresAt || null,
+      };
+      if (index < 0) current.push(historical);
+      else current[index] = historical;
+    }
+    return current;
+  },
+
+  // Initial, retained and latest points per requester, in server order. Only
+  // same-barangay officials, assigned responders and verified linked
+  // guardians may call it; each read is audited by the server.
+  // Rows are returned as the server sent them; components/locationHistory.js
+  // normalizes, groups and orders them.
+  async listCaseLocationHistory(caseId) {
+    return rows(await rpc('list_case_location_history', { p_case_id: caseId }));
+  },
+
   async listAuditLogs() {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
+  },
+
+  // One page of the official's barangay activity history, newest first by
+  // default. `after` is the last row of the previous page. Returns display
+  // fields only (no metadata, tokens or coordinates).
+  async listAuditHistoryPage({ from = null, to = null, after = null, oldestFirst = false, limit = 500 } = {}) {
+    const iso = (value) => (value == null ? null : new Date(value).toISOString());
+    return rows(await rpc('list_audit_history_page', {
+      p_from: iso(from), p_to: iso(to),
+      p_after_created_at: after ? after.createdAt : null, p_after_id: after ? after.id : null,
+      p_oldest_first: !!oldestFirst, p_limit: limit,
+    }));
   },
 
   // assign_responder refuses a case that still has a pending or accepted
@@ -450,7 +736,7 @@ export const supabaseApi = {
 
   async submitIncidentConfirmation(caseId, body) {
     const profile = profileCache || await getMyProfile();
-    if (!['guardian', 'barangay_responder', 'official'].includes(profile.role)) throw new Error('This account cannot record a safety observation.');
+    if (!['guardian', 'barangay_responder', 'barangay_official'].includes(profile.role)) throw new Error('This account cannot record a safety observation.');
     return rpc('record_safety_observation', {
       p_case_id: caseId,
       p_observation: body.decision,
@@ -474,6 +760,7 @@ export const supabaseApi = {
   async closeIncident(caseId, reason) {
     if (!reason || !reason.trim()) throw new Error('A closure reason is required.');
     const current = await this.getIncident(caseId);
+    if (!current) throw new Error('Case not found.');
     return rpc('close_assistance_case', {
       p_case_id: caseId,
       p_closure_reason: reason.trim(),
@@ -491,6 +778,7 @@ export const supabaseApi = {
 
   async reopenIncident(caseId, reason) {
     const current = await this.getIncident(caseId);
+    if (!current) throw new Error('Case not found.');
     return rpc('reopen_assistance_case', { p_case_id: caseId, p_reason: reason, p_expected_version: current.version });
   },
 
@@ -550,35 +838,34 @@ export const supabaseApi = {
     };
   },
 
-  // Creates a pending link; verification is a separate, explicit official action.
-  async linkGuardianToResident({ residentId, guardianId, relationship }) {
-    const current = await this.listResidentGuardianLinks(residentId);
-    const existing = current.links.find((link) => link.guardianId === guardianId && ['pending', 'verified'].includes(link.status));
-    if (existing) return { linkId: existing.id, status: existing.status, existing: true };
-    try {
-      const linkId = await rpc('create_guardian_link', {
-        p_resident_id: residentId, p_guardian_profile_id: guardianId, p_relationship: relationship,
-      });
-      return { linkId, status: 'pending', existing: false };
-    } catch (error) {
-      // The database's unique current-link constraint remains authoritative.
-      // Resolve the race by re-reading the link instead of showing SQL errors.
-      if (error.code === '23505' || /one_currentguardian_link/i.test(error.message || '')) {
-        const refreshed = await this.listResidentGuardianLinks(residentId);
-        const linked = refreshed.links.find((link) => link.guardianId === guardianId && ['pending', 'verified'].includes(link.status));
-        if (linked) return { linkId: linked.id, status: linked.status, existing: true };
-        const duplicate = new Error('A current relationship with this guardian already exists. Refresh this resident’s profile and review the relationship there.');
-        duplicate.code = 'GUARDIAN_LINK_EXISTS';
-        throw duplicate;
-      }
-      throw error;
-    }
+  // The official's explicit confirmation is recorded as approval in one
+  // audited transaction. Historical pending links are approved in place.
+  async approveGuardianRelationship({ residentId, guardianId, relationship, context = 'linking' }) {
+    if (!residentId || !guardianId || !relationship) throw new Error('Choose a guardian and relationship before confirming.');
+    const result = await optionalRpc('approve_guardian_relationship', {
+      p_resident_id: residentId,
+      p_guardian_profile_id: guardianId,
+      p_relationship: relationship,
+      p_context: context,
+    });
+    if (result.unavailable) throw pendingError('Approving a guardian relationship');
+    return { linkId: result.data, status: 'verified' };
   },
 
-  async verifyGuardianLink(linkId, reason) {
-    if (!linkId) throw new Error('Choose a guardian relationship to verify.');
-    if (!reason || !reason.trim()) throw new Error('Record how the guardian’s identity and relationship were checked.');
-    return rpc('review_guardian_link', { p_link_id: linkId, p_decision: 'verified', p_reason: reason.trim() });
+  async linkGuardianToResident({ residentId, guardianId, relationship }) {
+    return this.approveGuardianRelationship({ residentId, guardianId, relationship, context: 'linking' });
+  },
+
+  async unlinkGuardianRelationship(linkId, reason) {
+    if (!linkId || !reason?.trim()) throw new Error('A relationship and reason are required to unlink a guardian.');
+    return rpc('review_guardian_link', { p_link_id: linkId, p_decision: 'revoked', p_reason: reason.trim() });
+  },
+
+  async resendGuardianInvitation(profileId) {
+    if (!profileId) throw new Error('Choose a guardian account to resend its invitation.');
+    const { data, error } = await supabase.functions.invoke('resend-guardian-invitation', { body: { profileId } });
+    await functionFailure(error);
+    return { authAccepted: data?.data?.resent === true };
   },
 
   // Email-confirmed status per profile, when the backend provides it.
@@ -613,8 +900,25 @@ export const supabaseApi = {
     return { id: data?.data?.cardId, publicUrl: publicScanUrl, publicScanUrl };
   },
 
+  // Registration order: create the resident, store and verify the photo,
+  // then link the guardian. If the photo step fails the error carries the
+  // resident id so the screen can retry the photo on the same record (no
+  // duplicate) and the guardian is not linked to an incomplete registration.
+  // A QR card is only issued after this resolves, and the backend refuses
+  // one without a stored photo.
   async enrollResident(input) {
-    const residentId = await rpc('create_resident_with_birth_date', {
+    if (!input.photo) {
+      const required = new Error(RESIDENT_PHOTO_REQUIRED_MESSAGE);
+      required.code = RESIDENT_PHOTO_REQUIRED;
+      throw required;
+    }
+    if (!input.photoConsent?.authorityConfirmed || !['resident', 'authorized_representative'].includes(input.photoConsent.source)
+      || !['in_person_verbal', 'written_consent'].includes(input.photoConsent.method)) {
+      const required = new Error(RESIDENT_PHOTO_CONSENT_REQUIRED_MESSAGE);
+      required.code = RESIDENT_PHOTO_CONSENT_REQUIRED;
+      throw required;
+    }
+    const residentId = input.existingResidentId || await rpc('create_resident_with_birth_date', {
       p_full_name: input.fullName,
       p_phone: input.phone || null,
       p_address: input.homeAddress || null,
@@ -625,57 +929,92 @@ export const supabaseApi = {
       p_disclosure_reference: null,
       p_date_of_birth: input.dateOfBirth || null,
     });
+    let photoUrl;
+    try {
+      ({ photo_url: photoUrl } = await this.setResidentPhoto(residentId, input.photo, input.photoConsent));
+    } catch (photoError) {
+      photoError.photoCode = photoError.code;
+      photoError.code = RESIDENT_PHOTO_UPLOAD_FAILED;
+      photoError.residentId = residentId;
+      photoError.residentName = input.fullName;
+      throw photoError;
+    }
+    try {
+      const linked = await this.linkEnrollmentGuardian(residentId, input);
+      return { ...linked, photo_url: photoUrl };
+    } catch (guardianError) {
+      // The photo is stored; the screen issues the QR card without uploading again.
+      guardianError.photoUrl = photoUrl;
+      throw guardianError;
+    }
+  },
+
+  async linkEnrollmentGuardian(residentId, input) {
     try {
       if (input.guardianId) {
-        // The link starts pending and grants no access. Verifying it is a
-        // separate official action (resident profile) with its own reason.
-        await rpc('create_guardian_link', {
-          p_resident_id: residentId,
-          p_guardian_profile_id: input.guardianId,
-          p_relationship: input.relationship || 'Guardian',
+        if (input.relationshipApproved !== true) throw new Error('Confirm the guardian relationship before saving.');
+        await this.approveGuardianRelationship({
+          residentId, guardianId: input.guardianId,
+          relationship: input.relationship || 'Guardian', context: 'registration',
         });
+        return {
+          id: residentId, full_name: input.fullName, resident_category: input.residentType || null,
+          guardianName: input.guardianName || null, relationship: input.relationship || 'Guardian',
+          guardianRelationshipStatus: 'verified', guardianAccountState: 'existing',
+        };
       }
       if (input.newGuardian) {
         // Email only: phone sign-in is not configured, so a phone-only
         // guardian could never sign in.
-        if (!input.newGuardian.email) throw new Error('The resident was created, but a guardian invitation needs an email address.');
-        // Invite without wardIds and create the pending link here, so the
-        // relationship appears in list_resident_guardian_links for review.
+        if (!input.newGuardian.email) throw new Error('The care recipient was registered, but a guardian invitation needs an email address.');
+        if (input.relationshipApproved !== true) throw new Error('Confirm the guardian relationship before saving.');
+        // The backend records approval with the invitation. Account activation
+        // and confirmed email remain independent access requirements.
         const { data, error } = await supabase.functions.invoke('invite-account', {
           body: {
             email: input.newGuardian.email,
             fullName: input.newGuardian.fullName,
             phone: input.newGuardian.phone || null,
             role: 'guardian',
+            wardIds: [residentId],
+            relationship: input.newGuardian.relation || 'Guardian',
+            relationshipApproved: true,
           },
         });
         if (error) {
           const detailed = await functionFailure(error).catch((reason) => reason);
           detailed.code = detailed.code || 'GUARDIAN_INVITATION_FAILED';
-          detailed.message = `Resident created, but the guardian invitation could not be sent: ${detailed.message}`;
+          detailed.message = `Care recipient registered, but the guardian invitation could not be sent: ${detailed.message}`;
+          if (detailed.code === 'INVITATION_DELIVERY_FAILED') {
+            detailed.guardianRelationshipStatus = 'verified';
+            detailed.guardianInvitationStatus = 'not_accepted';
+            detailed.guardianName = input.newGuardian.fullName;
+            detailed.relationship = input.newGuardian.relation || 'Guardian';
+          }
           throw detailed;
         }
         const guardianId = data?.data?.profileId;
         if (!guardianId) throw new Error('The guardian invitation did not return an account.');
-        // Invitation, email confirmation, account activation and relationship
-        // verification are separate gates; sending the invitation verifies nothing.
-        await rpc('create_guardian_link', {
-          p_resident_id: residentId,
-          p_guardian_profile_id: guardianId,
-          p_relationship: input.newGuardian.relation || 'Guardian',
-        });
+        return {
+          id: residentId, full_name: input.fullName, resident_category: input.residentType || null,
+          guardianId, guardianName: input.newGuardian.fullName, relationship: input.newGuardian.relation || 'Guardian',
+          guardianRelationshipStatus: 'verified',
+          guardianInvitationStatus: data?.data?.invitationSent === true ? 'auth_accepted' : 'not_sent',
+        };
       }
     } catch (guardianError) {
       // The resident already exists; let the screen continue with it.
       guardianError.residentId = residentId;
       guardianError.residentName = input.fullName;
       if (!/^Resident created/.test(guardianError.message || '')) {
-        guardianError.message = `Resident created, but the guardian could not be linked: ${guardianError.message}`;
+        guardianError.message = `Care recipient registered, but the guardian could not be linked: ${guardianError.message}`;
       }
       throw guardianError;
     }
-    return { id: residentId, full_name: input.fullName, resident_category: input.residentType || null };
+    return { id: residentId, full_name: input.fullName, resident_category: input.residentType || null,
+      guardianRelationshipStatus: 'none' };
   },
+
 
   // Partial update only. The older full-row RPC overwrote every column,
   // including fields this app never edits (assistance instructions and the
@@ -707,7 +1046,7 @@ export const supabaseApi = {
         phone,
         role,
         wardIds: input.residentIds || input.wardIds || [],
-        relationship: input.relationship || null,
+        ...(input.relationship ? { relationship: input.relationship } : {}),
         position: input.position || null,
         homeAddress: input.homeAddress || null,
       },
@@ -797,7 +1136,10 @@ export const supabaseApi = {
     const result = await savePhoto('profiles', profileId, image, 'set_profile_photo_path');
     return result;
   },
-  async setResidentPhoto(residentId, image) {
-    return savePhoto('residents', residentId, image, 'set_resident_photo_path');
+  async setResidentPhoto(residentId, image, consent) {
+    return savePhoto('residents', residentId, image, 'set_resident_photo_path', residentId, consent);
+  },
+  resetCache() {
+    profileCache = null;
   },
 };

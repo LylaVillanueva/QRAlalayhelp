@@ -447,3 +447,29 @@ enabled = true
 # formatted with uppercase keywords, indent 2, max width 180, trailing commas,
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
+
+# These public QR workflows accept a publishable key at the gateway, then
+# enforce capability ownership, Origin policy, and rate limits in the handler.
+[functions.public-qr-view]
+verify_jwt = false
+
+[functions.submit-assistance-request]
+verify_jwt = false
+
+[functions.public-assistance-status]
+verify_jwt = false
+
+[functions.cancel-assistance-request]
+verify_jwt = false
+
+# The location bearer-capability handler validates Origin and token scope.
+[functions.location-share]
+verify_jwt = false
+
+# The scheduled notification worker authenticates with NOTIFICATION_WORKER_SECRET
+# in its handler. It must remain callable without a user JWT.
+[functions.notification-worker]
+verify_jwt = false
+
+[functions.resolve-resident-qr]
+verify_jwt = true

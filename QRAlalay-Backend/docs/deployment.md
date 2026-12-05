@@ -1,71 +1,46 @@
-# Project B deployment
+# Project B deployment status
 
-Target: Project B `jmzpqfgbjigbxkuofaae` (CLI environment label: `production`). The live CLI ledger was checked on 2026-11-26: the first 12 repository migrations are recorded remotely, and only the three migrations below are pending. A CLI dry run against the explicit Project B ref listed exactly these three migrations. The earlier notes saying the ledger was empty, or that global default privileges create an unresolved client-grant issue, are superseded by that live catalog inspection. No hosted writes have been made for this release.
+Last verified: 2026-12-03. The active backend is Supabase Project B, `jmzpqfgbjigbxkuofaae`. Project A is not a deployment target.
 
-## Verified pending release
+## Database
 
-- `20261126002457_resident_patch_and_qr_reexport.sql`
-- `20261126010000_role_scoped_responder_history.sql`
-- `20261126011000_case_report_review_at_closure.sql`
-- Deploy updated `issue-qr-card` and new `export-qr-card`.
+- All 27 local migrations match the hosted Project B ledger, from `20261124171158` through `20261203160000`.
+- The two release migrations `20261203140804_responder_case_report_details.sql` and `20261203160000_public_contacts_and_profile_notifications.sql` were applied after the isolated test run passed.
+- The final dry run listed exactly those two migrations. Deployment used `--skip-vault`; no database secrets were updated.
+- GitHub Actions run [47058945224](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47058945224) applied all 27 migrations to a disposable local Supabase stack and passed all 15 database suites (429 pgTAP assertions) and all Edge Function tests. No hosted production data was used by the test run.
 
-The currently deployed `issue-qr-card` is the older v1 and calls the legacy RPC. The local updated function calls `issue_qr_card_secure`; the pending QR migration revokes the legacy issue RPC. Apply the migration and deploy both QR functions in one maintenance window. Pause QR issuance during the short gap between database apply and successful activation of the updated issue function. Do not call issue to re-export an existing card.
+Before any future migration, inspect the remote ledger and run a dry run against the explicit Project B ref. Abort if the planned list contains anything unreviewed. Use forward migrations; never reset Project B, edit an applied migration, or use `migration repair` to bypass a mismatch. Skip Vault updates when only applying SQL migrations.
 
-## Read-only verification commands
+## Edge Functions and secrets
 
-Run from `QRAlalay-Backend/`:
+The hosted project has 11 active functions. The current QR functions are `issue-qr-card` v3 and `export-qr-card` v1, both with JWT verification enabled. The notification worker is v3 and intentionally has `verify_jwt=false`; its handler requires the existing `NOTIFICATION_WORKER_SECRET` header. The other public capability endpoints also keep JWT verification disabled and enforce their own capability, origin, and rate-limit checks.
 
-```sh
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase migration list --remote=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase db push --dry-run --remote=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase functions list --project-ref=jmzpqfgbjigbxkuofaae
-```
+The live secret-name checks confirmed `QR_CARD_ENCRYPTION_KEY_V1` and `NOTIFICATION_WORKER_SECRET` are present. Preserve their values. Do not generate, rotate, print, or commit either secret. The QR key is required to re-export cards with retained encrypted token material. `EXPO_ACCESS_TOKEN` is optional for the current Expo Push flow; it is not configured. Secret values must only be handled in Supabase's secret store and the approved secure recovery manager.
 
-Recheck the target and exact three migration list immediately before an approved deployment. Do not run `migration repair`: the hosted ledger already matches the first 12 local versions.
-
-## Database tests before production
-
-Docker, local PostgreSQL, `psql`, `pg_prove`, and Deno are not installed in this environment. The three pending database test suites have therefore not been executed. Do not run them against Project B production. After approval, use a no-data Preview Branch (omit `--with-data`) as the isolated PostgreSQL environment. Confirm the branch region/size and current branch schema/ledger before proceeding. The tests use synthetic rows and transactional rollback; stop if their fixtures require production data.
+Deploy only a reviewed function by name. For the worker, preserve secret-header authorization and `verify_jwt=false`:
 
 ```sh
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase branches create qralalay-release-check --remote=jmzpqfgbjigbxkuofaae --region ap-southeast-1 --size small
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase branches list --project-ref=jmzpqfgbjigbxkuofaae
+supabase functions deploy notification-worker \
+  --remote=jmzpqfgbjigbxkuofaae \
+  --no-verify-jwt --use-api --yes
 ```
 
-Use the preview branch ref returned by `branches list` below as `<BRANCH_REF>`. Verify it belongs to Project B, is data-less, and has the expected first-12 migration baseline. Then:
+Do not use `--prune` or deploy all functions as part of a targeted release.
 
-```sh
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase db push --remote=<BRANCH_REF>
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase test db --remote=<BRANCH_REF> supabase/tests/database/20261126_resident_patch_qr_export.test.sql supabase/tests/database/20261126_responder_history_scope.test.sql supabase/tests/database/20261125_workflow_security.test.sql
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase branches delete <BRANCH_REF> --remote=jmzpqfgbjigbxkuofaae
-```
+## Notifications and scheduling
 
-The test command may enable pgTAP and writes test fixtures on the branch. Delete the isolated branch after collecting results. Do not continue to production if branch creation, baseline verification, or any test fails. This avoids Docker and never runs destructive suites on production. Supabase documents Preview Branches as isolated environments with production data excluded by default; the CLI supports `test db --remote` for remote test targets ([branching](https://supabase.com/docs/guides/deployment/branching), [database testing](https://supabase.com/docs/guides/database/testing)).
+The updated `notification-worker` v3 is deployed. Its tests cover batched Expo delivery, tickets, receipts, retries, and invalid-token cleanup. The GitHub schedule is defined in `.github/workflows/notification-worker.yml` to run every five minutes with serialized execution and no GitHub token permissions. It is not active until that workflow is on the repository's default branch and the repository Actions secret `NOTIFICATION_WORKER_SECRET` is set to the existing Project B value. Copy it securely from Supabase; do not paste it into chat or a file. The workflow calls Project B only.
 
-## Consolidated production deployment — requires explicit approval
+Location-share cleanup is a separate existing database cron job. Do not duplicate it with the notification schedule. Push is supplementary and is not a guaranteed emergency channel. Real push delivery still requires the existing EAS project to have its Android FCM v1 credential and the matching `google-services.json` build configuration.
 
-The live secret-name check found `QR_CARD_ENCRYPTION_KEY_V1` absent. Existing Project B secrets must be preserved. After isolated tests pass, generate a single 32-byte Base64 key only once, store it in an approved secret manager, and set that exact name. Never print, commit, rotate, or regenerate it if it has since been configured. Do not copy the key into the app or website. Losing this versioned key prevents re-export of cards encrypted with it.
+## Authentication email templates
 
-Prepare a permission-restricted temporary env file that contains only `QR_CARD_ENCRYPTION_KEY_V1=<generated Base64 key>`; generate the key directly into that file without echoing it to the terminal or shell history. The installed CLI supports `--env-file`. Keep the file out of the repository and remove it after confirming the secret name was set.
+The repository's reviewed invitation and OTP templates are in `supabase/templates/` and `docs/design/email-templates/`. The invitation template uses `{{ .ConfirmationURL }}`; the sign-in code template uses `{{ .Token }}` so sign-in remains OTP-based.
 
-With QR issuance paused and approval covering the secret update, exact migrations, and two function deployments:
+The hosted templates have not yet been synchronized. Do not use `supabase config push`: its full configuration diff included unrelated Auth and SMTP settings. Update only the invitation and magic-link template subject/content fields through Supabase Dashboard → Authentication → Email Templates, or the [partial Auth configuration Management API](https://supabase.com/docs/reference/api/v1-update-auth-service-config). Preserve SMTP, sender identity, email confirmations, redirects, and rate limits. Verify delivery only with an authorized designated test inbox; a successful template save is not delivery evidence.
 
-```sh
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase secrets set --env-file=/private/tmp/qralalay-project-b-secrets.env --project-ref=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase db push --remote=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase functions deploy issue-qr-card --use-api --remote=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase functions deploy export-qr-card --use-api --remote=jmzpqfgbjigbxkuofaae
-SUPABASE_TELEMETRY_DISABLED=1 ./node_modules/.bin/supabase functions list --project-ref=jmzpqfgbjigbxkuofaae
-```
+## Backup and recovery
 
-Keep JWT verification enabled. Do not deploy all functions, use `--prune`, or run `migration repair`. Recheck the secret by name only; never display values.
+A fresh custom-format Project B dump was saved outside Git and cloud-synchronized folders before the two migrations. The file is mode 600 in a mode-700 backup directory; its SHA-256 sidecar matches and `pg_restore --list` validated 1,150 archive entries. This validates archive readability, not a restore rehearsal. Keep the dump and checksum together and never restore an older dump over live Project B. Rehearse recovery only in an isolated database.
 
-## Notifications and acceptance
-
-Project B has `NOTIFICATION_WORKER_SECRET`, but this review found no `pg_cron`/`pg_net` extension or database cron schedule. No external scheduler was verifiable. The worker is deployed with `verify_jwt=false` and authenticates its secret header. `EXPO_ACCESS_TOKEN` is absent and optional for the Expo push integration; without provider configuration and device receipt checks, do not claim push delivery is operational. Before release, decide the approved external scheduler and configure it to call `notification-worker` using the existing worker secret, or explicitly accept a manually invoked worker. Do not rotate the worker secret as part of this release.
-
-After deployment, verify resident partial editing, QR status/export, public QR scan, responder case-history isolation, and report review during closure. Existing QR cards without retained encrypted token material return HTTP 409 `QR_EXPORT_UNAVAILABLE`; preserve their printed cards or deliberately issue a replacement under normal authorization.
-
-## Recovery
-
-Capture a pre-deployment schema/database backup using the project's approved backup process and retain the successful CLI output. If branch tests fail, delete the branch and make no production changes. If the secret cannot be set, stop before DB migration. If migration succeeds but either function deployment fails, keep QR issuance paused and retry the updated function deployment; do not restore the old function because its legacy RPC is revoked. Use a forward corrective migration if a schema defect is found; never delete migration history or drop encrypted token data as a rollback shortcut. Preserve the key and all existing secrets.
+The source release candidate is also protected in a local Git bundle outside Git and cloud-synchronized folders. Preserve both recovery copies before future production changes.

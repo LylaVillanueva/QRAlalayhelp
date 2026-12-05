@@ -1,27 +1,37 @@
 # Supabase migration state
 
-Verified against Project B `jmzpqfgbjigbxkuofaae` on 2026-11-26 with the authenticated Supabase CLI. The remote migration ledger contains the first 12 local versions, from `20261124171158` through `20261125138000`. All 12 match local migration files. No migration repair is needed. The remote dry run lists exactly these three local pending migrations:
+## Project B ledger before the 2026-12-04 Activity Log release
 
-- `20261126002457_resident_patch_and_qr_reexport.sql`
-- `20261126010000_role_scoped_responder_history.sql`
-- `20261126011000_case_report_review_at_closure.sql`
+Read-only verification of Supabase Project B (`jmzpqfgbjigbxkuofaae`) on 2026-12-04 found **29 applied migrations**, from `20261124171158_qralalay_foundation` through `20261203190000_record_resident_photo_consent`. The remote ledger is the deployment source of truth; local files alone do not mean a migration is deployed.
 
-The earlier audit notes claiming an empty migration ledger and an unresolved global default-privilege exposure are stale snapshots and are superseded by the live CLI/catalog checks above. Do not apply the foundation migration again or repair migration history.
+The two photo migrations were applied after an explicit dry run listed exactly those files:
 
-## Current security catalog findings
+1. `20261203180000_require_resident_photo.sql`
+2. `20261203190000_record_resident_photo_consent.sql`
 
-- `public` has `USAGE` for `anon`, `authenticated`, and `service_role`, with no client `CREATE` privilege.
-- `qralalay` is not usable by `anon` or `authenticated`; `service_role` has `USAGE`. No client role has schema `CREATE`.
-- All 19 checked application tables/partitions have RLS enabled. `anon` and `authenticated` have no direct table CRUD grants. Expected server-only table permissions remain limited to `service_role`; internal tables use privileged server-side functions.
-- No global default ACL rows were present. Existing `public` and platform schema defaults are scoped to those schemas; there is no `qralalay` schema default ACL grant to clients. This does not establish a general policy for future objects: continue explicit grants/revokes and inspect new function ACLs in migrations.
-- Application RPC execution grants are role-scoped; no public application RPC was found executable by `anon`. The only anon-executable routine is platform event trigger `public.rls_auto_enable()`, owned by `postgres`, with `search_path=pg_catalog`; it is registered for DDL events and is not an app RPC. No corrective ACL migration is indicated by this finding.
+The post-deployment ledger check confirms all 29 local migrations are applied. The command used `--skip-vault`; it did not update Vault secrets, custom roles, seed data, or any other hosted configuration. Do not alter or reapply any applied migration. Use forward migrations only.
 
-These checks do not assert that every business workflow has passed live acceptance. New SQL in the three pending migrations remains untested until the isolated branch test step in [deployment](../../docs/deployment.md).
+## Resident photo requirements
 
-## Targeted pending migration scope
+- `20261203180000` checks that an active resident's photo path resolves to a non-empty supported image object in the private `profile-photos` bucket before resident edits or QR issuance. It leaves existing QR cards unchanged and permits removal for archived residents.
+- `20261203190000` records an operator attestation before a resident photo upload. The append-only record identifies the resident and planned private path, consent source, confirmation method, notice version, recording official, and server timestamp; it adds an audit event. The RPC is scoped by the active profile, barangay, and existing photo authorization. Direct client table access is revoked.
+- The consent record documents the operator's confirmation; it is not independent evidence, does not establish legal validity, and does not assign a personal information controller.
+- The public QR response does not include resident photos. The existing privacy-request photo removal path for archived residents remains available.
 
-- `20261126002457`: partial resident editing, encrypted QR token storage, secure initial issuance/re-export reads, audit behavior, and legacy issue RPC revocation.
-- `20261126010000`: role-scoped responder resident/case history, including denial for responders without assignment and role changes.
-- `20261126011000`: official case closure reviews the selected report and records its audit in the same transaction.
+## Final refinement and Activity Log deployment (2026-12-04)
 
-The current hosted `issue-qr-card` still calls the legacy issue RPC. Deploy the updated `issue-qr-card` and new `export-qr-card` with the QR migration in one approved maintenance window. Exact commands, isolated test preparation, notification findings, and recovery steps are in [deployment](../../docs/deployment.md).
+Project B now has all **30** local migrations applied through `20261204090000_paginated_audit_history_and_escalation_log.sql`. Before applying it, the remote ledger showed 29 migrations through `20261203190000`; the CLI dry run listed only this one migration. A fresh custom-format database archive was stored outside Git and cloud-synchronized folders, mode 600, and `pg_restore --list` validated its archive entries. Archive validation was not a full restore test.
+
+GitHub Actions run [47199001792](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47199001792) replayed all 30 migrations in an isolated Supabase stack and passed all **17 database suites (494 pgTAP assertions)** plus all **17 Edge Function tests**. No hosted resident data was used.
+
+Hosted post-deployment checks confirmed the RPC is `SECURITY DEFINER` with an empty `search_path`; only `authenticated` may execute it, while `anon` may not. The active-official role check and barangay scoping passed in isolated tests. The escalation trigger is not directly executable by `anon` or `authenticated`; it attributes only same-barangay officials/responders and leaves other roles/system changes without a staff actor.
+
+## Earlier isolated release test workflow
+
+GitHub Actions run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47160244085) applied all **29 migrations** to a disposable Supabase stack and passed all **16 database suites (461 pgTAP assertions)** and **17 Edge Function tests**. The workflow uses no hosted Supabase credentials or production resident data.
+
+The workflow temporarily delays the Barangay label migration until it seeds its required fictional baseline. That baseline is created only in the disposable test database. Do not copy production data into this test environment.
+
+## Location lifecycle and evidence change under review
+
+The release-candidate source now contains an additional local migration, `20261204110000_location_lifecycle_history_evidence.sql`, plus a focused 60-assertion pgTAP suite. This local migration is **not applied to Project B**. Project B remains at the 30-migration ledger recorded above until the migration is tested, reviewed, and separately approved for deployment. It does not backfill old coordinates or enable the historical retention policy.

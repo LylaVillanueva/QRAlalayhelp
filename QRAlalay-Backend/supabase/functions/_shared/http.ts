@@ -101,6 +101,13 @@ async function rpc(functionName: string, args: Record<string, unknown>, key: str
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const code = payload?.code;
+    // Database rules whose reason the official must see to fix it.
+    if (code === "22023" && payload?.message === "Resident photo required") {
+      throw new HttpError(400, "RESIDENT_PHOTO_REQUIRED", "Please add a resident photo to continue.");
+    }
+    if (code === "22023" && payload?.message === "Resident photo not stored") {
+      throw new HttpError(400, "RESIDENT_PHOTO_NOT_STORED", "The photo did not finish uploading. Please try again.");
+    }
     const status = code === "P0002" ? 404 : code === "42501" ? 403 : ["22023", "23514"].includes(code) ? 400 : ["23505", "40001"].includes(code) ? 409 : 500;
     throw new HttpError(status, status === 500 ? "DATABASE_ERROR" : code, status === 500 ? "The request could not be completed." : "The request was rejected.");
   }

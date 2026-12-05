@@ -66,11 +66,19 @@ export const LEGAL_PAGES = {
       },
       {
         heading: 'What we collect when you request assistance',
-        body: 'The note and landmark you type; your device’s location, once, only if you choose to share it and your browser allows it; the time of the request; and a protected (hashed) form of your network address used to limit misuse. You do not create an account and the form does not ask for your name.',
+        body: 'The note and landmark you type; the time of the request; and a protected (hashed) form of your network address used to limit misuse. Location is collected in three separate ways, each only with your choice. (1) One-time location: if you tap “Use my current location”, your device takes a single reading that is sent with your request. Authorized barangay officials, assigned responders and verified linked guardians can see it for up to 30 minutes; it is deleted when that 30-minute session ends, when you cancel, or when the case closes. Sending a request never starts live sharing. (2) Live location: only if you separately choose “Share live location” and confirm, your device sends updates at most once every 15 seconds while the page is open. It stops when you stop it, when you leave or hide the page (you must choose Resume to continue), when the request is cancelled, when the case closes, or when the 30-minute session ends. After live sharing stops, the last point is kept only if you separately agreed, and only until the original 30-minute session ends. (3) Historical location retention: keeping a record of past points beyond the session is not enabled. If it is approved later, it will require its own separate consent, and its purpose, duration and access will be explained first. Privacy questions or requests can be sent to the contact below. Notes, landmarks, and case audit records follow the case retention period, which remains under review. You do not create an account and the form does not ask for your name.',
       },
       {
         heading: 'Who can see it',
         body: 'Access is restricted by the backend to authorized accounts and the responder assigned to a request, according to their role and the system’s authorization rules. Information is not used for advertising or sold.',
+      },
+      {
+        heading: 'Private photos',
+        body: 'Care Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Care Recipient: the Care Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
+      },
+      {
+        heading: 'Map and address services',
+        body: 'The mobile case map uses MapLibre with OpenFreeMap map tiles. The map provider receives the map area and coordinates needed to display the map; QRAlalay does not send resident names, QR credentials, or assistance-request credentials to the tile provider. Opening Get Directions launches an external Google Maps URL with the selected coordinates, so Google Maps receives those coordinates. The device platform’s reverse-geocoding service may receive coordinates to return a nearby address; QRAlalay displays that result locally and does not store it. A map pin may be approximate and does not establish the resident’s exact location.',
       },
       {
         heading: 'Your browser',

@@ -10,11 +10,38 @@ export function AppDataProvider({ children, session }) {
   const account = session?.user;
 
   const [data, setData] = useState(EMPTY);
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(Boolean(account));
   const [error, setError] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const generation = useRef(0);
   const inFlight = useRef(null);
+  const notificationRows = useRef([]);
+  const notificationGeneration = useRef(0);
+  const activeNotificationAccountId = useRef(account?.id ?? null);
+  activeNotificationAccountId.current = account?.id ?? null;
+
+  const refreshNotifications = useCallback(async () => {
+    const accountId = account?.id ?? null;
+    const current = notificationGeneration.current;
+    if (!accountId || typeof api.listMyNotifications !== 'function') {
+      notificationRows.current = [];
+      setNotifications([]);
+      return [];
+    }
+    try {
+      const rows = await api.listMyNotifications(100);
+      if (current !== notificationGeneration.current || activeNotificationAccountId.current !== accountId) return [];
+      const next = Array.isArray(rows) ? rows : [];
+      notificationRows.current = next;
+      setNotifications(next);
+      return next;
+    } catch {
+      // The database inbox remains authoritative; a failed refresh should not
+      // prevent a signed-in user from opening the rest of the application.
+      return notificationRows.current;
+    }
+  }, [account?.id]);
 
   const refresh = useCallback(() => {
     if (!account) return Promise.resolve();
@@ -26,6 +53,7 @@ export function AppDataProvider({ children, session }) {
         const next = await loadAppData(api, account);
         if (current !== generation.current) return;
         setData(next);
+        await refreshNotifications();
         setError(null);
         setHasLoaded(true);
       } catch (err) {
@@ -41,12 +69,15 @@ export function AppDataProvider({ children, session }) {
     inFlight.current = task;
     task.finally(() => { if (inFlight.current === task) inFlight.current = null; });
     return task;
-  }, [account]);
+  }, [account, refreshNotifications]);
 
   useEffect(() => {
     generation.current += 1;
+    notificationGeneration.current += 1;
     inFlight.current = null;
     setData(EMPTY);
+    notificationRows.current = [];
+    setNotifications([]);
     setHasLoaded(false);
     setLoading(Boolean(account));
     setError(null);
@@ -81,9 +112,15 @@ export function AppDataProvider({ children, session }) {
   };
 
   const addUser = (user) => mutate(() => createAccount(api, user));
+  const getCaseReports = useCallback((caseId) => api.getCaseReports(caseId), []);
+  const markNotificationRead = useCallback(async (notificationId) => {
+    const result = await api.markMyNotificationRead(notificationId);
+    await refreshNotifications();
+    return result;
+  }, [refreshNotifications]);
 
   return (
-    <AppDataContext.Provider value={{ ...data, account, loading, error, hasLoaded, refresh, addUser,
+    <AppDataContext.Provider value={{ ...data, notifications, account, loading, error, hasLoaded, refresh, refreshNotifications, markNotificationRead, addUser, getCaseReports,
       // Sign-in email is not editable here: another user's email can only be
       // changed through that user's own verified Auth flow.
       updateUser: (user) => mutate(() => api.updateAccount(user.id, {
@@ -105,7 +142,7 @@ export function AppDataProvider({ children, session }) {
       markGuardianUnreachable: (id, reason) => mutate(() => api.markGuardianUnreachable(id, reason)),
       markResponderUnreachable: (id, reason) => mutate(() => api.markResponderUnreachable(id, reason)),
       // image: base64 JPEG from lib/photos.js, or null to remove the photo.
-      setResidentPhoto: (id, image) => mutate(() => api.setResidentPhoto(id, image)),
+      setResidentPhoto: (id, image, consent) => mutate(() => api.setResidentPhoto(id, image, consent)),
       setAccountPhoto: (id, image) => mutate(() => (id === account?.id ? api.setMyPhoto(image) : api.setAccountPhoto(id, image))),
       saveBarangayContact: (contact) => mutate(() => api.saveBarangayContact(contact)),
       verifyBarangayContact: (id, confirmed) => mutate(() => api.verifyBarangayContact(id, confirmed)),

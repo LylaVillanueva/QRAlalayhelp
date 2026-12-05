@@ -30,8 +30,11 @@ import ResponderConfirmationScreen from '../screens/responder/ConfirmationScreen
 import ResponderAlertDetails from '../screens/responder/AlertDetails';
 import ResponderIncidentScreen from '../screens/responder/IncidentScreen';
 import ResponderIncidentReportScreen from '../screens/responder/IncidentReportScreen';
+import ResponderSubmittedIncidentReportScreen from '../screens/responder/SubmittedIncidentReportScreen';
 import LegalScreen from "../screens/shared/LegalScreen";
 import AccessibilityOptionsScreen from "../screens/shared/AccessibilityOptionsScreen";
+import QrScanResultScreen from '../screens/shared/QrScanResultScreen';
+import NotificationInboxScreen from '../screens/shared/NotificationInboxScreen';
 
 export const roleScreens = {
   barangay_official: {
@@ -40,6 +43,7 @@ export const roleScreens = {
   AlertScreen: AdminAlertScreen,
   SettingsScreen: AdminSettingsScreen,
   ScannerScreen: AdminScannerScreen,
+  QrScanResult: QrScanResultScreen,
   EnrollNewResident: AdminEnrollNewResident,
   EditResidentInfo: AdminEditResidentInfo,
   ProfileScreen: AdminProfileScreen,
@@ -51,6 +55,7 @@ export const roleScreens = {
   UserDetails: AdminUserDetails,
   Legal: LegalScreen,
   AccessibilityOptions: AccessibilityOptionsScreen,
+  NotificationInbox: NotificationInboxScreen,
   },
   guardian: {
   Home: GuardianHomeScreen,
@@ -58,23 +63,28 @@ export const roleScreens = {
   AlertScreen: GuardianAlertScreen,
   SettingsScreen: GuardianSettingsScreen,
   ScannerScreen: GuardianScannerScreen,
+  QrScanResult: QrScanResultScreen,
   ProfileScreen: GuardianProfileScreen,
   ConfirmationScreen: GuardianConfirmationScreen,
   AlertDetails: GuardianAlertDetails,
   EmergencyHelp: GuardianEmergencyHelpScreen,
   Legal: LegalScreen,
   AccessibilityOptions: AccessibilityOptionsScreen,
+  NotificationInbox: NotificationInboxScreen,
   },
   barangay_responder: {
   Home: ResponderHomeScreen,
   AlertScreen: ResponderAlertScreen,
   SettingsScreen: ResponderSettingsScreen,
   ScannerScreen: ResponderScannerScreen,
+  QrScanResult: QrScanResultScreen,
   ProfileScreen: ResponderProfileScreen,
   ConfirmationScreen: ResponderConfirmationScreen,
   AlertDetails: ResponderAlertDetails,
   IncidentScreen: ResponderIncidentScreen,
   IncidentReportScreen: ResponderIncidentReportScreen,
+  SubmittedIncidentReportScreen: ResponderSubmittedIncidentReportScreen,
+  NotificationInbox: NotificationInboxScreen,
   Legal: LegalScreen,
   AccessibilityOptions: AccessibilityOptionsScreen,
   },

@@ -1,201 +1,130 @@
-import { alertLayout, colors, typography, spacing } from '../../constants/theme';
+import { colors, typography, spacing, font, radius } from '../../constants/theme';
 import Avatar from "../../components/Avatar";
-import { alertStageLabel } from '../../utils/models';
+import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import ScreenState from '../../components/ScreenState';
 import React, { useState } from 'react';
-import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Linking, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ObservationActions from "../../components/ObservationActions";
+import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
-import TabBar from "../../components/tabs/TabButtons";
-import { Divider } from "../../components/ui";
+import TabBar from "../../components/tabs/GuardianTabButtons";
+import CaseLocationCard from "../../components/CaseLocationCard";
+import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone, stageTone } from "../../components/CaseParts";
+import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAppData } from "../../contexts/AppDataContext";
 
 export default function AlertDetails({ route, navigation }) {
-  const { alerts, account } = useAppData();
+  const { t } = useAccessibilitySettings();
+  const { alerts, account, auditLogs = [] } = useAppData();
   const alert = alerts.find((item) => item.id === (route.params?.alertId || route.params?.incidentId));
 
-  if (!alert) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.content}>
-          <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-          <Text style={styles.heading1}>Request not found</Text>
-          <Text style={styles.subheading}>Return to the Assistance list and refresh.</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (!alert) return <ScreenState error={t('requestNotFound')} onBack={() => navigation.goBack()} />;
 
-  const statusLabel = alertStageLabel(alert.status);
-  const statusStyle = alert.status === 'closed' ? styles.closed : alert.status === 'pending' ? styles.pending : styles.danger;
+  const statusLabel = stageLabel(alert.status, t);
+  const timeline = buildCaseTimeline(alert, auditLogs, t);
+  const headline = alert.status === 'escalated' ? { tone: 'danger', icon: 'exclamation-triangle', title: t('stageEscalated'), body: alert.escalationReason || t('noteEscalated') }
+    : alert.hasDiscrepancy ? { tone: 'danger', icon: 'exclamation-triangle', title: t('disagreeTitle'), body: t('disagreeGuardianBody') }
+    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: t('timelineClosed'), body: alert.cancelledReason || alert.backendStatus === 'cancelled' ? t('noteCancelled') : null }
+    : null;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.back} onPress={() => navigation.goBack()}>‹ Back</Text>
-        
-        <View style={[styles.residentCard, styles.shadow]}>
-          <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
-          <View style={{ flex: 1, margin: 0 }}>
-            <Text style={styles.contextTitle}>{alert.residentName}</Text>
-            <Text style={styles.small}>Type: {alert.residentType}</Text>
-          </View>
-        </View>
-
-        <View style={styles.statusHeader}>
-          <Text style={[styles.statusPill, statusStyle]}>{statusLabel}</Text>
-          <Text style={styles.time}>{alert.scannedAt}</Text>
-        </View>
-        <View style={styles.divider} />
-      </View>
-
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('requestDetails')} onBack={() => navigation.goBack()} />
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.section}>Reported Location</Text>
-        <View style={styles.card}>
-          <View style={styles.iconRow}>
-            <FontAwesome5 name="map-marker-alt" size={18} color={colors.primary} />
-              <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.location}</Text>
-              {alert.liveLocationNote ? <Text style={styles.small}>{alert.liveLocationNote}</Text> : null}
-                <Text style={styles.small}>Location where the QR code was scanned</Text>
-              </View>
+        <View style={styles.summary}>
+          <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.residentPhoto} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.residentName} accessibilityRole="header">{alert.residentName}</Text>
+            <Text style={styles.small}>{residentTypeLabel(alert.residentType, t)} · {alert.scannedAt}</Text>
           </View>
-          {alert.mapLatitude != null && alert.mapLongitude != null && <TouchableOpacity style={styles.mapButton} onPress={async () => { if (alert.mapLatitude == null || alert.mapLongitude == null) { Alert.alert('Location unavailable', 'No location was shared with this request.'); return; } 
-          try { await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${alert.mapLatitude},${alert.mapLongitude}`); } catch { Alert.alert('Could not open map'); } }}><Text style={styles.mapText}>View Location</Text></TouchableOpacity>}
+          <Chip label={statusLabel} tone={stageTone(alert.status)} />
         </View>
-        
-        <Text style={styles.section}>Reported By</Text>
-        <View style={styles.card}><View style={styles.iconRow}>
-          <Image source={require("../../assets/profile.png")} style={styles.smallPhoto} />
-          <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{alert.scannedBy}</Text>
-            <Text style={styles.small}>Sent the request by scanning the resident's QR card</Text>
-          </View>
-        </View></View>
-        
-        <Text style={styles.section}>Bystander Note</Text>
-        <View style={styles.card}><Text style={styles.note}>{alert.bystanderNote || 'No note was submitted by the bystander.'}</Text></View>
-          
-        <Text style={styles.section}>Responder Assignment</Text>
-        <View style={styles.card}>
-          <View style={styles.iconRow}>
-            <Avatar uri={alert.responderPhotoUrl} name={alert.responderName} style={styles.smallPhoto} />
+
+        {headline ? (
+          <View style={[styles.headline, { backgroundColor: TONES[headline.tone].bg }]} accessibilityRole="alert">
+            <FontAwesome5 name={headline.icon} size={18} color={TONES[headline.tone].ink} solid />
             <View style={{ flex: 1 }}>
-              {alert.responderName ? (
-                <>
-                  <Text style={styles.cardTitle}>{alert.responderName}</Text>
-                  <Text style={styles.small}>Barangay Responder</Text>
-                  <Text style={styles.assigned}>Assigned</Text>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.cardTitle}>No responder assigned</Text>
-                  <Text style={styles.small}>This request is waiting for a responder.</Text>
-                </>
-              )}
+              <Text style={[styles.headlineTitle, { color: TONES[headline.tone].ink }]}>{headline.title}</Text>
+              {headline.body ? <Text style={styles.headlineBody}>{headline.body}</Text> : null}
             </View>
           </View>
-        </View>
+        ) : null}
 
-        <Text style={styles.section}>Safety Observations</Text>
-        <View style={styles.actionNotice}>
-          <FontAwesome5 name="user-check" size={15} color={colors.primary} style={{ marginHorizontal: 6 }} />
-          <Text style={styles.actionNoticeText}>As the guardian, report what you know about the resident. Your observation does not close the case; a barangay official reviews it.</Text>
-        </View>
-        {alert.hasDiscrepancy && (
-          <View style={styles.discrepancyCard}>
-            <FontAwesome5 name="exclamation-triangle" size={16} color={colors.alertInk} />
-            <View style={{ flex: 1, marginLeft: 9 }}>
-              <Text style={styles.escalationTitle}>Guardian and Responder Disagree</Text>
-              <Text style={styles.small}>One says Safe, the other says Not Safe. Verify directly before this alert closes.</Text>
-            </View>
-          </View>
-        )}
-        <View style={styles.confirmCard}>
-          <Confirmation label="Guardian" value={alert.guardianStatus} />
-          <Divider />
-          <Confirmation label="Responder" value={alert.responderName ? alert.responderStatus : 'Waiting'} />
-          {alert.status !== 'closed' && ['Safe', 'Not Safe'].map((decision) => (
-            <TouchableOpacity key={decision} style={styles.mapButton} accessibilityRole="button"
-              disabled={alert.guardianStatus === decision}
-              onPress={() => navigation.navigate('ConfirmationScreen', { status: decision, alertId: alert.id })}>
-              <Text style={styles.mapText}>{alert.guardianStatus === decision ? `${decision} reported` : `Report ${decision}`}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {alert.status !== 'closed' ? (
+          <Card style={styles.askCard}>
+            <Text style={styles.askTitle}>{alert.residentName ? t('isNameSafe', { name: alert.residentName.split(' ')[0] }) : t('reportSafety')}</Text>
+            <Text style={styles.small}>{t('guardianAnswerNote')}</Text>
+            <ObservationActions reported={alert.guardianStatus}>
+              <View style={styles.buttonRow}>
+                {['Safe', 'Not Safe'].map((decision) => (
+                  <ActionButton key={decision} style={{ flex: 1 }} disabled={alert.guardianStatus === decision}
+                    variant={decision === 'Safe' ? 'success' : 'dangerSoft'}
+                    label={alert.guardianStatus === decision ? t('observationRecorded', { status: observationLabel(decision, t) }) : decision === 'Safe' ? t('reportSafe') : t('reportNotSafe')}
+                    onPress={() => navigation.navigate('ConfirmationScreen', { status: decision, alertId: alert.id })} />
+                ))}
+              </View>
+            </ObservationActions>
+          </Card>
+        ) : null}
 
-        {alert.status === 'escalated' && <View style={styles.escalationCard}>
-          <FontAwesome5 name="exclamation-triangle" size={20} color={colors.alertInk} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={styles.escalationTitle}>Request Escalated</Text>
-            <Text style={styles.small}>{alert.escalationReason || 'Further response is required.'}</Text>
-          </View></View>}
-        
-        {alert.status === 'closed' && <View style={styles.closedCard}>
-          <FontAwesome5 name="check-circle" size={20} color={colors.successInk} />
-          <Text style={styles.closedText}>{alert.cancelledReason ? 'Cancelled by the bystander who raised it — likely a false alarm.' : 'This case is closed.'}</Text>
-        </View>}
+        <CaseLocationCard alert={alert} allowRequesterLocations={account?.role === 'guardian'} />
+
+        <Card style={styles.panel}>
+          <Collapsible title={t('peopleInvolved')} meta={2} first>
+            <PersonRow icon="user" title={t('qrRequester')} subtitle={t('requestedHelpByQr')} />
+            {alert.bystanderNote ? <Text style={styles.note}>“{alert.bystanderNote}”</Text> : null}
+            <PersonRow avatar={<Avatar uri={alert.responderPhotoUrl} name={alert.responderName} style={styles.smallPhoto} />}
+              title={alert.responderName || t('noResponderAssigned')} subtitle={alert.responderName ? t('roleResponder') : t('barangayAssigning')}
+              chip={alert.responderName ? <Chip label={alert.responderStatus === 'Waiting' ? t('assignedChip') : observationLabel(alert.responderStatus, t)}
+                tone={alert.responderStatus === 'Waiting' ? 'info' : observationTone(alert.responderStatus)} /> : null} />
+          </Collapsible>
+          {timeline.length ? (
+            <Collapsible title={t('activity')} meta={timeline.length}>
+              <Timeline items={timeline} />
+            </Collapsible>
+          ) : null}
+        </Card>
       </ScrollView>
       <TabBar />
     </SafeAreaView>
   );
 }
 
-function Confirmation({ label, value }) {
-  const safe = value === 'Safe'; const notSafe = value === 'Not Safe';
-  return <View style={styles.confirmRow}><Text style={styles.confirmLabel}>{label}</Text><Text style={[styles.confirmPill, safe ? styles.safe : notSafe ? styles.notSafe : styles.waiting]}>{value}</Text></View>;
+function PersonRow({ icon, avatar, title, subtitle, chip }) {
+  return <View style={styles.personRow} accessible accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}>
+    {avatar || <View style={styles.personIcon}><FontAwesome5 name={icon} size={15} color={colors.primary} solid /></View>}
+    <View style={{ flex: 1 }}>
+      <Text style={styles.personTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.small}>{subtitle}</Text> : null}
+    </View>
+    {chip || null}
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background }, 
-  content: { padding: spacing.screen, paddingBottom: 0 , paddingTop: 4 }, 
-  scrollContent: { padding: spacing.screen, paddingTop: 0, paddingBottom: 30 }, 
-  back: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.primary, marginBottom: 4, marginTop: 0, minHeight: 44, paddingVertical: 4},
-  residentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 12, backgroundColor: colors.primarySoft, padding: spacing.card, marginBottom: 16 },
-  residentPhoto: { width: 85, height: 100, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.border, marginRight: 11 },
-  small: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
-  contextTitle: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold' },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 8 }, 
-
-  statusHeader: { flexWrap: 'wrap', gap: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 , ...alertLayout.headerRow }, 
-  statusPill: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
-  danger: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-  pending: { color: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  closed: { color: colors.successInk, backgroundColor: colors.successSoft }, 
-  time: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular' }, 
-  section: { fontSize: typography.body, fontFamily: 'Poppins_600SemiBold', marginTop: 15, marginBottom: 7 }, 
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 , ...alertLayout.card }, 
-  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, smallPhoto: { width: 45, height: 45, borderRadius: 23, backgroundColor: colors.border }, 
-  cardTitle: { fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' }, 
-  note: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_400Regular', lineHeight: Math.ceil(typography.caption * 1.5) }, 
-  mapButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingVertical: 7, alignItems: 'center', marginTop: 10 }, 
-  mapText: { color: colors.primary, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
-  assigned: { color: colors.successInk, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginTop: 3 }, 
-  assignButton: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 10 }, 
-  assignText: { color: colors.primary, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
-
-  confirmCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, paddingVertical: 6, paddingBottom: 10, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 , ...alertLayout.card }, 
-  confirmRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 }, 
-  confirmLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium' }, 
-  confirmPill: { minWidth: 90, textAlign: 'center', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' }, 
-  waiting: { color: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  safe: { color: colors.successInk, backgroundColor: colors.successSoft }, 
-  notSafe: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-
-  actionNotice: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 10, padding: 11, marginBottom: 8 },
-  actionNoticeText: { flex: 1, marginLeft: 9, fontSize: typography.caption, lineHeight: Math.ceil(typography.caption * 1.5), fontFamily: 'Poppins_400Regular', color: colors.textSecondary, marginLeft: 12 },
-  escalationCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
-  escalationTitle: { fontSize: typography.detail, color: colors.alertInk, fontFamily: 'Poppins_600SemiBold' }, 
-  discrepancyCard: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: colors.alertBorder, backgroundColor: colors.alertSoft, borderRadius: 12, padding: 12, marginBottom: 8 }, 
-  unreachableButton: { borderWidth: 1, borderColor: colors.alertInk, backgroundColor: colors.alertSoft, borderRadius: 9, paddingVertical: 9, alignItems: 'center', marginTop: 12 }, 
-  unreachableText: { color: colors.alertInk, fontFamily: 'Poppins_600SemiBold', fontSize: typography.caption }, 
-  closedCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.successInk, backgroundColor: colors.successSoft, borderRadius: 12, padding: 13, marginTop: 15 }, 
-  closedText: { flex: 1, marginLeft: 10, color: colors.successInk, fontFamily: 'Poppins_500Medium', fontSize: typography.caption },
-
-  buttonWrap: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
-  button: { flex: 1, alignItems: 'center', borderRadius: 10, borderWidth: 1, paddingVertical: 10, minHeight: spacing.control, justifyContent: 'center' },
-  buttonSafe: { borderColor: colors.successInk, backgroundColor: colors.successSoft, marginRight: 6 },
-  buttonNotSafe: { borderColor: colors.alertInk, backgroundColor: colors.alertSoft, marginLeft: 6 },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { fontFamily: 'Poppins_500Medium', fontSize: typography.body },
-  safeText: { color: colors.successInk },
-  notSafeText: { color: colors.alertInk },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.screen },
+  heading1: { fontSize: typography.section, fontFamily: font.semibold, color: colors.textPrimary, marginBottom: 6 },
+  subheading: { fontSize: typography.detail, fontFamily: font.regular, color: colors.textSecondary },
+  scrollView: { flex: 1 },
+  scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30, gap: 12 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  residentPhoto: { width: 60, height: 60 },
+  residentName: { fontSize: typography.body + 1, lineHeight: 25, fontFamily: font.semibold, color: colors.textPrimary },
+  small: { fontSize: typography.caption, lineHeight: 20, color: colors.textSecondary, fontFamily: font.regular, flexShrink: 1 },
+  headline: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: radius.lg, padding: 14 },
+  headlineTitle: { fontSize: typography.detail, fontFamily: font.semibold },
+  headlineBody: { fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary },
+  askCard: { gap: 8 },
+  askTitle: { fontSize: typography.body, fontFamily: font.semibold, color: colors.textPrimary },
+  buttonRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  panel: { paddingVertical: 4 },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, flexWrap: 'wrap' },
+  personIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  personTitle: { fontSize: typography.caption + 1, fontFamily: font.semibold, color: colors.textPrimary },
+  smallPhoto: { width: 40, height: 40 },
+  note: { fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.regular, color: colors.textPrimary, marginLeft: 52, marginBottom: 4 },
 });
