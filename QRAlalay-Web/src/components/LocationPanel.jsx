@@ -108,11 +108,15 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
   return (
     <section className="card card--tight loc-panel" aria-labelledby="your-location">
       <h2 id="your-location" className="card-eyebrow">{t('yourLocation')}</h2>
-      {initial?.shared
+      {initial?.pending
+        ? <Row tone="info-plain" icon="location" title={t('initialLocationChecking')} />
+        : initial?.shared
         ? <Row tone="info-plain" icon="location" title={t('initialSent')}
-            detail={initial.accuracy != null ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
-              : initial.capturedAt ? formatTime(initial.capturedAt)
-                : t(initial.retained ? 'initialRetained' : 'initialNoLongerRetained')} />
+            detail={initial.retained
+              ? [t('initialRetained'), initial.accuracy != null
+                ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
+                : initial.capturedAt ? formatTime(initial.capturedAt) : null].filter(Boolean).join(' · ')
+              : t('initialNoLongerRetained')} />
         : initial?.shared === false
           ? <Row icon="location" title={t('initialNotShared')} detail={t('initialNotSharedBody')} />
           : null}

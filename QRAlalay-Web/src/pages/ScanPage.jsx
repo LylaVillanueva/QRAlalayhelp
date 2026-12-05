@@ -49,6 +49,7 @@ export default function ScanPage({ token }) {
   const [checking, setChecking] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
+  const [withdrawingHistory, setWithdrawingHistory] = useState(false);
   const [cancelMessage, setCancelMessage] = useState(null);
   const [live, setLive] = useState({ status: 'off' });
   const [retainedLastPoint, setRetainedLastPoint] = useState(false);
@@ -136,6 +137,8 @@ export default function ScanPage({ token }) {
           cancelToken: saved.requestToken,
           locationShareToken: saved.locationToken,
           cancellableUntil: null,
+          historyPolicyVersion: saved.historyPolicyVersion || null,
+          historyRetentionDays: saved.historyRetentionDays || null,
         };
         let latest;
         try {
@@ -262,8 +265,12 @@ export default function ScanPage({ token }) {
       });
       // Submission never starts live sharing; that is a separate choice.
       setResult(sent);
+      const locationConfirmed = typeof sent.initialLocationSubmitted === 'boolean';
       setInitial(sent.recovered ? null : position
-        ? { shared: true, retained: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
+        ? locationConfirmed
+          ? { shared: sent.initialLocationSubmitted, retained: sent.initialLocationRetained === true,
+            accuracy: accuracy ?? null, capturedAt: position.capturedAt }
+          : { pending: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
         : { shared: false, retained: false });
       setStatus(sent.status ? { status: sent.status, cancelled: false, checkedAt: new Date() } : null);
       liveSession.restore({ locationToken: sent.locationShareToken, sharing: false, liveStarted: false });
@@ -297,7 +304,10 @@ export default function ScanPage({ token }) {
       if (historyChoice && locationPolicy?.enabled && liveSession.token) {
         try {
           const consent = await api.consentLocationHistory(liveSession.token, locationPolicy.policyVersion, locationPolicy.retentionDays);
-          if (consent?.consented !== true) setLiveMessage(t('historyConsentFailed'));
+          if (consent?.consented === true) {
+            setResult((current) => current ? { ...current, historyPolicyVersion: locationPolicy.policyVersion,
+              historyRetentionDays: locationPolicy.retentionDays } : current);
+          } else setLiveMessage(t('historyConsentFailed'));
         } catch {
           setLiveMessage(t('historyConsentFailed'));
         }
@@ -313,6 +323,23 @@ export default function ScanPage({ token }) {
   async function confirmStop() {
     setDialog(null);
     await liveSession.stop();
+  }
+
+  async function confirmWithdrawHistory() {
+    if (withdrawingHistory || !result?.locationShareToken) return;
+    setWithdrawingHistory(true);
+    try {
+      const response = await api.withdrawLocationHistoryConsent(result.locationShareToken);
+      if (response?.withdrawn !== true) throw new Error('The server did not confirm withdrawal.');
+      setDialog(null);
+      setResult((current) => current ? { ...current, historyPolicyVersion: null, historyRetentionDays: null } : current);
+      setLiveMessage(t('historyConsentWithdrawn'));
+    } catch {
+      setDialog(null);
+      setLiveMessage(t('historyConsentFailed'));
+    } finally {
+      setWithdrawingHistory(false);
+    }
   }
 
   async function confirmCancel() {
@@ -364,6 +391,11 @@ export default function ScanPage({ token }) {
       <Dialog open={dialog === 'stop'} tone="grey" art="stop" title={t('dlgStopTitle')}
         confirmLabel={t('stopSharing')} onConfirm={confirmStop} cancelLabel={t('keepSharing')} onCancel={() => setDialog(null)}>
         <p>{t('dlgStopBody')} {retainedLastPoint ? t('liveStoppedKept') : t('liveStoppedNotKept')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'history-withdraw'} tone="yellow" art="stop" destructive busy={withdrawingHistory}
+        title={t('historyWithdrawalTitle')} confirmLabel={withdrawingHistory ? t('working') : t('withdrawHistoryConsent')}
+        onConfirm={confirmWithdrawHistory} cancelLabel={t('notNow')} onCancel={() => setDialog(null)}>
+        <p>{t('historyWithdrawalBody')}</p>
       </Dialog>
       <Dialog open={dialog === 'cancel'} tone="yellow" art="cancel" destructive busy={cancelling} title={t('dlgCancelTitle')}
         confirmLabel={cancelling ? t('cancelling') : t('dlgCancelConfirm')} onConfirm={confirmCancel} cancelLabel={t('keepRequest')} onCancel={() => setDialog(null)}>
@@ -467,6 +499,12 @@ export default function ScanPage({ token }) {
           onStop={() => setDialog('stop')}
           onRetryStop={() => void liveSession.stop()}
         />
+        {result?.historyPolicyVersion && <section className="card card--tight">
+          <p className="helper-text">{t('historyConsentActive', { days: result.historyRetentionDays, version: result.historyPolicyVersion })}</p>
+          <button type="button" className="button button--danger-outline" onClick={() => setDialog('history-withdraw')}>
+            {t('withdrawHistoryConsent')}
+          </button>
+        </section>}
         {liveMessage && <Notice tone="warning" role="status"><p>{liveMessage}</p></Notice>}
 
         {canCancel && (

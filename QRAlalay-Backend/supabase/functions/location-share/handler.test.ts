@@ -344,6 +344,26 @@ Deno.test("retention withdrawal uses the private capability and returns no locat
   });
 });
 
+Deno.test("historical consent withdrawal is separate and leaves live sharing unchanged", async () => {
+  await withRpcResponses([true, true], async (calls) => {
+    const token = "H".repeat(43);
+    const response = await handleLocationShare(
+      request("history_withdraw", { locationToken: token }),
+    );
+    const body = await response.json();
+    assert(response.status === 200 && body.data.withdrawn === true,
+      "historical evidence withdrawal is acknowledged");
+    assert(calls[1].name === "withdraw_public_location_history_consent",
+      "history withdrawal reaches its own capability-scoped RPC");
+    assert(String(calls[1].args.p_location_token_hash).length === 64
+      && calls[1].args.p_location_token_hash !== token,
+      "the database receives only the hashed location capability");
+    assert(!JSON.stringify(body).includes(token)
+      && !JSON.stringify(body).match(/latitude|longitude|coordinates/i),
+      "the response includes neither capability nor precise location");
+  });
+});
+
 Deno.test("status returns capability-scoped expiry and the authoritative termination reason", async () => {
   await withRpcResponses([true, {
     sharing: false,

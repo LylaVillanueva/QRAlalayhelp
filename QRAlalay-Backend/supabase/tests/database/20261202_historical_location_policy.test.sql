@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(50);
 
 select ok((select status='pending_review' and retention_days is null
   from qralalay.location_retention_policy where singleton),
@@ -20,6 +20,9 @@ select ok(not has_function_privilege('anon','public.record_public_location_histo
   'anonymous callers cannot invoke the history-consent database RPC directly');
 select ok(has_function_privilege('service_role','public.record_public_location_history_consent(text,text)','execute'),
   'the capability Edge Function can record explicit consent');
+select ok(not has_function_privilege('authenticated','public.withdraw_public_location_history_consent(text)','execute')
+    and has_function_privilege('service_role','public.withdraw_public_location_history_consent(text)','execute'),
+  'historical consent withdrawal is capability-scoped to the Edge Function');
 
 insert into auth.users(id,email,email_confirmed_at) values
   ('f1100000-0000-4000-8000-000000000021','history-official@example.test',now()),
@@ -155,8 +158,13 @@ select is(public.cancel_public_assistance_request(repeat('2',64)),true,
   'the second request cancellation follows existing eligibility rules');
 reset role;
 select is((select count(*)::integer from qralalay.case_historical_locations
-  where request_session_id='f6600000-0000-4000-8000-000000000022'),0,
-  'cancelling one request erases only its historical precise location');
+  where request_session_id='f6600000-0000-4000-8000-000000000022'),1,
+  'cancelling one requester preserves only their independently consented bounded history');
+select ok(exists(select 1 from qralalay.audit_logs where action='public_location.request_cancelled_stopped'
+    and target_id='f5500000-0000-4000-8000-000000000021'
+    and correlation_id='f6600000-0000-4000-8000-000000000022'
+    and result='consented_history_retained'),
+  'cancellation audit records that this requester history was retained under consent');
 
 set local role service_role;
 select is(public.record_public_location_history_consent(repeat('e',64),'fictional-v1'),true,
@@ -165,12 +173,40 @@ select ok(public.stop_public_location_share(repeat('e',64)),'the third requester
 select ok(public.withdraw_public_location_retention(repeat('e',64)),
   'a requester can withdraw location retention using the existing private capability');
 reset role;
-select is((select count(*)::integer from qralalay.case_historical_locations
-  where request_session_id='f6600000-0000-4000-8000-000000000023'),0,
-  'withdrawing consent immediately erases that requester’s historical precise point');
-select ok((select history_consent_at is null and history_policy_version is null
+select ok((select stopped_at is not null and latitude is null and longitude is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000023'),
-  'withdrawal clears per-session history consent so renewed sharing cannot silently restore it');
+  'temporary last-known withdrawal stops sharing and clears the current point');
+select ok((select retention_withdrawn_at is not null and history_consent_at is not null
+    and history_policy_version='fictional-v1' and latitude is null and longitude is null
+  from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000023'),
+  'last-known withdrawal is distinct from explicit historical-consent withdrawal');
+select is((select count(*)::integer from qralalay.case_historical_locations
+    where request_session_id='f6600000-0000-4000-8000-000000000023'),1,
+  'withdrawal of the temporary last-known point preserves consented bounded history');
+set local role service_role;
+select ok(public.withdraw_public_location_history_consent(repeat('c',64)),
+  'a requester can separately withdraw historical retention consent');
+reset role;
+select is((select count(*)::integer from qralalay.case_historical_locations h
+    where h.request_session_id='f6600000-0000-4000-8000-000000000022')
+    +(select count(*)::integer from qralalay.case_location_history_points h
+      where h.request_session_id='f6600000-0000-4000-8000-000000000022'),
+  0,'explicit history withdrawal erases both retained evidence formats');
+select ok(exists(select 1 from qralalay.audit_logs where action='public_location.history_consent_withdrawn'
+    and target_id='f5500000-0000-4000-8000-000000000021'
+    and correlation_id='f6600000-0000-4000-8000-000000000022' and result='evidence_erased')
+    and (select history_consent_withdrawn_at is not null and history_consent_at is null
+      and history_policy_version is null from qralalay.case_location_shares
+      where idempotency_key='f6600000-0000-4000-8000-000000000022'),
+  'the withdrawal is audited with its result and consent cannot silently resume');
+set local role service_role;
+select ok(public.withdraw_public_location_history_consent(repeat('0',64)),
+  'history withdrawal is accepted even when this requester has no history rows');
+reset role;
+select ok(exists(select 1 from qralalay.audit_logs where action='public_location.history_consent_withdrawn'
+    and target_id='f5500000-0000-4000-8000-000000000021'
+    and correlation_id='f6600000-0000-4000-8000-000000000024' and result='no_history_to_erase'),
+  'history withdrawal receives an audit record even when no location row exists');
 
 set local role service_role;
 select is(public.record_public_location_history_consent(repeat('0',64),'fictional-v1'),true,

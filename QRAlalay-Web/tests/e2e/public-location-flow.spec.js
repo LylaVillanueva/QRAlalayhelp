@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const qrToken = process.env.QRA_TEST_QR_TOKEN;
 
-test('real browser request, public status, explicit live consent and recovery', async ({ page, context }) => {
+test('real browser request, status, live consent, stop and independent cancellation', async ({ page, context, request }) => {
   expect(qrToken, 'the isolated database fixture must provide a QR token').toMatch(/^[A-Za-z0-9_-]{32,64}$/);
   await context.grantPermissions(['geolocation']);
   await page.addInitScript(() => {
@@ -76,7 +76,14 @@ test('real browser request, public status, explicit live consent and recovery', 
   }
   await page.getByRole('button', { name: 'Use my current location' }).click();
   await expect(page.getByText('Location captured', { exact: true })).toBeVisible();
+  const submitResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith('/functions/v1/submit-assistance-request'));
   await page.getByRole('button', { name: 'Request assistance', exact: true }).click();
+  const submitResponse = await submitResponsePromise;
+  expect(submitResponse.status()).toBe(200);
+  const submitBody = await submitResponse.json();
+  const requestToken = submitBody?.data?.requestToken;
+  expect(requestToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
   expect(startCalls).toBe(0);
@@ -120,4 +127,29 @@ test('real browser request, public status, explicit live consent and recovery', 
   await expect.poll(() => stoppedStatus?.terminationReason).toBe('manual_stop');
   expect(typeof stoppedStatus?.terminatedAt).toBe('string');
   expect(Object.keys(stoppedStatus ?? {}).some((key) => /latitude|longitude|coordinate|token/i.test(key))).toBe(false);
+
+  const cancelResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith('/functions/v1/cancel-assistance-request'));
+  await page.getByRole('button', { name: /Cancel request/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel request', exact: true }).click();
+  const cancelResponse = await cancelResponsePromise;
+  expect(cancelResponse.status()).toBe(200);
+  expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
+  await expect(page.getByText('Your request was cancelled. Send a new one if someone still needs help.', { exact: true })).toBeVisible();
+
+  const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
+  const anonKey = process.env.PLAYWRIGHT_SUPABASE_ANON_KEY;
+  expect(supabaseUrl).toBeTruthy();
+  expect(anonKey).toBeTruthy();
+  const statusResponse = await request.post(`${supabaseUrl}/functions/v1/public-assistance-status`, {
+    headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+    data: { requestToken },
+  });
+  expect(statusResponse.status()).toBe(200);
+  const cancelledStatus = (await statusResponse.json())?.data;
+  expect(cancelledStatus?.cancelled).toBe(true);
+  expect(cancelledStatus?.status).toBe('closed');
+  expect(cancelledStatus?.initialLocationSubmitted).toBe(true);
+  expect(cancelledStatus?.initialLocationRetained).toBe(false);
+  expect(Object.keys(cancelledStatus ?? {}).some((key) => /latitude|longitude|coordinate|token/i.test(key))).toBe(false);
 });

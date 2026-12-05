@@ -24,7 +24,7 @@ export async function handleLocationShare(request: Request) {
     const action = requireString(
       body.action,
       "location action",
-      /^(start|update|stop|renew|status|withdraw|policy|history_consent)$/,
+      /^(start|update|stop|renew|status|withdraw|policy|history_consent|history_withdraw)$/,
     );
     let sharing = false;
     let status: Record<string, unknown> | null = null;
@@ -52,6 +52,20 @@ export async function handleLocationShare(request: Request) {
         }) === true;
       return jsonResponse(
         { data: { ok: true, consented } },
+        200,
+        corsHeaders(request),
+      );
+    } else if (action === "history_withdraw") {
+      const token = requireString(
+        body.locationToken,
+        "location credential",
+        /^[A-Za-z0-9_-]{40,64}$/,
+      );
+      await serviceRpc("withdraw_public_location_history_consent", {
+        p_location_token_hash: await sha256Hex(token),
+      });
+      return jsonResponse(
+        { data: { ok: true, withdrawn: true } },
         200,
         corsHeaders(request),
       );

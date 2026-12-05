@@ -84,6 +84,7 @@ const STRINGS = {
 
     yourLocation: 'Your location',
     initialSent: 'Initial location sent',
+    initialLocationChecking: 'Checking whether the server received your location…',
     initialNotShared: 'No initial location shared',
     initialNotSharedBody: 'Your landmark and note were sent.',
     initialRetained: 'The initial location is still retained temporarily.',
@@ -171,6 +172,12 @@ const STRINGS = {
     dlgNoFixTitle: 'No location found',
     continueWithout: 'Continue without location',
     historyConsentFailed: 'Longer-term history consent was not recorded. Live sharing continues for this session only.',
+    historyConsentActive: 'Historical location points are retained for up to {days} days under policy {version}.',
+    historyWithdrawalTitle: 'Withdraw historical location consent?',
+    historyWithdrawalBody: 'This erases retained historical location points for this request. It does not stop live sharing or cancel the assistance request.',
+    withdrawHistoryConsent: 'Withdraw history consent',
+    historyConsentWithdrawn: 'Historical location points were erased. Live sharing and the assistance request are unchanged.',
+    working: 'Working…',
 
     invalidTitle: 'This card is not active',
     invalidBody: 'The barangay may have replaced or cancelled it. It can’t send a request.',
@@ -290,6 +297,7 @@ const STRINGS = {
 
     yourLocation: 'Iyong lokasyon',
     initialSent: 'Naipadala ang unang lokasyon',
+    initialLocationChecking: 'Tinitingnan kung natanggap ng server ang iyong lokasyon…',
     initialNotShared: 'Walang unang lokasyong ibinahagi',
     initialNotSharedBody: 'Naipadala ang palatandaan at tala.',
     initialRetained: 'Pansamantala pang nakatabi ang unang lokasyon.',
@@ -377,6 +385,12 @@ const STRINGS = {
     dlgNoFixTitle: 'Walang nakitang lokasyon',
     continueWithout: 'Magpatuloy nang walang lokasyon',
     historyConsentFailed: 'Hindi naitala ang pahintulot sa pangmatagalang kasaysayan. Para sa session na ito lang ang live na pagbabahagi.',
+    historyConsentActive: 'Nakatago ang mga dating lokasyon nang hanggang {days} araw sa ilalim ng patakarang {version}.',
+    historyWithdrawalTitle: 'Bawiin ang pahintulot sa kasaysayan ng lokasyon?',
+    historyWithdrawalBody: 'Buburahin nito ang mga nakaimbak na dating lokasyon para sa request na ito. Hindi nito ititigil ang live sharing o kakanselahin ang request para sa tulong.',
+    withdrawHistoryConsent: 'Bawiin ang pahintulot sa history',
+    historyConsentWithdrawn: 'Nabura ang mga dating lokasyon. Hindi naapektuhan ang live sharing at request para sa tulong.',
+    working: 'Pinoproseso…',
 
     invalidTitle: 'Hindi aktibo ang card na ito',
     invalidBody: 'Maaaring pinalitan o kinansela ito ng barangay. Hindi ito magagamit para magpadala ng kahilingan.',

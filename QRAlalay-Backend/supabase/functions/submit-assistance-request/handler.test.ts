@@ -61,13 +61,13 @@ const validInput = () => ({
   locationToken: "L".repeat(43),
 });
 
-Deno.test("request submission stores its per-request initial point but never starts live tracking", async () => {
+Deno.test("request submission confirms its stored initial point but never starts live tracking", async () => {
   await withRpcResponses([true, [{
     case_id: "f5500000-0000-4000-8000-000000000001",
     case_status: "new",
     joined_existing: false,
     cancellable_until: "2026-12-04T01:05:00.000Z",
-  }]], async (calls) => {
+  }], [{ initial_location_submitted: true, initial_location_retained: true }]], async (calls) => {
     const capturedAt = new Date().toISOString();
     const rawQrToken = "Q".repeat(43);
     const rawRequestToken = "R".repeat(43);
@@ -85,13 +85,15 @@ Deno.test("request submission stores its per-request initial point but never sta
     }));
     const body = await response.json();
     assert(
-      response.status === 200 && body.data.status === "new",
-      "the assistance request is accepted",
+      response.status === 200 && body.data.status === "new"
+        && body.data.initialLocationSubmitted === true
+        && body.data.initialLocationRetained === true,
+      "the accepted request reports server-confirmed location status",
     );
     assert(
       calls.map((call) => call.name).join(",") ===
-        "consume_public_request_quota,create_public_assistance_request_with_location",
-      "submission creates a request and initial record without starting a location watcher",
+        "consume_public_request_quota,create_public_assistance_request_with_location,get_public_assistance_status_v2",
+      "submission writes one initial record, confirms it through status, and never starts a watcher",
     );
     const rpc = calls[1].args;
     assert(
@@ -104,6 +106,10 @@ Deno.test("request submission stores its per-request initial point but never sta
       rpc.p_device_captured_at === capturedAt && rpc.p_latitude === 14.61 &&
         rpc.p_accuracy_meters === 12,
       "the accepted initial report carries its device time and accuracy",
+    );
+    assert(
+      calls[2].args.p_request_token_hash !== rawRequestToken,
+      "the confirmation query uses the request capability hash",
     );
     assert(
       !JSON.stringify(calls).includes(rawQrToken) &&
@@ -120,11 +126,13 @@ Deno.test("request submission without GPS remains supported", async () => {
     case_status: "new",
     joined_existing: false,
     cancellable_until: null,
-  }]], async (calls) => {
+  }], [{ initial_location_submitted: false, initial_location_retained: false }]], async (calls) => {
     const response = await handleSubmitAssistanceRequest(request(validInput()));
     const body = await response.json();
     assert(
-      response.status === 200 && body.data.status === "new",
+      response.status === 200 && body.data.status === "new"
+        && body.data.initialLocationSubmitted === false
+        && body.data.initialLocationRetained === false,
       "a no-GPS request succeeds",
     );
     assert(

@@ -103,6 +103,23 @@ export async function handleSubmitAssistanceRequest(request: Request) {
     );
     const result = Array.isArray(rows) ? rows[0] : rows;
     if (!result?.case_id) throw new Error("missing case result");
+    // Confirm what the database actually retained before the client labels
+    // the captured GPS point as submitted. Older clients ignore these additive
+    // fields; if status lookup is unavailable, they can retry the status call.
+    let initialLocationStatus: Record<string, unknown> | null = null;
+    try {
+      const statusRows = await serviceRpc(
+        "get_public_assistance_status_v2",
+        { p_request_token_hash: requestTokenHash },
+      );
+      const statusRow = Array.isArray(statusRows) ? statusRows[0] : statusRows;
+      if (statusRow && typeof statusRow === "object") {
+        initialLocationStatus = statusRow as Record<string, unknown>;
+      }
+    } catch {
+      // The request write succeeded. Do not turn it into an apparent failed
+      // submission; clients can confirm the booleans through status polling.
+    }
     return jsonResponse(
       {
         data: {
@@ -111,6 +128,10 @@ export async function handleSubmitAssistanceRequest(request: Request) {
           cancellableUntil: result.cancellable_until,
           requestToken,
           locationToken,
+          ...(initialLocationStatus ? {
+            initialLocationSubmitted: initialLocationStatus.initial_location_submitted === true,
+            initialLocationRetained: initialLocationStatus.initial_location_retained === true,
+          } : {}),
         },
       },
       200,
