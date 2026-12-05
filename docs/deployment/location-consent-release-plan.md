@@ -26,14 +26,14 @@ From `QRAlalayhelp/QRAlalay-Backend`, use the authenticated Supabase CLI session
 
 ```sh
 supabase link --project-ref jmzpqfgbjigbxkuofaae
-supabase migration list --linked
-supabase db push --dry-run --linked
+supabase migration list --remote
+supabase db push --remote --dry-run
 ```
 
 Review the dry-run output. If the only unapplied migrations are the two listed above, and they are in order, the owner-approved migration step is:
 
 ```sh
-supabase db push --linked
+supabase db push --remote
 ```
 
 If any other migration would be applied, or the ledger/checksum differs, stop and resolve the discrepancy before pushing. Do not use `--include-all`, reset, repair migration history, or modify applied migration files to bypass a conflict.
@@ -41,13 +41,15 @@ If any other migration would be applied, or the ledger/checksum differs, stop an
 After verifying both migration IDs in the remote ledger and checking that the singleton policy is still disabled, deploy only the reviewed functions:
 
 ```sh
-supabase functions deploy submit-assistance-request --project-ref jmzpqfgbjigbxkuofaae --no-verify-jwt
-supabase functions deploy location-share --project-ref jmzpqfgbjigbxkuofaae --no-verify-jwt
+supabase functions deploy submit-assistance-request --remote=jmzpqfgbjigbxkuofaae --no-verify-jwt
+supabase functions deploy location-share --remote=jmzpqfgbjigbxkuofaae --no-verify-jwt
 ```
 
 The `--no-verify-jwt` setting is required for these public capability endpoints; authorization remains enforced inside each handler. Verify the deployed function configuration/version and exercise positive and negative capability, origin, rate-limit, consent, and ownership cases. Do not deploy unrelated functions or alter secrets, SMTP, QR encryption, or worker settings.
 
 Deploy the compatible Mobile/Web release only through its separately approved release process. Do not enable historical retention as part of migration or function deployment. A later, separately controlled policy update is permitted only after the completed approval record is verified; derive the policy version, exact duration, reference and approval timestamps from that record. If the record is incomplete or the controller remains unconfirmed, stop with production retention disabled.
+
+The commands use the current Supabase CLI `--remote` target syntax. Supabase's current CLI reference documents `db push --dry-run` and function deployment's `--no-verify-jwt`; the CLI v3 migration guide says the older `--linked` target flag is deprecated. See [CLI reference](https://supabase.com/docs/reference/cli/introduction) and [CLI v3 migration guide](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3).
 
 ## Recovery and verification
 
