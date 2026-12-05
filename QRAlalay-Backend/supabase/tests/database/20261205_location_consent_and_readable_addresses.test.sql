@@ -1,7 +1,7 @@
 begin;
 
 -- Fictional locations and policy approval exist only inside this rolled-back test.
-select plan(48);
+select plan(50);
 
 select ok(position('pg_advisory_xact_lock' in pg_get_functiondef(
       'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)'::regprocedure))>0
@@ -188,7 +188,15 @@ select ok(not (public.record_public_location_update(repeat('c',64),'f8800000-000
     14.6122,120.9822,9,clock_timestamp())->>'sharing')::boolean,
   'no subsequent coordinate update is accepted after live sharing stops');
 select ok(public.cancel_public_assistance_request(repeat('b',64)),
-  'the requester can withdraw assistance independently of history consent');
+  'the first requester can withdraw assistance independently of history consent');
+reset role;
+select is((select count(*)::integer from qralalay.case_request_credentials
+    where case_id=(select case_id from qralalay.case_request_credentials
+      where idempotency_key='f6600000-0000-4000-8000-000000000051') and cancelled_at is null),1,
+  'the other active requester keeps the assistance case open');
+set local role service_role;
+select ok(public.cancel_public_assistance_request(repeat('2',64)),
+  'the remaining requester can independently withdraw');
 reset role;
 select is((select status from qralalay.assistance_cases
   where resident_id='f4400000-0000-4000-8000-000000000051'),
