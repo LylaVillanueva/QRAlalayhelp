@@ -365,6 +365,10 @@ export const supabaseApi = {
       cancelToken: result?.requestToken,
       cancellableUntil: result?.cancellableUntil,
       locationShareToken: result?.locationToken,
+      ...(typeof result?.initialLocationSubmitted === 'boolean'
+        ? { initialLocationSubmitted: result.initialLocationSubmitted } : {}),
+      ...(typeof result?.initialLocationRetained === 'boolean'
+        ? { initialLocationRetained: result.initialLocationRetained } : {}),
     };
   },
 
@@ -391,6 +395,13 @@ export const supabaseApi = {
   async consentLocationHistory(locationToken, policyVersion) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: {
       action: 'history_consent', locationToken, policyVersion,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
+  async withdrawLocationHistoryConsent(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'history_withdraw', locationToken,
     } });
     await functionFailure(error);
     return data?.data;
@@ -639,47 +650,25 @@ export const supabaseApi = {
   },
 
   async listCaseRequestLocations(caseId) {
-    const [result, historyResult] = await Promise.all([
-      rpc('list_case_request_locations', { p_case_id: caseId }),
-      rpc('list_case_historical_locations', { p_case_id: caseId }),
-    ]);
-    const current = rows(result).map((row) => ({
-      requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
-      activeRequestCount: Number(row.active_request_count || 0),
-      state: row.sharing_status,
-      locationStatus: row.location_status || 'unavailable',
-      latitude: row.latitude,
-      longitude: row.longitude,
-      accuracyMeters: row.accuracy_meters,
-      lastSharedAt: row.last_shared_at,
-      expiresAt: row.expires_at,
-    }));
-    const history = rows(historyResult);
-    for (const row of history) {
-      const requesterNumber = Number(row.requester_number);
-      const index = current.findIndex((item) => item.requesterNumber === requesterNumber);
-      const existing = current[index];
-      const currentTime = Date.parse(existing?.lastSharedAt || '') || 0;
-      const historyTime = Date.parse(row.last_shared_at || '') || 0;
-      if (existing && ['live', 'stale'].includes(existing.locationStatus) && currentTime > historyTime) continue;
-      const historical = {
-        requesterNumber,
-        activeRequestCount: Number(row.active_request_count || existing?.activeRequestCount || 0),
-        state: 'stopped',
-        locationStatus: 'historical',
+    const result = await rpc('list_case_request_locations', { p_case_id: caseId });
+    return rows(result).map((row) => {
+      // The deployed RPC contract exposes `sharing_status`; newer optional
+      // columns may refine the point state, but must not make a valid current
+      // coordinate disappear when that column is absent.
+      const locationStatus = row.location_status || row.sharing_status || 'unavailable';
+      return {
+        requesterNumber: row.requester_number == null ? null : Number(row.requester_number),
+        activeRequestCount: Number(row.active_request_count || 0),
+        state: row.sharing_status || locationStatus,
+        locationStatus,
         latitude: row.latitude,
         longitude: row.longitude,
         accuracyMeters: row.accuracy_meters,
         lastSharedAt: row.last_shared_at,
+        expiresAt: row.expires_at,
         locationDescription: row.location_description || null,
-        terminationReason: row.termination_reason || null,
-        retentionExpiresAt: row.retention_expires_at || null,
-        expiresAt: existing?.expiresAt || null,
       };
-      if (index < 0) current.push(historical);
-      else current[index] = historical;
-    }
-    return current;
+    });
   },
 
   // Initial, retained and latest points per requester, in server order. Only

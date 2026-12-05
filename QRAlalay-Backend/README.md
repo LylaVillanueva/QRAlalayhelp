@@ -9,7 +9,7 @@ Supabase Project B (`jmzpqfgbjigbxkuofaae`) is the active backend for QRAlalay. 
   - Public (`verify_jwt = false`, capability/origin/IP-quota protected): `public-qr-view`, `submit-assistance-request`, `public-assistance-status`, `cancel-assistance-request`, `location-share`
   - Scheduled worker (`verify_jwt = false`, secret-header protected): `notification-worker`
   - Authenticated (`verify_jwt = true`): `issue-qr-card`, `export-qr-card`, `invite-account`, `resend-guardian-invitation`, `resolve-resident-qr`
-- **Automated Tests:** **18** pgTAP suites (**574 assertions**) in `supabase/tests/database/`, **8** Deno Edge Function test files (**29 tests**) in `supabase/functions/`, and **1** Playwright E2E integration fixture in `supabase/tests/integration/`.
+- **Automated Tests:** **18** pgTAP suites (**584 assertions**) in `supabase/tests/database/`, **8** Deno Edge Function test files (**30 tests**) in `supabase/functions/`, and **1** Playwright E2E integration fixture in `supabase/tests/integration/`.
 - **Legacy Express Rollback Reference:** The retired Express implementation (`src/`, `scripts/`, `tests/`) remains preserved per the archive policy below until full live acceptance and recovery sign-off.
 
 ## Repository map
@@ -19,7 +19,7 @@ QRAlalay-Backend/
 ├── docs/                         Architecture, ERD, API contracts, deployment, security, testing
 ├── supabase/
 │   ├── functions/                11 Edge Functions, _shared/ helpers, and Deno tests
-│   ├── migrations/               32 tracked forward SQL migrations + migration ledger README
+│   ├── migrations/               33 tracked forward SQL migrations + migration ledger README
 │   ├── templates/                6 Supabase Auth HTML email templates
 │   ├── tests/                    18 pgTAP database suites + Playwright integration fixture
 │   ├── snippets/                 Read-only database review queries

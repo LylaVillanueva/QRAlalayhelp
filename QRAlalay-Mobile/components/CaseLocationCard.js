@@ -71,9 +71,13 @@ function pointStateLabel(point, t) {
 function requesterState(group) {
   if (group.current) {
     const state = locationState(group.current);
-    if (state !== 'unavailable' || !group.latest) return state;
+    if (state !== 'unavailable' || !group.latest) {
+      if (state === 'unavailable' && group.initial) return 'initial';
+      return state;
+    }
   }
   if (group.latest) return group.latest.recordState === 'initial' ? 'unavailable' : group.latest.recordState;
+  if (group.initial) return 'initial';
   return 'unavailable';
 }
 
@@ -82,6 +86,7 @@ function requesterStateLabel(state, t) {
   if (state === 'stale') return t('locStale');
   if (state === 'last_known') return t('locLastKnown');
   if (state === 'historical') return t('locHistorical');
+  if (state === 'initial') return t('locStateInitial');
   if (state === 'stopped') return t('locStopped');
   return t('locUnavailable');
 }
@@ -225,7 +230,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     const longitude = allowRequesterLocations ? alert.scan_longitude : (alert.scan_longitude ?? alert.mapLongitude);
     const scannedAt = Date.parse(alert.location_captured_at || alert.created_at || '');
     const anyPoint = list.some((group) => group.records.length);
-    if ((historyUnavailable || !allowRequesterLocations) && !anyPoint && alert.status !== 'closed'
+    if ((historyUnavailable || !historyRows.length || !allowRequesterLocations) && !anyPoint && alert.status !== 'closed'
       && hasCoordinates({ latitude, longitude }) && Number.isFinite(scannedAt) && Date.now() - scannedAt < 30 * 60 * 1000) {
       const point = {
         source: 'scan', recordType: 'initial', recordState: 'initial', requesterNumber: null,

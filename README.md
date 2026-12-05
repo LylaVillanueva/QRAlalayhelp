@@ -80,7 +80,7 @@ QRAlalayhelp/
 │   ├── src/                     # Components, pages, services, i18n, styles, legal content
 │   └── tests/                   # Node unit tests (50 tests) + Playwright E2E suite
 ├── QRAlalay-Backend/            # Supabase migrations, Edge Functions, tests, email templates
-│   ├── supabase/                # Active migrations (32), functions (11), pgTAP (18), templates (6)
+│   ├── supabase/                # Active migrations (33), functions (11), pgTAP (18), templates (6)
 │   ├── docs/                    # Backend architecture, API contracts, ERD, security, deployment
 │   └── src/, scripts/, tests/   # Legacy Express backend retained only for documented rollback policy
 └── docs/                        # Organized project documentation
@@ -152,8 +152,8 @@ cd QRAlalay-Mobile && npx expo-doctor
 On pushes and pull requests, GitHub Actions boots an isolated local Supabase stack (using synthetic fixtures only, with zero hosted credentials) and verifies:
 1. Email template parity between `QRAlalay-Backend/supabase/templates/` and `docs/design/email-templates/`.
 2. Replay of all **32** SQL migrations.
-3. All **18** pgTAP database security and workflow suites (**574 assertions**).
-4. Deno Edge Function unit tests (**29 tests** across `_shared/` and function handlers).
+3. All **18** pgTAP database security and workflow suites (**584 assertions**).
+4. Deno Edge Function unit tests (**30 tests** across `_shared/` and function handlers).
 5. Playwright real-browser public location-sharing E2E test against the local stack.
 
 ---

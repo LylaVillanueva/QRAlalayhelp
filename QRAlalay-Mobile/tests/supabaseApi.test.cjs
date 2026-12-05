@@ -147,51 +147,44 @@ test('requester locations use the role-scoped RPC and map only display fields', 
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
-    if (name === 'list_case_historical_locations') return { data: [], error: null };
     return { data: [
-      { requester_number: 1, active_request_count: 3, sharing_status: 'live', location_status: 'live', latitude: 14.6, longitude: 120.97,
+      { requester_number: 1, active_request_count: 3, sharing_status: 'live', latitude: 14.6, longitude: 120.97,
         accuracy_meters: 12, last_shared_at: '2026-12-02T02:00:00Z', expires_at: '2026-12-02T02:30:00Z' },
-      { requester_number: 2, active_request_count: 3, sharing_status: 'stale', location_status: 'stale', latitude: 14.61, longitude: 120.98,
+      { requester_number: 2, active_request_count: 3, sharing_status: 'stale', latitude: 14.61, longitude: 120.98,
         accuracy_meters: 18, last_shared_at: '2026-12-02T01:55:00Z', expires_at: '2026-12-02T02:25:00Z', request_token_hash: 'must-not-map' },
-      { requester_number: 3, active_request_count: 3, sharing_status: 'stopped', location_status: 'last_known', latitude: 14.62, longitude: 120.99,
-        accuracy_meters: 21, last_shared_at: '2026-12-02T01:50:00Z', expires_at: '2026-12-02T02:20:00Z' },
+      { requester_number: 3, active_request_count: 3, sharing_status: 'unavailable', latitude: null, longitude: null,
+        accuracy_meters: null, last_shared_at: null, expires_at: null },
     ], error: null };
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
   assert.deepEqual(await supabaseApi.listCaseRequestLocations('case-1'), [
     { requesterNumber: 1, activeRequestCount: 3, state: 'live', locationStatus: 'live', latitude: 14.6, longitude: 120.97,
-      accuracyMeters: 12, lastSharedAt: '2026-12-02T02:00:00Z', expiresAt: '2026-12-02T02:30:00Z' },
+      accuracyMeters: 12, lastSharedAt: '2026-12-02T02:00:00Z', expiresAt: '2026-12-02T02:30:00Z', locationDescription: null },
     { requesterNumber: 2, activeRequestCount: 3, state: 'stale', locationStatus: 'stale', latitude: 14.61, longitude: 120.98,
-      accuracyMeters: 18, lastSharedAt: '2026-12-02T01:55:00Z', expiresAt: '2026-12-02T02:25:00Z' },
-    { requesterNumber: 3, activeRequestCount: 3, state: 'stopped', locationStatus: 'last_known', latitude: 14.62, longitude: 120.99,
-      accuracyMeters: 21, lastSharedAt: '2026-12-02T01:50:00Z', expiresAt: '2026-12-02T02:20:00Z' },
+      accuracyMeters: 18, lastSharedAt: '2026-12-02T01:55:00Z', expiresAt: '2026-12-02T02:25:00Z', locationDescription: null },
+    { requesterNumber: 3, activeRequestCount: 3, state: 'unavailable', locationStatus: 'unavailable', latitude: null, longitude: null,
+      accuracyMeters: null, lastSharedAt: null, expiresAt: null, locationDescription: null },
   ]);
-  assert.deepEqual(mock.calls, [
-    { rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } },
-    { rpc: 'list_case_historical_locations', args: { p_case_id: 'case-1' } },
-  ]);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_case_request_locations', args: { p_case_id: 'case-1' } }]);
 });
 
-test('authorized historical location replaces an unavailable live point without exposing credentials', async () => {
+test('historical evidence uses the dedicated scoped history RPC without exposing credentials', async () => {
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
-    if (name === 'list_case_historical_locations') return { data: [{
-      requester_number: 1, active_request_count: 0, sharing_status: 'stopped', location_status: 'historical',
-      latitude: 14.62, longitude: 120.99, accuracy_meters: 16, last_shared_at: '2026-12-02T02:00:00Z',
-      location_description: 'Fictional landmark', termination_reason: 'case_closed', retention_expires_at: '2026-12-12T02:00:00Z',
-      request_token_hash: 'must-not-map',
-    }], error: null };
-    return { data: [{ requester_number: 1, active_request_count: 0, sharing_status: 'stopped', location_status: 'unavailable',
-      latitude: null, longitude: null, accuracy_meters: null, last_shared_at: null, expires_at: '2026-12-02T02:00:00Z' }], error: null };
+    return { data: [{ record_id: 'fictional-record', update_id: 'fictional-update', request_session_id: 'fictional-request',
+      location_session_id: 'fictional-session', requester_number: 1, active_request_count: 0, record_type: 'legacy_snapshot',
+      sequence: 1, latitude: 14.62, longitude: 120.99, accuracy_meters: 16, device_captured_at: null,
+      server_received_at: '2026-12-02T02:00:00Z', source: 'legacy_current_latest', location_description: 'Fictional landmark',
+      record_state: 'historical', policy_version: 'fictional-v1', retention_expires_at: '2026-12-12T02:00:00Z' }], error: null };
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
-  assert.deepEqual(await supabaseApi.listCaseRequestLocations('case-1'), [{
-    requesterNumber: 1, activeRequestCount: 0, state: 'stopped', locationStatus: 'historical',
-    latitude: 14.62, longitude: 120.99, accuracyMeters: 16, lastSharedAt: '2026-12-02T02:00:00Z',
-    locationDescription: 'Fictional landmark', terminationReason: 'case_closed',
-    retentionExpiresAt: '2026-12-12T02:00:00Z', expiresAt: '2026-12-02T02:00:00Z',
-  }]);
+  const result = await supabaseApi.listCaseLocationHistory('case-1');
+  assert.equal(result.length, 1);
+  assert.equal(result[0].record_type, 'legacy_snapshot');
+  assert.equal(result[0].record_state, 'historical');
+  assert.equal(JSON.stringify(result).includes('request_token_hash'), false);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history', args: { p_case_id: 'case-1' } }]);
 });
 
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
@@ -667,7 +660,11 @@ test('a bystander request sends the landmark and one-time location, and status u
       message: 'Edge Function returned a non-2xx status code',
       context: { status: 404, json: async () => ({ error: { code: 'REQUEST_NOT_FOUND', message: 'Request not found.' } }) },
     } };
-    if (name === 'submit-assistance-request') return { data: { data: { status: 'new', joinedExisting: false, requestToken: options.body.requestToken, cancellableUntil: '2026-11-26T02:00:00Z', locationToken: options.body.locationToken } }, error: null };
+    if (name === 'submit-assistance-request') return { data: { data: {
+      status: 'new', joinedExisting: false, requestToken: options.body.requestToken,
+      cancellableUntil: '2026-11-26T02:00:00Z', locationToken: options.body.locationToken,
+      initialLocationSubmitted: true, initialLocationRetained: true,
+    } }, error: null };
     return { data: { data: {
       status: 'in_progress', cancelled: false,
       initialLocationSubmitted: true, initialLocationRetained: false,
@@ -676,6 +673,8 @@ test('a bystander request sends the landmark and one-time location, and status u
   globalThis.crypto ??= require('node:crypto').webcrypto;
   const { supabaseApi } = await loadSupabaseApi(mock);
   const result = await supabaseApi.recordQrScan('card-token', { latitude: 14.5, longitude: 121.0, accuracyMeters: 12, bystanderNotes: 'Sitting near the gate', locationDescription: 'Barangay hall gate' });
+  assert.equal(result.initialLocationSubmitted, true);
+  assert.equal(result.initialLocationRetained, true);
   const body = mock.calls.find((call) => call.name === 'submit-assistance-request').options.body;
   assert.equal(body.locationDescription, 'Barangay hall gate');
   assert.equal(body.publicNote, 'Sitting near the gate');

@@ -99,7 +99,7 @@ test('public request retry reuses all capability keys and maps the Edge response
   const key = await requestStorageKey('qr-token');
   await withApi([
     requestNotFound(),
-    response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: '2030-01-01T00:00:00Z', locationToken: 'location-proof' }),
+    response({ status: 'new', joinedExisting: false, requestToken: 'request-proof', cancellableUntil: '2030-01-01T00:00:00Z', locationToken: 'location-proof', initialLocationSubmitted: true, initialLocationRetained: true }),
     response({ status: 'new', createdAt: '2026-12-02T02:00:00Z', cancellableUntil: '2030-01-01T00:00:00Z', cancelled: false }),
   ], async (api, calls, storage) => {
     const input = { bystanderNotes: 'Synthetic request', latitude: 14.5, longitude: 121.0, accuracyMeters: 6, locationDescription: 'Gate' };
@@ -108,6 +108,7 @@ test('public request retry reuses all capability keys and maps the Edge response
     assert.deepEqual(first, {
       status: 'new', joined: false, cancelToken: 'request-proof',
       cancellableUntil: '2030-01-01T00:00:00Z', locationShareToken: 'location-proof',
+      initialLocationSubmitted: true, initialLocationRetained: true,
     });
     assert.equal(second.recovered, true);
     assert.equal(second.cancelToken, first.cancelToken);
@@ -273,6 +274,23 @@ test('historical retention requires a verified policy and stores only the consen
       { action: 'policy' },
       { action: 'history_consent', locationToken: 'location-proof', policyVersion: 'fictional-v1' },
     ]);
+  }, { initialStorage });
+});
+
+test('history-consent withdrawal uses the location capability and clears only its local consent marker', async () => {
+  const key = await requestStorageKey('qr-token');
+  const initialStorage = new Map([[key, JSON.stringify({
+    idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+    historyPolicyVersion: 'fictional-v1', historyRetentionDays: 30,
+  })]]);
+  await withApi([response({ withdrawn: true })], async (api, calls, storage) => {
+    assert.deepEqual(await api.withdrawLocationHistoryConsent('location-proof'), { withdrawn: true });
+    assert.deepEqual(JSON.parse(storage.get(key)), {
+      idempotencyKey: 'idempotency-proof', requestToken: 'request-proof', locationToken: 'location-proof',
+      historyPolicyVersion: null, historyRetentionDays: null,
+    });
+    assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/location-share');
+    assert.deepEqual(JSON.parse(calls[0].options.body), { action: 'history_withdraw', locationToken: 'location-proof' });
   }, { initialStorage });
 });
 

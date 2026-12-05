@@ -93,6 +93,7 @@ export const AUDIT_ACTION_TITLE_KEYS = {
   'public_location.retention_consented': 'actLocationKeepAgreed',
   'public_location.history_consented': 'actLocationKeepAgreed',
   'public_location.retention_withdrawn': 'actLocationKeepWithdrawn',
+  'public_location.history_consent_withdrawn': 'actLocationHistoryConsentWithdrawn',
   'public_location.history_erased_consent_withdrawn': 'actLocationErased',
   'public_location.history_erased_request_cancelled': 'actLocationErased',
   'public_location.history_expired': 'actLocationErased',

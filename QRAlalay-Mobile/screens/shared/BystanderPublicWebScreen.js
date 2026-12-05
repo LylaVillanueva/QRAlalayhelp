@@ -325,7 +325,13 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       });
       setResult(submittedRequest);
       setSubmitted(true);
-      setInitial(submittedRequest?.recovered ? null : point ? { shared: true, ...point } : { shared: false });
+      const locationConfirmed = typeof submittedRequest?.initialLocationSubmitted === 'boolean';
+      setInitial(submittedRequest?.recovered ? null : point
+        ? locationConfirmed
+          ? { shared: submittedRequest.initialLocationSubmitted,
+            retained: submittedRequest.initialLocationRetained === true, ...point }
+          : { pending: true, ...point }
+        : { shared: false, retained: false });
       liveSession.restore({ locationToken: submittedRequest?.locationShareToken, sharing: false, liveStarted: false });
       if (submittedRequest?.cancelToken) await activePublicRequests.save({
         id: submittedRequest.cancelToken,
@@ -399,6 +405,26 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     AppAlert.alert(t('confirmStopTitle'), `${t('confirmStopBody')} ${kept}`, [
       { text: t('keepSharing'), style: 'cancel' },
       { text: t('stopSharing'), style: 'destructive', onPress: () => void liveSession.stop() },
+    ]);
+  }
+
+  function confirmWithdrawHistoryConsent() {
+    AppAlert.alert(t('historyWithdrawalTitle'), t('historyWithdrawalBody'), [
+      { text: t('notNow'), style: 'cancel' },
+      { text: t('withdrawHistoryConsent'), style: 'destructive', onPress: async () => {
+        try {
+          const response = await api.withdrawLocationHistoryConsent(resultRef.current?.locationShareToken);
+          if (response?.withdrawn !== true) throw new Error('The server did not confirm withdrawal.');
+          const requestToken = resultRef.current?.cancelToken;
+          setResult((current) => current ? { ...current, historyPolicyVersion: null, historyRetentionDays: null } : current);
+          if (requestToken) await activePublicRequests.update(requestToken, ownerIdRef.current, {
+            historyPolicyVersion: null, historyRetentionDays: null,
+          }).catch(() => {});
+          setLiveNotice(t('historyConsentWithdrawn'));
+        } catch {
+          AppAlert.error(t('historyWithdrawalTitle'), t('historyConsentNotRecorded'));
+        }
+      } },
     ]);
   }
 
@@ -507,13 +533,19 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
 
         {!cancelled && <View style={styles.shareCard}>
           <Text style={styles.cardLabel}>{t('yourLocation')}</Text>
-          {initial?.shared ? <Text style={styles.smallBody}>{initial.accuracy != null || initial.capturedAt
-            ? t('initialLocationSent', { meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—', time: timeText(initial.capturedAt) })
-            : t(initial.retained ? 'initialLocationRetained' : 'initialLocationNoLongerRetained')}</Text>
+          {initial?.pending ? <Text style={styles.smallBody}>{t('initialLocationChecking')}</Text>
+            : initial?.shared ? <View>
+              <Text style={styles.smallBody}>{initial.retained && (initial.accuracy != null || initial.capturedAt)
+                ? t('initialLocationSent', { meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—', time: timeText(initial.capturedAt) })
+                : t(initial.retained ? 'initialLocationRetained' : 'initialLocationNoLongerRetained')}</Text>
+              {initial.retained && (initial.accuracy != null || initial.capturedAt)
+                ? <Text style={styles.smallBody}>{t('initialLocationRetained')}</Text> : null}
+            </View>
             : initial?.shared === false ? <Text style={styles.smallBody}>{t('initialLocationNotShared')}</Text> : null}
           <Text style={styles.shareStatus} accessibilityLiveRegion="polite">{liveText()}</Text>
           {liveNotice ? <Text style={styles.small} accessibilityRole="alert">{liveNotice}</Text> : null}
           {liveActions()}
+          {result?.historyPolicyVersion ? button(t('withdrawHistoryConsent'), confirmWithdrawHistoryConsent, { danger: true }) : null}
           <Text style={styles.small}>{t('liveLocationDeviceNote')}</Text>
           <TouchableOpacity style={styles.shareCardButton} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request').catch(() => AppAlert.alert(t('privacyRequest'), t('privacyQuestionsBody')))}>
             <Text style={styles.secondaryText}>{t('privacyQuestionsRequests')}</Text>

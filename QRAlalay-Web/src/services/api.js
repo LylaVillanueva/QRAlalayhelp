@@ -210,6 +210,8 @@ export const api = {
       cancelToken: data.requestToken,
       cancellableUntil: data.cancellableUntil,
       locationShareToken: data.locationToken,
+      ...(typeof data.initialLocationSubmitted === 'boolean' ? { initialLocationSubmitted: data.initialLocationSubmitted } : {}),
+      ...(typeof data.initialLocationRetained === 'boolean' ? { initialLocationRetained: data.initialLocationRetained } : {}),
     };
   },
 
@@ -235,6 +237,11 @@ export const api = {
   async consentLocationHistory(locationToken, policyVersion, retentionDays) {
     const result = await invoke('location-share', { action: 'history_consent', locationToken, policyVersion });
     if (result?.consented) rememberLocationHistoryConsent(locationToken, policyVersion, retentionDays);
+    return result;
+  },
+  async withdrawLocationHistoryConsent(locationToken) {
+    const result = await invoke('location-share', { action: 'history_withdraw', locationToken });
+    if (result?.withdrawn) clearLocationHistoryConsent(locationToken);
     return result;
   },
   checkLocationShare: (locationToken) => invoke('location-share', { action: 'status', locationToken }),
@@ -309,4 +316,18 @@ function rememberLocationHistoryConsent(locationToken, policyVersion, retentionD
       }
     }
   } catch { /* Server authorization remains authoritative if browser storage is unavailable. */ }
+}
+
+function clearLocationHistoryConsent(locationToken) {
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith(REQUEST_STORAGE_PREFIX)) continue;
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      if (parsed?.locationToken === locationToken) {
+        localStorage.setItem(key, JSON.stringify({ ...parsed, historyPolicyVersion: null, historyRetentionDays: null }));
+        break;
+      }
+    }
+  } catch { /* The server remains authoritative if browser storage is unavailable. */ }
 }

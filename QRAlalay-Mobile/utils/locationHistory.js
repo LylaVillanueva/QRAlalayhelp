@@ -51,6 +51,37 @@ function normalizeHistoryRow(row) {
   };
 }
 
+function normalizeCurrentLocation(row) {
+  if (!row) return null;
+  const latitude = numberOrNull(row.latitude);
+  const longitude = numberOrNull(row.longitude);
+  if (!validCoordinates(latitude, longitude)) return null;
+  const state = String(row.locationStatus || row.location_status || '');
+  if (!CURRENT_STATES.has(state) && state !== 'historical') return null;
+  const requesterNumber = numberOrNull(row.requesterNumber ?? row.requester_number);
+  const serverReceivedAt = row.lastSharedAt || row.last_shared_at || null;
+  return {
+    recordId: null,
+    updateId: row.updateId || row.update_id || null,
+    requestSessionId: row.requestSessionId || row.request_session_id || `current-${requesterNumber ?? 'none'}`,
+    locationSessionId: row.locationSessionId || row.location_session_id || null,
+    requesterNumber,
+    activeRequestCount: numberOrNull(row.activeRequestCount ?? row.active_request_count) ?? 0,
+    recordType: 'latest',
+    sequence: numberOrNull(row.sequence),
+    latitude,
+    longitude,
+    accuracyMeters: numberOrNull(row.accuracyMeters ?? row.accuracy_meters),
+    deviceCapturedAt: row.deviceCapturedAt || row.device_captured_at || null,
+    serverReceivedAt,
+    source: row.source || 'current_location_query',
+    locationDescription: row.locationDescription || row.location_description || null,
+    recordState: state,
+    policyVersion: null,
+    retentionExpiresAt: row.retentionExpiresAt || row.retention_expires_at || null,
+  };
+}
+
 function compareRecords(left, right) {
   const leftTime = Date.parse(left.serverReceivedAt || '');
   const rightTime = Date.parse(right.serverReceivedAt || '');
@@ -88,6 +119,15 @@ function pickLatest(records) {
   return current.length ? current[current.length - 1] : null;
 }
 
+function samePoint(left, right) {
+  return left.requesterNumber === right.requesterNumber
+    && left.latitude === right.latitude
+    && left.longitude === right.longitude
+    && left.serverReceivedAt
+    && right.serverReceivedAt
+    && Date.parse(left.serverReceivedAt) === Date.parse(right.serverReceivedAt);
+}
+
 // Groups the current per-requester rows (list_case_request_locations) with the
 // evidence rows (list_case_location_history). A requester appears if either
 // source mentions it, so "no location" is still shown for that requester.
@@ -102,6 +142,12 @@ function groupRequesterHistory(currentRows = [], historyRows = []) {
   for (const raw of historyRows || []) {
     const record = raw?.recordType ? raw : normalizeHistoryRow(raw);
     if (record) entry(record.requesterNumber).records.push(record);
+  }
+  for (const row of currentRows || []) {
+    const record = normalizeCurrentLocation(row);
+    if (!record) continue;
+    const group = entry(record.requesterNumber);
+    if (!group.records.some((existing) => samePoint(existing, record))) group.records.push(record);
   }
   return [...byRequester.values()]
     .map((group) => {
@@ -119,6 +165,7 @@ module.exports = {
   groupRequesterHistory,
   markerKind,
   normalizeHistoryRow,
+  normalizeCurrentLocation,
   recordKey,
   sortHistory,
 };

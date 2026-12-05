@@ -2,7 +2,7 @@ begin;
 
 -- Fictional records only. This suite enables history inside a transaction and
 -- rolls everything back before a test database is reused.
-select plan(80);
+select plan(82);
 
 select ok(not has_table_privilege('anon','qralalay.case_location_history_points','select'),
   'anonymous clients cannot read precise history rows directly');
@@ -92,6 +92,13 @@ select ok(exists(select 1 from qralalay.audit_logs where action='public_location
 select is((select count(*)::integer from qralalay.audit_logs where action='public_location.initial_received'
     and (coalesce(detail,'') like '%14.6101%' or coalesce(result,'') like '%120.9801%')),
   0,'ordinary audit data contains no precise coordinates');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
+select is((select count(*)::integer from public.list_case_location_history(
+    (select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041'))
+    where record_type='initial' and record_state='initial'),
+  1,'an authorized official can retrieve the initial GPS point before live sharing starts');
+reset role;
 
 set local role service_role;
 select is((select joined_existing from public.create_public_assistance_request_with_location(
@@ -270,8 +277,8 @@ select is((select status from qralalay.assistance_cases
   where resident_id='f4400000-0000-4000-8000-000000000041'),'new',
   'partial cancellation keeps the incident active while another requester remains');
 select is((select count(*)::integer from qralalay.case_location_history_points
-  where request_session_id='f6600000-0000-4000-8000-000000000041'),0,
-  'cancellation immediately erases only that requester history');
+  where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
+  'cancellation preserves this requester history under their approved bounded consent');
 select ok((select cancelled_at is not null from qralalay.case_request_credentials
   where idempotency_key='f6600000-0000-4000-8000-000000000041')
   and (select cancelled_at is null from qralalay.case_request_credentials
@@ -280,6 +287,10 @@ select ok((select cancelled_at is not null from qralalay.case_request_credential
 select ok((select initial_latitude is null and latitude is null
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'cancellation clears that request initial and latest coordinates');
+select ok(exists(select 1 from qralalay.audit_logs where action='public_location.request_cancelled_stopped'
+    and target_id=(select id from qralalay.assistance_cases where resident_id='f4400000-0000-4000-8000-000000000041')
+    and correlation_id='f6600000-0000-4000-8000-000000000041' and result='consented_history_retained'),
+  'request withdrawal and location termination are audited with the retention result');
 
 set local role service_role;
 select is((select joined_existing from public.create_public_assistance_request_with_location(
