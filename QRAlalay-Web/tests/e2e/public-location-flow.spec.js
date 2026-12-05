@@ -140,7 +140,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
-  await expect(page.getByText('Your request was cancelled. Send a new one if someone still needs help.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your previous request was cancelled. You can send a new one if needed.', { exact: true })).toBeVisible();
 
   const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
   const anonKey = process.env.PLAYWRIGHT_SUPABASE_ANON_KEY;
