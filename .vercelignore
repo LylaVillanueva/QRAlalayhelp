@@ -1,6 +1,8 @@
 # Vercel is linked at the monorepo root; deploy only the website source.
 QRAlalay-Mobile/**
 QRAlalay-Backend/**
+docs/**
+.github/**
 
 # Never upload local environment files, including examples.
 .env
