@@ -97,7 +97,6 @@ main:focus { outline: none; }
 .card-title { font-size: 1.1875rem; display: flex; align-items: center; gap: var(--space-2); }
 .helper-text { color: var(--text-secondary); font-size: var(--text-small); line-height: 1.55; }
 .error-text { color: var(--danger); font-weight: 600; }
-.field-name { font-weight: 600; }
 .back-link { align-self: flex-start; min-height: var(--target-min); display: inline-flex; align-items: center; font-weight: 600; }
 
 /* ---------- Four-colour motif ---------- */
@@ -107,7 +106,6 @@ main:focus { outline: none; }
 .brand-dots__dot--yellow { background: var(--brand-yellow); }
 .brand-dots__dot--green { background: var(--brand-green); }
 .brand-dots__dot--blue { background: var(--brand-primary); }
-.section-dots { margin-top: calc(var(--space-2) * -1); }
 
 /* ---------- Cards ---------- */
 .card {
@@ -117,21 +115,9 @@ main:focus { outline: none; }
 }
 .card--info { background: var(--info-surface); border-color: transparent; box-shadow: none; }
 
-.resident-card { border-top: 0; }
-.resident-card__barangay { font-size: var(--text-lead); }
-.resident-card__detail { font-size: var(--text-body); }
-
 /* ---------- How it works ---------- */
 .steps { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-4); }
 .step { flex-direction: row; align-items: flex-start; gap: var(--space-4); }
-.step__number {
-  flex: none; width: 44px; height: 44px; border-radius: 50%;
-  display: grid; place-items: center; font-weight: 700; font-size: 1.125rem; color: var(--text-primary);
-}
-.step__number--1 { background: var(--danger-surface); box-shadow: inset 0 0 0 3px var(--brand-red); }
-.step__number--2 { background: var(--warning-surface); box-shadow: inset 0 0 0 3px var(--brand-yellow); }
-.step__number--3 { background: var(--success-surface); box-shadow: inset 0 0 0 3px var(--brand-green); }
-.step__title { font-size: 1.125rem; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); color: var(--action-primary); }
 .step p { color: var(--text-secondary); }
 
 /* ---------- Notices (icon + words, never colour alone) ---------- */
@@ -197,14 +183,6 @@ main:focus { outline: none; }
 .input:focus-visible { border-color: var(--action-primary); }
 .input--textarea { min-height: 120px; resize: vertical; }
 .char-count { white-space: nowrap; }
-
-.checkbox-field {
-  display: flex; gap: var(--space-3); align-items: flex-start;
-  padding: var(--space-4); border-radius: var(--radius-md); background: var(--info-surface);
-}
-.checkbox-field input { width: 26px; height: 26px; margin: 2px 0 0; flex: none; accent-color: var(--action-primary); cursor: pointer; }
-.checkbox-field label { display: flex; flex-direction: column; gap: var(--space-1); cursor: pointer; min-height: var(--target-min); }
-.checkbox-field__label { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 
 /* ---------- Status ---------- */
 .stage {

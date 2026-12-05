@@ -74,7 +74,7 @@ export const LEGAL_PAGES = {
       },
       {
         heading: 'Private photos',
-        body: 'Care Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Care Recipient: the Care Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
+        body: 'Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Recipient: the Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
       },
       {
         heading: 'Map and address services',

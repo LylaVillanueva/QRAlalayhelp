@@ -3,7 +3,7 @@ import Avatar from "../../components/Avatar";
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import ScreenState from '../../components/ScreenState';
-import React, { useState } from 'react';
+import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';

@@ -103,16 +103,8 @@ export const shadow = {
   soft: { shadowColor: palette.DEEP_NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 3, elevation: 1 },
 };
 
-// Assistance cards rely on their status label and pill colour; there is no
-// side stripe. Closed cards are slightly muted so open ones stand out.
-export function statusAccent(status) {
-  return status === 'closed' ? { opacity: 0.88 } : null;
-}
-
 // Logical pixels: readable at the default size, with optional larger text in Settings.
 export const typography = { title: 30, section: 22, body: 18, detail: 16, caption: 14 };
-// Tight tracking for large headings, as on the website.
-export const tracking = { title: -0.6, section: -0.3 };
 export const spacing = { screen: 24, section: 24, field: 24, card: 16, control: 56 };
 
 export const radius = { sm: 10, md: 12, lg: 16, xl: 24, pill: 100 };

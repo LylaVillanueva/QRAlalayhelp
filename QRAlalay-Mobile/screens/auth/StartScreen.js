@@ -1,4 +1,4 @@
-import { typography, spacing, colors, font, radius } from "../../constants/theme";
+import { typography, spacing, colors, font } from "../../constants/theme";
 import React, { useState, useEffect } from 'react';
 import { View, Image, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Svg, { Path } from 'react-native-svg';

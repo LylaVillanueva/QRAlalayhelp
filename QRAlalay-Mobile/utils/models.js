@@ -28,39 +28,17 @@ export function incidentStatus(row) {
   return 'open';
 }
 
-// Every alert is in exactly one stage, and every screen uses these labels,
-// so "New", "In progress", "Escalated" and "Closed" never overlap.
-export const ALERT_STAGES = {
-  open: { label: 'New Request', description: 'Request received and awaiting action' },
-  pending: { label: 'In Progress', description: 'Assistance is being coordinated' },
-  escalated: { label: 'Escalated', description: 'Requires additional attention' },
-  closed: { label: 'Closed', description: 'An official completed the case review' },
-};
-
-export const ALERT_FILTERS = [
-  { key: 'all', label: 'All', description: 'All assistance requests' },
-  ...Object.entries(ALERT_STAGES).map(([key, stage]) => ({ key, ...stage })),
-];
-
-export function alertStageLabel(status) {
-  return (ALERT_STAGES[status] || ALERT_STAGES.open).label;
-}
-
 // Shortcuts the Home screens link to. They aren't filter chips (they'd
 // overlap the stages); the alert list just explains what it's showing.
 const ALERT_SHORTCUTS = {
-  active: { description: 'Open requests: New Request, In Progress and Escalated', matches: (alert) => alert.status !== 'closed' },
-  unassigned: { description: 'Open requests still waiting for a responder', matches: (alert) => alert.status !== 'closed' && !alert.responderId },
+  active: { matches: (alert) => alert.status !== 'closed' },
+  unassigned: { matches: (alert) => alert.status !== 'closed' && !alert.responderId },
 };
 
 export function matchesAlertFilter(alert, key) {
   if (!key || key === 'all') return true;
   if (ALERT_SHORTCUTS[key]) return ALERT_SHORTCUTS[key].matches(alert);
   return alert.status === key;
-}
-
-export function alertFilterDescription(key) {
-  return ALERT_SHORTCUTS[key]?.description || ALERT_FILTERS.find((filter) => filter.key === key)?.description || ALERT_FILTERS[0].description;
 }
 
 // Safety observations, not case outcomes. 'Waiting' means no observation yet.
@@ -138,7 +116,6 @@ export function mapIncident(row, residents = [], users = []) {
 // Supabase audit rows: { audit_id, actor_id, actor_name, action, target_type,
 // target_id, result, created_at }. Legacy rows used entity_* and metadata.
 const CASE_TARGETS = ['assistance_case', 'incident'];
-const RESIDENT_TARGETS = ['resident', 'guardian_link', 'qr_card'];
 const USER_TARGETS = ['profile', 'user'];
 
 export function mapAuditLog(row, users = [], residents = [], incidents = []) {

@@ -584,7 +584,7 @@ export default function ScanPage({ token }) {
   );
 }
 
-// Names may be stored as "Uno Tondo" or already as "Barangay Uno Tondo".
+// Names may be stored as "206, Tondo" or already as "Barangay 206, Tondo".
 function formatBarangay(name) {
   return /^(brgy\.?|barangay)\b/i.test(name) ? name : `Barangay ${name}`;
 }

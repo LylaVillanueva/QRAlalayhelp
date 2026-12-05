@@ -259,12 +259,6 @@ function mapCase(row) {
   };
 }
 
-function unsupported(name) {
-  const error = new Error(`${name} is not available in the Supabase backend yet. The legacy API remains available while this workflow is completed.`);
-  error.code = 'SUPABASE_WORKFLOW_PENDING';
-  return error;
-}
-
 async function randomCapability() {
   const bytes = await Crypto.getRandomBytesAsync(32);
   let binary = '';

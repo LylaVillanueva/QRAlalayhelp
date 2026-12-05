@@ -1,4 +1,4 @@
-import { typography, spacing, colors, shadow, radius, font, field, statusTone } from '../constants/theme';
+import { typography, spacing, colors, shadow, radius, font, field } from '../constants/theme';
 // Shared building blocks pulled out of the three separate, drifting copies
 // each role's screens used to define locally (see Section/ToggleRow/LinkRow/
 // Info in the old admin/guardian/responder SettingsScreen.js and ProfileScreen.js).
@@ -11,11 +11,6 @@ import Text from './AppText';
 import TextInput from './AppTextInput';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
-
-export function BackLink({ onPress, label }) {
-  const { t } = useAccessibilitySettings();
-  return <Text style={styles.back} onPress={onPress} accessibilityRole="button" accessibilityLabel={t('goBack')}>{label || t('back')}</Text>;
-}
 
 export function Card({ children, style }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -93,16 +88,7 @@ export function InfoRow({ label, value }) {
   </View>;
 }
 
-// One badge for every "alert/incident status" concept across Home,
-// AlertScreen, AlertDetails, and Profile scan history — these all rendered
-// the same three colors independently before (see statusTone in theme.js).
-export function StatusBadge({ status, label }) {
-  const tone = statusTone(status);
-  return <Text style={[styles.badge, { color: tone.ink, backgroundColor: tone.bg }]}>{label}</Text>;
-}
-
 const styles = StyleSheet.create({
-  back: { marginTop: 0, marginBottom: 4, paddingVertical: 4, minHeight: 48, fontSize: typography.body, fontFamily: font.regular, color: colors.primary },
   card: { borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
   sectionTitle: { fontSize: typography.section, fontFamily: font.semibold, color: colors.ink, marginTop: spacing.section, marginBottom: 12 },
   compactSectionTitle: { marginTop: 14, marginBottom: 6 },
@@ -120,5 +106,4 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12 },
   infoLabel: { flex: 1, marginRight: 12, fontSize: typography.detail, color: colors.textMuted, fontFamily: font.regular },
   infoValue: { flexShrink: 1, fontSize: typography.detail, fontFamily: font.medium, color: colors.textPrimary, maxWidth: '58%', textAlign: 'right' },
-  badge: { borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 4, fontSize: typography.caption, fontFamily: font.semibold, alignSelf: 'flex-start' },
 });

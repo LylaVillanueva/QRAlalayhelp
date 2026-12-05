@@ -14,7 +14,6 @@ export default function QrScanResultScreen({ route, navigation, session }) {
   const { t } = useAccessibilitySettings();
   const token = route.params?.token;
   const legacyResidentId = route.params?.residentId;
-  const role = session?.user?.role;
   const [loading, setLoading] = useState(true);
   const [residentId, setResidentId] = useState(null);
   const [publicResident, setPublicResident] = useState(null);

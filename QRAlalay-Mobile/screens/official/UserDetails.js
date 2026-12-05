@@ -2,7 +2,7 @@ import { typography, spacing, alertLayout, colors } from '../../constants/theme'
 import { changePhoto } from '../../utils/photos';
 import Avatar from "../../components/Avatar";
 import React, { useState, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -52,7 +52,7 @@ function positionLabel(position, t) {
 }
 
 export default function UserDetails({ route, navigation }) {
-  const { users, residents, account, updateUser, changeUserRole, deactivateUser, activateUser } = useAppData();
+  const { users, residents, updateUser, changeUserRole, deactivateUser, activateUser } = useAppData();
   const user = users.find((item) => item.id === route.params?.userId);
   const { setAccountPhoto } = useAppData();
   const { t } = useAccessibilitySettings();

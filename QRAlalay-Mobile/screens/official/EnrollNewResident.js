@@ -96,8 +96,6 @@ export default function EnrollNewResident({ navigation, session }) {
     updateField('birthdate', birthMonth && birthDay && birthYear ? `${birthYear}-${birthMonth}-${birthDay}` : '');
   }, [birthMonth, birthDay, birthYear]);
 
-  function resetBirthdate() { setBirthMonth(''); setBirthDay(''); setBirthYear(''); }
-
   const [guardianMode, setGuardianMode] = useState('');
   const [selectedGuardianId, setSelectedGuardianId] = useState('');
   const [guardianApprovalConfirmed, setGuardianApprovalConfirmed] = useState(false);
@@ -125,7 +123,6 @@ export default function EnrollNewResident({ navigation, session }) {
     return () => { cancelled = true; };
   }, [guardianMode]);
 
-  function resetGuardianStep() { setGuardianMode(''); setSelectedGuardianId(''); setGuardianApprovalConfirmed(false); }
   function chooseGuardianMode(mode) {
     setGuardianMode(mode);
     setGuardianApprovalConfirmed(false);
