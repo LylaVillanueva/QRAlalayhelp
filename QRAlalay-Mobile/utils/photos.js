@@ -40,7 +40,8 @@ async function pick(source, t = english) {
 }
 
 /**
- * Shows "Take photo / Choose from library / Remove photo" and runs `save`
+ * Shows the photo bottom sheet (Take photo / Choose from gallery / Remove
+ * photo / Cancel) and runs `save`
  * (pass allowRemove: false where a photo is required, e.g. residents)
  * with the new photo (base64 JPEG) or null to remove it.
  */
@@ -59,12 +60,12 @@ export function changePhoto({ title, hasPhoto, save, allowRemove = true, t = eng
     return;
   }
   const buttons = [
-    { text: t('takePhoto'), onPress: () => run('camera') },
-    { text: t('chooseFromLibrary'), onPress: () => run('library') },
-    ...(hasPhoto && allowRemove ? [{ text: t('removePhoto'), style: 'destructive', onPress: () => run('remove') }] : []),
+    { text: t('takePhoto'), icon: 'camera', onPress: () => run('camera') },
+    { text: t('chooseFromGallery'), icon: 'images', onPress: () => run('library') },
+    ...(hasPhoto && allowRemove ? [{ text: t('removePhoto'), icon: 'trash-alt', style: 'destructive', onPress: () => run('remove') }] : []),
     { text: t('cancel'), style: 'cancel' },
   ];
-  AppAlert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true, layout: 'choices', tone: 'input' });
+  AppAlert.alert(title || t('profilePhoto'), undefined, buttons, { cancelable: true, layout: 'sheet', tone: 'input' });
 }
 
 // Resident photos use a separate confirmation flow from account avatars. The
