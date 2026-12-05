@@ -49,9 +49,11 @@ location details and external directions remain available.
 ```text
 App.js, index.js       Expo entry, fonts and providers
 assets/                Icons and images used by app.json and screens
-components/            Shared UI: AppText, AppTextInput, Avatar, ScreenState, ui, LiveLocationMap
-  modals/              AppModal (base dialog), InfoModal, IncidentLogModal, ReasonPromptModal
-  tabs/                Tab bars for each role
+components/            Shared UI: AppText, AppTextInput, Avatar, ScreenState, ui, CaseLocationCard
+  audit/               Activity Log timeline & filter components
+  dialogs/             In-app branded dialog host and modal components
+  modals/              AppModal (base dialog), IncidentLogModal, ReasonPromptModal
+  tabs/                TabBar and role tab button configs (Official, Guardian, Responder)
 constants/             theme.js (palette, type, spacing), translations, legal text, audit types
 contexts/              AppDataContext (live data and actions), AccessibilitySettingsContext
 hooks/                 useSession, useResidentProfile, useNotificationPrefs
@@ -64,7 +66,8 @@ screens/
   shared/              Scanner, confirmation, legal, accessibility, public emergency help, public scan page
 services/              Backend and device communication: api (backend switch), supabaseApi,
                        supabase client, appData, sessions, notifications, push, QR PDF export
-utils/                 Record mappers (models), QR card HTML, photo picking
+utils/                 Record mappers (models), labels, case timeline, audit export,
+                       QR card HTML, photo picking, location history & map helpers
 tests/                 Node test runner suites (no network)
 ```
 

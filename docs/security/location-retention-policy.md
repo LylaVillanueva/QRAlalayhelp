@@ -26,7 +26,7 @@ set status = 'enabled',
 where singleton = true;
 ```
 
-Use the approved period and actual evidence dates; the values above are placeholders. Never enable this example as-is. No runtime client can change the policy row. The 30-day value is a proposal in [the retention review document](../architecture/location-retention-proposal.md), not an approved setting.
+Use the approved period and actual evidence dates; the values above are placeholders. Never enable this example as-is. No runtime client can change the policy row. The 30-day value is a proposal in [the retention review document](../archive/architecture/location-retention-proposal.md), not an approved setting.
 
 ## Access, privacy requests, and audit
 

@@ -1,6 +1,6 @@
-# UI/UX design specification (preservation-first)
+# UI/UX design specification
 
-The current QRAlalay design is authoritative for visual treatment. See `docs/design/UI_DESIGN_BASELINE.md` for exact palette, typography, spacing, components and inventory.
+The active QRAlalay Digital Bayanihan design tokens are defined in `QRAlalay-Mobile/constants/theme.js` (mobile) and `QRAlalay-Web/src/styles/tokens.css` (public website). For the historical pre-redesign white/red baseline, see [ui-design-baseline-legacy.md](../archive/design/ui-design-baseline-legacy.md).
 
 ## Interaction principles
 

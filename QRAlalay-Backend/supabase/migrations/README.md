@@ -32,6 +32,8 @@ GitHub Actions run [47160244085](https://github.com/LylaVillanueva/QRAlalayhelp/
 
 The workflow temporarily delays the Barangay label migration until it seeds its required fictional baseline. That baseline is created only in the disposable test database. Do not copy production data into this test environment.
 
-## Location lifecycle and evidence change under review
+## Location lifecycle and status ordering deployment (2026-12-05)
 
-The release-candidate source now contains an additional local migration, `20261204110000_location_lifecycle_history_evidence.sql`, plus a focused 60-assertion pgTAP suite. This local migration is **not applied to Project B**. Project B remains at the 30-migration ledger recorded above until the migration is tested, reviewed, and separately approved for deployment. It does not backfill old coordinates or enable the historical retention policy.
+Project B has all **32** local migrations applied through `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`.
+
+GitHub Actions run [47468091544](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47468091544) replayed all 32 migrations in an isolated Supabase stack and passed all **18 database suites (574 pgTAP assertions)**, **29 Edge Function tests**, and **1 real-browser Playwright integration test** using synthetic fixtures only. Production historical location retention remains disabled (`pending_review`), no historic coordinates were backfilled, and the single 5-minute cleanup schedule remains active. See [docs/release/release-candidate-2026-12-05.md](../../../docs/release/release-candidate-2026-12-05.md) for full release verification details.

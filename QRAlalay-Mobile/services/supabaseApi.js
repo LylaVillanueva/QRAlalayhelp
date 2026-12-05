@@ -49,7 +49,7 @@ async function rpc(name, args = {}) {
 function rows(value) { return Array.isArray(value) ? value : value ? [value] : []; }
 
 // A function requested from the backend owner but not deployed yet. See
-// docs/handoff/CODEX_BACKEND_REQUESTS_2026-11-26.md.
+// docs/archive/handoff/codex-backend-requests-2026-11-26.md.
 export const BACKEND_UPDATE_PENDING = 'BACKEND_UPDATE_PENDING';
 function isMissingFunction(error) {
   return error?.code === 'PGRST202' || error?.code === '42883' || error?.status === 404;
