@@ -22,8 +22,8 @@ The five website commits and approved mobile location implementation are integra
 
 ## Verification
 
-- GitHub Actions run [47468091544](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47468091544): 32 isolated migrations; 18 database suites and **574 pgTAP assertions passed**; **29 Edge Function tests passed**; **1 real-browser integration test passed** against a local isolated Supabase stack using fictional data.
-- Latest local mobile suite: **171/171 passed**. Website suite: **50/50 passed**; production build passed. Expo Doctor: **21/21 checks passed**.
+- GitHub Actions run [47526396577](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47526396577): **34 isolated migrations**, **19 database suites and 645/645 pgTAP assertions**, **31 Edge Function tests**, and **1 real-browser integration test** passed against the isolated Supabase stack.
+- Latest local mobile suite: **191/191 passed**. Website suite: **52/52 passed**; production build passed. Expo Doctor: **21/21 checks passed**.
 - The browser flow verified request submission, explicit live consent, refresh without automatic watcher restart, and manual stop. Database/Edge tests cover session termination, consent-gated history, update ordering/idempotency, rate limits, and authorization boundaries.
 - Production migration ledger was verified at **34 applied migrations**. The location-history address RPC is now present and visible through PostgREST. Project B functions `submit-assistance-request` v5 and `location-share` v10 are active with `verify_jwt=false`; capability, origin, and rate-limit checks remain in their handlers. The RPC is authenticated-only and direct history/consent table reads remain revoked.
 - Production website deployment `dpl_Ft9zYunVqD91z11rbggbi7BA5S7B` is READY. `www.qralalay.app` returns HTTP 200 and serves the bundle configured for Project B; no Project A reference was present in that bundle.

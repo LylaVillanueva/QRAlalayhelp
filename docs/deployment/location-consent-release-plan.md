@@ -14,7 +14,7 @@
 ## Backup and test evidence
 
 - A fresh custom-format database dump and Git bundle are stored in a protected local directory outside Git and cloud-synchronized folders. The database connection succeeded; file mode is 600, directory mode is 700, the SHA-256 sidecar matches, and `pg_restore --list` validated 901 archive entries. This is archive validation, not a restore rehearsal.
-- Isolated GitHub Actions run [47510821920](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47510821920) passed 34 migration applications, 19 database suites (644/644 assertions), 31 Edge Function tests, and the public browser test (1/1). This is isolated test evidence, not a production end-to-end test.
+- Isolated GitHub Actions run [47526396577](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47526396577) passed 34 migration applications, 19 database suites (645/645 assertions), 31 Edge Function tests, and the public browser test (1/1). This is isolated test evidence, not a production end-to-end test.
 - Production checks confirmed the RPC contract and permissions, migration ledger, function versions/JWT settings, retention-policy state, and the single cleanup schedule. Anonymous and ineligible authenticated RPC calls were rejected.
 
 ## Retention and remaining acceptance
