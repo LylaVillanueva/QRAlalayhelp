@@ -1,14 +1,14 @@
-# Location lifecycle API contract for frontend integration
+# Location lifecycle API contract
 
-This contract describes the forward backend changes in migration `20261204110000_location_lifecycle_history_evidence.sql`. Claude can integrate it after the shared frontend components are ready. Existing public capability endpoints remain unauthenticated by JWT and protected by hashed capabilities, origin rules, rate limits, and the service-only database RPC boundary.
+This is the integrated frontend/backend contract deployed to Project B in migrations `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`. Website and mobile clients use the contract below. Public capability endpoints remain unauthenticated by JWT and are protected by hashed capabilities, origin rules, rate limits, and service-only database RPC execution.
 
-## Confirmed causes in the current UI/backend
+## Root causes and integrated corrections
 
-- Web `ScanPage.jsx` calls `startLocationSharing` from request success when location was selected, so one-time GPS and live tracking are coupled. Its visibility handler also starts the watcher again automatically when the tab becomes visible.
-- Mobile `BystanderPublicWeb.js` starts sharing in `submitRequest` and restarts it automatically on foreground `AppState`. Mobile uses Expo's one-shot capture API. The web helper currently simulates one-time capture with `watchPosition` followed by `clearWatch`; replace it with the browser's `getCurrentPosition` API and leave the continuous watcher stopped until the separate action.
-- The first request's initial point was stored only on the case row. A later request joining an active case had no per-request initial coordinate. Stopping or the 30-minute cleanup clears the case point, so older requests correctly become unavailable after their temporary window.
-- Live updates overwrite the single latest point in `case_location_shares`. The former history table stores at most one consented latest snapshot; because production historical retention is disabled, there are no intermediate records to retrieve and previously erased coordinates cannot be reconstructed.
-- The mobile case location card resolves addresses on the authorized device and does not persist them. Its rendering order checks the historical status before the resolved `address`, so it can hide a locally available address behind the status label.
+- Previously, initial capture and live sharing were coupled, and foreground transitions could restart tracking. Both clients now use one-shot GPS capture for request submission, require a separate post-submission action for live sharing, and wait for an explicit Resume after backgrounding.
+- Initial locations are recorded per request session rather than only on the shared incident. A later requester therefore keeps an independent initial point and capability.
+- Accepted live updates still replace the operational latest point. Chronological points are appended only when an approved retention policy is enabled and the requester has separately consented. Production history remains disabled; erased points are not reconstructed.
+- The mobile location card shows a resolved address on the authorized device before a history status. Resolved addresses are not persisted or sent to map providers.
+- The database compares device capture time and server sequencing before replacing the latest point. Delayed updates cannot overwrite a newer accepted point.
 
 ## Public request submission
 
@@ -47,7 +47,9 @@ Update request:
 }
 ```
 
-Generate one UUID per point and reuse that UUID for network retries of the same point. The server accepts one point per session every 15 seconds, up to 120 accepted points. A repeated update ID is acknowledged without replacing its original point. An update response includes `accepted`, `sharing`, `duplicate`, `updateId`, `sequence`, `serverReceivedAt`, and an optional retry hint. It never returns the coordinate or capability. Clients should keep sharing active on a throttled response where `sharing` is true.
+Generate one UUID per point and reuse that UUID for network retries of the same point. The server accepts one point per session every 15 seconds, up to 120 accepted points. An update response includes `accepted`, `sharing`, `duplicate`, `reason`, `updateId`, `sequence`, `serverReceivedAt`, and an optional retry hint. It never returns the coordinate or capability. Machine-readable reasons include `accepted`, `duplicate`, `too_soon`, `session_limit`, `device_timestamp_unavailable`, `out_of_order`, `session_not_found`, `not_started`, `session_stopped`, `session_expired`, `request_cancelled`, `case_closed`, `safety_stopped`, and `retention_withdrawal`. A repeated update ID is acknowledged without replacing its original point. Clients keep sharing active when the server reports `sharing: true`, including on `too_soon`, and retry using the server hint.
+
+The capability-scoped `status` action returns `sharing`, `expiresAt`, `terminatedAt`, and `terminationReason`. It does not return coordinates or resident/request details. Supported termination reasons distinguish manual stop, expiry, request cancellation, case closure, safety stop, retention withdrawal, and other stops. Unknown capabilities return an unavailable state.
 
 Stop request:
 
@@ -78,7 +80,7 @@ Continue using `list_case_request_locations(case_id)` for one row per requester,
 - The request-specific manual landmark, policy version, and expiry where available.
 - `record_state`: `initial`, `live`, `stale`, `last_known`, or `historical`.
 
-There is no row for a requester without a location; use `list_case_request_locations` for `unavailable` status. Sort history using `server_received_at`, then sequence and update ID. Device time is descriptive only. Label all bystander points as reported requester locations, not confirmed resident locations.
+There is no row for a requester without a location; use `list_case_request_locations` for `unavailable` status. Sort history using `server_received_at`, then sequence and update ID. Device time is descriptive only. Label all bystander points as reported requester locations, not confirmed resident locations. The public assistance-status endpoint separately returns only the booleans `initialLocationSubmitted` and `initialLocationRetained`; it never returns precise coordinates.
 
 The RPC is restricted to same-barangay officials, assigned responders, and verified linked guardians. Anonymous clients cannot call it. Do not expose the response through public QR profile, request status, cancellation, logs, exports, or map tile requests. Precise coordinates stay out of ordinary Activity Log and general export fields.
 
@@ -86,12 +88,9 @@ The RPC is restricted to same-barangay officials, assigned responders, and verif
 
 The current authorized mobile device may resolve a displayed point locally when platform geocoding is available. Do not store or send the resolved address to QRAlalay's backend or map tile provider. Keep the manually reported landmark separate. Show a resolved address when present; use an availability label only when no address is available. Never substitute the resident's registered home address.
 
-## Current frontend changes needed
+## Integrated client behavior and verification
 
-- Web and mobile request success handlers must not call `startLocationSharing`.
-- Use one-shot GPS capture (`navigator.geolocation.getCurrentPosition` on web; Expo `getCurrentPositionAsync` on mobile); do not use a watcher for the initial fix.
-- Start a watcher only from an explicit post-submission action.
-- Clear watchers on hide/background and do not automatically recreate them on visibility/AppState changes.
-- Require a fresh confirmation for Resume; renew a stopped/expired capability before starting its new session.
-- Display independently keyed requester markers and historical event points without mixing sessions.
-- In `CaseLocationCard`, display a locally resolved historical address before a historical status label.
+- Web uses `navigator.geolocation.getCurrentPosition`; mobile uses Expo one-shot capture. Neither request submission nor a foreground transition starts a watcher.
+- Start and Resume are explicit user actions. A stopped or expired session is renewed with a fresh capability before a new watcher starts.
+- Requesters and their markers/history are grouped by independent request session. The map shows only server-returned, role-authorized points.
+- A fictional local-stack browser test exercised request submission, explicit live consent, refresh without automatic restart, and manual stop. Database/Edge tests cover ordered and duplicate updates, throttling, limits, terminal states, consent-gated history, and authorization isolation.

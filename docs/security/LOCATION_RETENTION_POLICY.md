@@ -1,21 +1,16 @@
 # Location session and historical retention
 
-## Current production behavior
+## Current Project B behavior
 
-Live requester locations remain operational data in `qralalay.case_location_shares`. The session expires after 30 minutes, updates from stopped or expired sessions are rejected, and the existing five-minute cleanup job clears expired session coordinates and old initial scan points. Stopping live updates does not keep the watcher running. The current public/mobile disclosure accurately describes this limit.
+Project B has 32 applied migrations, including `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`. The singleton `qralalay.location_retention_policy` remains `pending_review`, and historical collection is disabled. These migrations did not backfill or reconstruct coordinates.
 
-Longer-term historical location retention is disabled by default. Migration `20261202210000_policy_gated_historical_location_records.sql` creates a private singleton policy in `pending_review` state and an isolated latest-point table. It does not backfill existing location data. A historical snapshot is made only when all of these are true:
+Initial and current latest coordinates are operational session data, not general incident history. A request's first point is stored separately from later live updates. Each request has its own location session and capability, including when it joins an existing case. The existing session lasts no longer than 30 minutes. A requester must explicitly consent before live sharing; a separate last-known-location choice governs whether an authorized viewer can continue to see the latest point after live sharing stops. Cancellation, case closure, expiry, or retention withdrawal terminates the applicable session and clears precise coordinates according to the existing rules. Cleanup remains on the existing single five-minute schedule.
 
-- The policy is enabled with a version and bounded retention period.
-- The requester explicitly consents to that policy version using the location-session capability.
-- The requester has a latest successfully shared coordinate and has not cancelled or withdrawn location retention.
-- The session ends through an ordinary stop, session expiry, or case closure.
-
-The archive contains one latest point per requester session, accuracy, timestamp, any landmark supplied for that request, case/session references, policy version, termination reason, expiry and any approved time-bounded preservation hold. It stores no request or location bearer token and does not record movement history.
+`case_location_update_receipts` contains only short-lived, coordinate-free update IDs and timestamps used for idempotency, ordering, throttling, and the 120-update session limit. `case_location_history_points` is append-only only while a policy is enabled and that requester has explicitly consented to its matching policy version. An isolated test enabled a fictional policy and verified initial/baseline and subsequent update recording; production remains disabled. No historical evidence is collected under a missing, disabled, or mismatched policy, and previous points are never reconstructed.
 
 ## Approval gate
 
-Do not enable a policy for real residents or bystanders until the capstone adviser and the responsible personal information controller have reviewed the purpose, legal basis, retention period, access roles, privacy-rights handling, preservation process and disposal schedule. Controller designation is still pending confirmation. Record the written decision in a controlled administrative record, then have an authorized database administrator set the policy version, retention days, reference, and both approval timestamps. The table constraint rejects `approved` or `enabled` status without those fields.
+Do not enable expanded history for real residents or bystanders until the capstone adviser and responsible personal information controller review the purpose, legal basis, retention period, access roles, privacy-rights handling, preservation process, and disposal schedule. The controller designation remains subject to confirmation. Record the written decision in a controlled administrative record, then have an authorized database administrator set the policy version, bounded retention days, reference, and both approval timestamps. The database rejects an enabled policy without those fields.
 
 Example administrator operation, only after approvals are recorded:
 
@@ -31,12 +26,14 @@ set status = 'enabled',
 where singleton = true;
 ```
 
-Use the actual approved period and evidence dates; the values above are placeholders. Never enable this example as-is. No runtime client or `service_role` can change the policy row.
+Use the approved period and actual evidence dates; the values above are placeholders. Never enable this example as-is. No runtime client can change the policy row. The 30-day value is a proposal in [the retention review document](../architecture/location-retention-proposal.md), not an approved setting.
 
-## Access, privacy requests and holds
+## Access, privacy requests, and audit
 
-Historical reads go through `public.list_case_historical_locations`. The function checks existing case scope for same-barangay officials, assigned responders, and verified linked guardians; it returns only unexpired points (or a point with a valid time-bounded hold) and logs successful case reads without coordinates. The public QR/status endpoints do not return historical locations.
+Authorized historical reads use `public.list_case_location_history(case_id)`. The RPC restricts access to same-barangay officials, assigned responders, and verified linked guardians, and writes a non-coordinate case-scoped audit record. Direct table reads are revoked. Public QR, request-status, and cancellation endpoints do not return precise coordinates or historical records. Public request status exposes only whether the initial point was submitted and whether it remains temporarily available.
 
-Request cancellation and location-retention withdrawal erase that requester's historical point and write a non-coordinate audit record. The normal cleanup worker also erases points when the approved retention expires. An authorized official may set or clear a reasoned preservation hold for up to 365 days at a time; each operation is audited. A hold must be renewed only when the documented need remains valid. Preserve non-sensitive case history and do not reconstruct coordinates already erased.
+Cancellation and history-consent withdrawal erase that requester's precise historical evidence and retain non-coordinate audit history. The cleanup worker erases expired evidence in bounded batches, subject to a valid, time-limited preservation hold. Holds are reasoned, audited, and cannot broaden case access. Ordinary Activity Log and general exports exclude precise coordinates. Resolved addresses remain on the authorized device and are not sent to the backend or map tile provider.
 
-Tests use synthetic coordinates and enable a fictional policy inside a rolled-back database test transaction. They do not enable policy in production.
+## Verification and release state
+
+The 2026-12-05 isolated CI run applied all 32 migrations and passed the location history authorization, ordering, lifecycle, and retention tests using fictional data. Production was verified with `history_enabled=false` and one active `qralalay-location-cleanup` job on `*/5 * * * *`. Do not change the policy or cleanup schedule as part of ordinary client deployment.
