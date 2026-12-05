@@ -30,7 +30,7 @@ test('the care recipient list uses the unique totals and keeps stored identifier
 });
 
 test('Add User creates the account once and retries only the photo for that account', () => {
-  const screen = source('screens/official/AddUser.js');
+  const screen = source('screens/official/AddUserScreen.js');
   assert.equal((screen.match(/await addUser\(/g) || []).length, 1);
   assert.match(screen, /if \(inFlight\.current\) return;/);
   assert.match(screen, /if \(existing\) \{ await uploadPhoto\(existing\); return; \}/);
@@ -125,7 +125,7 @@ test('everyday labels say "Recipients"; Filipino keeps "Mga Inaalalayan"', () =>
 });
 
 test('bottom navigation uses the short Recipients label on one line at standard size', () => {
-  assert.match(source('components/tabs/TabButtons.js'), /key: 'residents', labelKey: 'navRecipients', screen: 'ResidentScreen'/);
+  assert.match(source('components/tabs/OfficialTabButtons.js'), /key: 'residents', labelKey: 'navRecipients', screen: 'ResidentScreen'/);
   assert.match(source('components/tabs/GuardianTabButtons.js'), /key: 'wards', labelKey: 'navRecipients', screen: 'ResidentScreen'/);
   assert.equal(translations.fil.navRecipients, 'Inaalalayan');
   const bar = source('components/tabs/TabBar.js');

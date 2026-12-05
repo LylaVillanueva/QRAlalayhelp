@@ -6,7 +6,7 @@ const path = require('node:path');
 const { english } = require('./english.cjs');
 const read = (file) => english(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
 const start = read('screens/auth/StartScreen.js');
-const login = read('screens/auth/LogIn.js');
+const login = read('screens/auth/LoginScreen.js');
 
 test('the welcome screen has no email field and no emergency shortcut', () => {
   assert.doesNotMatch(start, /AppTextInput|<TextInput/);

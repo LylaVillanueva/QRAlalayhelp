@@ -685,7 +685,7 @@ export const supabaseApi = {
   // Initial, retained and latest points per requester, in server order. Only
   // same-barangay officials, assigned responders and verified linked
   // guardians may call it; each read is audited by the server.
-  // Rows are returned as the server sent them; components/locationHistory.js
+  // Rows are returned as the server sent them; utils/locationHistory.js
   // normalizes, groups and orders them.
   async listCaseLocationHistory(caseId) {
     return rows(await rpc('list_case_location_history', { p_case_id: caseId }));

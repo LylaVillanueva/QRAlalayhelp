@@ -43,7 +43,7 @@ test('events without a valid time are left out, and titles follow the language',
 
 test('every details screen hides the activity section when nothing was recorded', () => {
   for (const role of ['official', 'responder', 'guardian']) {
-    const details = read(`screens/${role}/AlertDetails.js`);
+    const details = read(`screens/${role}/AlertDetailsScreen.js`);
     assert.match(details, /buildCaseTimeline\(alert, auditLogs, t\)/);
     assert.match(details, /timeline\.length \? \(/);
   }
@@ -60,7 +60,7 @@ test('the guardian dashboard never implies safety when there are no open request
 
 test('responders still accept before reporting, and decline needs a reason', () => {
   const home = read('screens/responder/HomeScreen.js');
-  const details = read('screens/responder/AlertDetails.js');
+  const details = read('screens/responder/AlertDetailsScreen.js');
   for (const screen of [home, details]) {
     assert.match(screen, /assignment_status === 'pending_acceptance'|awaitingAcceptance/);
     assert.match(screen, /respond\('accepted'\)/);

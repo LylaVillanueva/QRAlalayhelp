@@ -22,7 +22,7 @@ test('submitted responder report reloads authorized persisted revisions in a rea
 });
 
 test('a report can be reopened from the authorized responder case details', () => {
-  const screen = read('../screens/responder/AlertDetails.js');
+  const screen = read('../screens/responder/AlertDetailsScreen.js');
   assert.match(screen, /reportSubmitted \? 'SubmittedIncidentReportScreen'/);
   assert.match(screen, /View Submitted Assistance Report/);
 });

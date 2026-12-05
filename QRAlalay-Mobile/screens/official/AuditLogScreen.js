@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import Text from '../../components/AppText';
 import BrandHeader from '../../components/BrandHeader';
-import TabBar from '../../components/tabs/TabButtons';
+import TabBar from '../../components/tabs/OfficialTabButtons';
 import IncidentLogModal from '../../components/modals/IncidentLogModal';
 import AuditFilterSheet, { rangeKey } from '../../components/audit/AuditFilterSheet';
 import AuditExportSheet from '../../components/audit/AuditExportSheet';

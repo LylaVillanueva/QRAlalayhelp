@@ -14,7 +14,7 @@ import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import AppModal from "../../components/modals/AppModal";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import { ActionButton, Card, Chip, EmptyState, ListRow, SectionHeader, stageTone } from "../../components/CaseParts";

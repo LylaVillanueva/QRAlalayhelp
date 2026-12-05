@@ -13,7 +13,7 @@ import { api } from '../../services/api';
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { FontAwesome5 } from '@expo/vector-icons';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import { AppAlert } from '../../services/dialog';
 

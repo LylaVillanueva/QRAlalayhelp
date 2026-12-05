@@ -565,9 +565,9 @@ test('registration does not create a guardian link without official approval', a
 });
 
 test('guardian screens use one explicit approval action and show honest account states', () => {
-  const enrollmentScreen = readEnglish('screens/official/EnrollNewResident.js');
+  const enrollmentScreen = readEnglish('screens/official/EnrollNewResidentScreen.js');
   const residentProfile = readEnglish('screens/official/ProfileScreen.js');
-  const guardianAccount = readEnglish('screens/official/UserDetails.js');
+  const guardianAccount = readEnglish('screens/official/UserDetailsScreen.js');
   const approvalLabel = "I confirm that this person is authorized to act as the care recipient's guardian.";
   assert.ok(enrollmentScreen.includes(approvalLabel));
   assert.ok(residentProfile.includes(approvalLabel));

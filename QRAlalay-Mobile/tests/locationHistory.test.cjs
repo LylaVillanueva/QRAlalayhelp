@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { groupRequesterHistory, markerKind, normalizeHistoryRow, sortHistory } = require('../components/locationHistory');
+const { groupRequesterHistory, markerKind, normalizeHistoryRow, sortHistory } = require('../utils/locationHistory');
 
 const row = (extra) => ({
   record_id: null, update_id: null, request_session_id: 'req', location_session_id: 'loc', requester_number: 1,

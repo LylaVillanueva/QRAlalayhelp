@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
 import BrandHeader from "../../components/BrandHeader";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { CaseCard, EmptyState } from "../../components/CaseParts";

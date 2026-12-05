@@ -29,7 +29,7 @@ test('barangay contact configuration is present only in the official screens', (
 });
 
 test('public QR help only displays backend-provided confirmed contacts and keeps emergency calling separate', () => {
-  const screen = read('../screens/shared/BystanderPublicWeb.js');
+  const screen = read('../screens/shared/BystanderPublicWebScreen.js');
   const publicView = read('../../QRAlalay-Backend/supabase/migrations/20261125130000_public_assistance_gateway.sql');
   assert.match(screen, /resident\.contacts \|\| \[\]/);
   assert.match(screen, /Call 911/);

@@ -9,7 +9,7 @@ import { useAppData } from '../../contexts/AppDataContext';
 import { api } from '../../services/api';
 import { colors, font, radius, shadow, spacing, typography } from '../../constants/theme';
 import { TONES } from '../../components/CaseParts';
-import OfficialTabBar from '../../components/tabs/TabButtons';
+import OfficialTabBar from '../../components/tabs/OfficialTabButtons';
 import GuardianTabBar from '../../components/tabs/GuardianTabButtons';
 import ResponderTabBar from '../../components/tabs/ResponderTabButtons';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';

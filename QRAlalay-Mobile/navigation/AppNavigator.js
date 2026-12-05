@@ -9,7 +9,7 @@ import { useAppData } from "../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../contexts/AccessibilitySettingsContext";
 import ScreenState from "../components/ScreenState";
 import StartScreen from "../screens/auth/StartScreen";
-import BystanderPublicWeb from '../screens/shared/BystanderPublicWeb';
+import BystanderPublicWeb from '../screens/shared/BystanderPublicWebScreen';
 import PublicEmergencyHelpScreen from '../screens/shared/PublicEmergencyHelpScreen';
 
 const Stack = createNativeStackNavigator();

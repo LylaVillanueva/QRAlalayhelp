@@ -5,8 +5,8 @@ const path = require('node:path');
 
 const { english } = require('./english.cjs');
 const read = (file) => english(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
-const enroll = read('screens/official/EnrollNewResident.js');
-const edit = read('screens/official/EditResidentInfo.js');
+const enroll = read('screens/official/EnrollNewResidentScreen.js');
+const edit = read('screens/official/EditResidentInfoScreen.js');
 const profile = read('screens/official/ProfileScreen.js');
 const field = read('components/ResidentPhotoField.js');
 const photos = read('utils/photos.js');

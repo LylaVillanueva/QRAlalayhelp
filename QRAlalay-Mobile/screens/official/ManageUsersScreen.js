@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { ActionButton, Chip, EmptyState } from "../../components/CaseParts";

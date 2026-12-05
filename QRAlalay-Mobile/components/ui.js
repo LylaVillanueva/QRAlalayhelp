@@ -58,7 +58,7 @@ export function LinkRow({ icon, label, value, onPress, compact = false }) {
   </TouchableOpacity>;
 }
 
-// The labeled-input pattern from EnrollNewResident.js, made reusable —
+// The labeled-input pattern from EnrollNewResidentScreen.js, made reusable —
 // large readable label, filled light-gray input well, generous spacing.
 export function Field({ label, required, value, onChangeText, placeholder, keyboardType, autoCapitalize, autoCorrect, autoComplete, secureTextEntry, multiline, numberOfLines, inputStyle }) {
   return <View style={styles.fieldWrap}>

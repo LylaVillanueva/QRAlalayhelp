@@ -8,7 +8,7 @@ import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import useNotificationPrefs from "../../hooks/useNotificationPrefs";
 import { Section, Divider, ToggleRow, LinkRow, InfoRow } from "../../components/ui";
 import { ActionButton, Chip } from "../../components/CaseParts";

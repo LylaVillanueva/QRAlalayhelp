@@ -6,7 +6,7 @@ import Text from "../../components/AppText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";

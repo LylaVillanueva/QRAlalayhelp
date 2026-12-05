@@ -1,5 +1,5 @@
 // One tab bar shared by all three roles, parameterized by that role's own
-// tabs/active-route mapping (previously three separate files — TabButtons.js,
+// tabs/active-route mapping (previously three separate files — OfficialTabButtons.js,
 // GuardianTabButtons.js, ResponderTabButtons.js — that had drifted in icon
 // size, scan-button shadow (two of the three used a white shadow on a white
 // button, which is effectively invisible), and whether the scan button had

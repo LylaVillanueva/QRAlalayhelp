@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const screen = read('screens/shared/BystanderPublicWeb.js');
+const screen = read('screens/shared/BystanderPublicWebScreen.js');
 const card = read('components/CaseLocationCard.js');
 const body = (source, name) => {
   const start = source.indexOf(`async function ${name}(`);

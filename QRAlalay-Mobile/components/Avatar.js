@@ -6,7 +6,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
-const placeholder = require('../assets/profile.png');
+const placeholder = require('../assets/default-avatar.jpg');
 
 /**
  * A person's photo, or the standard placeholder when there isn't one.

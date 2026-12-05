@@ -11,7 +11,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { BrandCurve } from '../../components/BrandHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearSession } from '../../services/api';
-import LoginPortal from './LogIn';
+import LoginPortal from './LoginScreen';
 import PermissionScreen, { PERMISSIONS_ACCEPTED_KEY } from './PermissionScreen';
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 

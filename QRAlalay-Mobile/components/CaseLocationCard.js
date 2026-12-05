@@ -15,8 +15,8 @@ const {
   hasCoordinates,
   locationState,
   resolveMapStyleUrl,
-} = require('./locationMapUtils');
-const { groupRequesterHistory, markerKind, recordKey } = require('./locationHistory');
+} = require('../utils/locationMapUtils');
+const { groupRequesterHistory, markerKind, recordKey } = require('../utils/locationHistory');
 
 let MapLibre = null;
 if (Platform.OS !== 'web' && Constants.appOwnership !== 'expo') {

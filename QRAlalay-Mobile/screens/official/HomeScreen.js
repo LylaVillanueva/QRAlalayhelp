@@ -8,7 +8,7 @@ import BrandHeader from "../../components/BrandHeader";
 import { Greeting } from "../../components/DashboardParts";
 import { Card, CaseCard, EmptyState, ListRow, SectionHeader, StatStrip } from "../../components/CaseParts";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
 import { typeStyles } from "../../constants/auditTypes";
 import ActivePublicRequestBanner from '../../components/ActivePublicRequestBanner';
