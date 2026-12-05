@@ -162,10 +162,12 @@ select is((public.record_public_location_update(repeat('c',64),'f8800000-0000-40
 select ok(public.record_public_location_address(repeat('c',64),'f8800000-0000-4000-8000-000000000051',
     '[SYNTHETIC] Live estimated address'),
   'the intermediate estimate is saved only for its accepted live update ID');
+reset role;
 update qralalay.case_location_update_receipts set accepted_at=clock_timestamp()-interval '16 seconds'
 where update_id='f8800000-0000-4000-8000-000000000051'
   and location_session_id=(select location_session_id from qralalay.case_location_shares
     where idempotency_key='f6600000-0000-4000-8000-000000000051');
+set local role service_role;
 select is((public.record_public_location_update(repeat('c',64),'f8800000-0000-4000-8000-000000000052',
     14.6112,120.9812,6,clock_timestamp())->>'accepted')::boolean,
   true,'the second post-consent update becomes the latest location');
@@ -279,10 +281,12 @@ select is((public.record_public_location_update(repeat('7',64),'f8800000-0000-40
 select ok(public.record_public_location_address(repeat('7',64),'f8800000-0000-4000-8000-000000000053',
     '[SYNTHETIC] Closure intermediate address'),
   'the closure fixture stores its intermediate address with that accepted point');
+reset role;
 update qralalay.case_location_update_receipts set accepted_at=clock_timestamp()-interval '16 seconds'
 where update_id='f8800000-0000-4000-8000-000000000053'
   and location_session_id=(select location_session_id from qralalay.case_location_shares
     where idempotency_key='f6600000-0000-4000-8000-000000000053');
+set local role service_role;
 select is((public.record_public_location_update(repeat('7',64),'f8800000-0000-4000-8000-000000000054',
     14.6321,120.9721,7,clock_timestamp())->>'accepted')::boolean,
   true,'the latest point is accepted independently before official closure');
