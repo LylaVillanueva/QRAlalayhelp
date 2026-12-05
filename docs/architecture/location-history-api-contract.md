@@ -1,18 +1,18 @@
 # Location lifecycle API contract
 
-This is the integrated frontend/backend contract deployed to Project B in migrations `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`. Website and mobile clients use the contract below. Public capability endpoints remain unauthenticated by JWT and are protected by hashed capabilities, origin rules, rate limits, and service-only database RPC execution.
+The currently deployed location-history contract uses migrations `20261204110000_location_lifecycle_history_evidence.sql` and `20261205120000_location_lifecycle_status_ordering.sql`. The local pending migration `20261205160000_location_consent_and_readable_addresses.sql` adds consent-event enforcement and stored estimated addresses; it also extends the existing five-minute cleanup command to purge only pre-request consent rows after their 24-hour expiry. It creates no additional schedule. Do not assume those additions are live until that migration and the matching Edge Functions are deployed. Public capability endpoints remain unauthenticated by JWT and are protected by hashed capabilities, origin rules, rate limits, and service-only database RPC execution.
 
 ## Root causes and integrated corrections
 
 - Previously, initial capture and live sharing were coupled, and foreground transitions could restart tracking. Both clients now use one-shot GPS capture for request submission, require a separate post-submission action for live sharing, and wait for an explicit Resume after backgrounding.
 - Initial locations are recorded per request session rather than only on the shared incident. A later requester therefore keeps an independent initial point and capability.
 - Accepted live updates still replace the operational latest point. Chronological points are appended only when an approved retention policy is enabled and the requester has separately consented. Production history remains disabled; erased points are not reconstructed.
-- The mobile location card shows a resolved address on the authorized device before a history status. Resolved addresses are not persisted or sent to map providers.
+- The location card shows the stored estimated address directly from `list_case_location_history_with_addresses(uuid)` when authorized history is available. The estimate is stored with its matching coordinate and is not sent to map providers.
 - The database compares device capture time and server sequencing before replacing the latest point. Delayed updates cannot overwrite a newer accepted point.
 
 ## Public request submission
 
-`submit-assistance-request` accepts the existing request fields plus optional `deviceCapturedAt` as an ISO 8601 timestamp with a timezone. Optional latitude/longitude and accuracy remain valid; requests without GPS remain supported. The Edge Function calls `create_public_assistance_request_with_location`, which applies the existing idempotent request/case-deduplication rules and stores the initial fix separately for each request session.
+`submit-assistance-request` accepts optional `deviceCapturedAt` and a native estimated address paired to the initial fix. Optional latitude/longitude and accuracy remain valid; requests without GPS remain supported. The pending Edge Function update calls `create_public_assistance_request_with_consent`, which preserves existing idempotent request/case-deduplication rules and stores the initial fix and estimate separately for each request session only after matching one-time consent. A pre-request history decision is linked to the resulting case and applied only when the enabled policy version still matches.
 
 Submission never starts live location sharing. It returns the request and location capabilities needed for status, cancellation, and later explicit sharing. It does not return coordinates. Do not call `start` from the submission success handler.
 
@@ -86,7 +86,7 @@ The RPC is restricted to same-barangay officials, assigned responders, and verif
 
 ## Address display
 
-The current authorized mobile device may resolve a displayed point locally when platform geocoding is available. Do not store or send the resolved address to QRAlalay's backend or map tile provider. Keep the manually reported landmark separate. Show a resolved address when present; use an availability label only when no address is available. Never substitute the resident's registered home address.
+The requester device may resolve a reported point using its native platform geocoder. Store an accepted estimate only beside its corresponding coordinate. The pending `list_case_location_history_with_addresses(uuid)` RPC returns it through the same role, case, and barangay checks and view audit as the protected coordinates. Do not send the address to map tile providers or merge it with the manually reported landmark. Show a stored estimate before attempting a new device lookup; never substitute the resident's registered home address.
 
 ## Integrated client behavior and verification
 

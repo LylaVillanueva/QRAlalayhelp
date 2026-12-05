@@ -54,7 +54,7 @@ function request(
 }
 
 Deno.test("location retention consent is capability-scoped before sharing starts", async () => {
-  await withRpcResponses([true, true, true, {
+  await withRpcResponses([true, true, { recorded: true, granted: true }, { recorded: true, granted: true }, true, {
     sharing: true,
     expiresAt: "2026-12-05T01:30:00.000Z",
     terminatedAt: null,
@@ -66,6 +66,7 @@ Deno.test("location retention consent is capability-scoped before sharing starts
         locationToken: token,
         retainLastKnown: true,
         explicitConsent: true,
+        consentPolicyVersion: "location-consent-2026-12-v1",
       }),
     );
     const body = await response.json();
@@ -76,14 +77,37 @@ Deno.test("location retention consent is capability-scoped before sharing starts
     assert(body.data.expiresAt === "2026-12-05T01:30:00.000Z", "the start response includes server expiry");
     assert(
       calls.map((call) => call.name).join(",") ===
-        "consume_public_request_quota,consent_public_location_retention,start_public_location_share,get_public_location_share_status",
-      "consent is checked before the session starts",
+        "consume_public_request_quota,consent_public_location_retention,record_public_location_share_consent,record_public_location_share_consent,start_public_location_share_with_consent,get_public_location_share_status",
+      "temporary and live consent decisions are recorded before the session starts",
     );
     assert(
       calls[1].args.p_location_token_hash !== token &&
-        String(calls[1].args.p_location_token_hash).length === 64,
-      "the RPC receives only a SHA-256 token hash",
+        String(calls[1].args.p_location_token_hash).length === 64 &&
+        calls[2].args.p_consent_type === "live_location" && calls[2].args.p_granted === true &&
+        calls[3].args.p_consent_type === "temporary_last_known" && calls[3].args.p_granted === true,
+      "the consent RPCs receive a hashed capability and distinct explicit decisions",
     );
+  });
+});
+
+Deno.test("an address is stored only against its matching location capability and point ID", async () => {
+  await withRpcResponses([true, true], async (calls) => {
+    const locationToken = "A".repeat(43);
+    const response = await handleLocationShare(request("address", {
+      locationToken,
+      updateId: "f7700000-0000-4000-8000-000000000081",
+      estimatedAddress: "[SYNTHETIC] 12 Rizal Street, Tondo, Manila",
+    }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.saved === true, "the matched estimate is accepted");
+    assert(calls.length === 2 && calls[1].name === "record_public_location_address",
+      "the address uses the capability-scoped persistence RPC");
+    assert(calls[1].args.p_location_token_hash !== locationToken
+      && String(calls[1].args.p_location_token_hash).length === 64,
+    "only a capability hash reaches the address RPC");
+    assert(calls[1].args.p_update_id === "f7700000-0000-4000-8000-000000000081"
+      && calls[1].args.p_estimated_address === "[SYNTHETIC] 12 Rizal Street, Tondo, Manila",
+    "the estimate is paired to the exact accepted update");
   });
 });
 

@@ -1,0 +1,263 @@
+begin;
+
+-- Fictional locations and policy approval exist only inside this rolled-back test.
+select plan(48);
+
+select ok(position('pg_advisory_xact_lock' in pg_get_functiondef(
+      'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)'::regprocedure))>0
+    and position('pg_advisory_xact_lock' in pg_get_functiondef(
+      'public.create_public_assistance_request_with_consent(text,uuid,text,text,text,text,double precision,double precision,double precision,text,timestamptz,text)'::regprocedure))>0,
+  'consent recording and request creation share a per-session lock to prevent races');
+
+select ok(not has_table_privilege('anon','qralalay.case_location_consent_events','select'),
+  'anonymous clients cannot read consent events directly');
+select ok(not has_table_privilege('authenticated','qralalay.case_location_consent_events','select'),
+  'authenticated clients cannot read consent events directly');
+select ok(not has_table_privilege('anon','qralalay.case_location_history_points','select'),
+  'anonymous clients cannot read precise history points directly');
+select ok(not has_table_privilege('authenticated','qralalay.case_location_history_points','select'),
+  'authenticated clients cannot read precise history points directly');
+select ok(not has_function_privilege('anon',
+    'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)','execute'),
+  'anonymous clients cannot bypass the consent Edge Function');
+select ok(has_function_privilege('service_role',
+    'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)','execute'),
+  'the capability Edge Function can record consent decisions');
+select ok(not has_function_privilege('anon',
+    'public.cleanup_expired_location_consent_events(integer)','execute'),
+  'anonymous clients cannot invoke consent-event cleanup');
+select ok(not has_function_privilege('anon','public.list_case_location_history_with_addresses(uuid)','execute'),
+  'anonymous clients cannot read address-bearing history');
+select ok(has_function_privilege('authenticated','public.list_case_location_history_with_addresses(uuid)','execute'),
+  'signed-in clients can call the role-scoped address history RPC');
+select ok((select status='pending_review' and retention_days is null
+  from qralalay.location_retention_policy where singleton),
+  'historical collection remains disabled until documented policy review');
+select is((select count(*)::integer from cron.job
+    where jobname='qralalay-location-cleanup' and schedule='*/5 * * * *'
+      and command like '%cleanup_expired_location_consent_events(500)%'),1,
+  'the existing single five-minute cleanup job also handles expired pre-request consent');
+
+insert into auth.users(id,email,email_confirmed_at) values
+  ('f1100000-0000-4000-8000-000000000051','[SYNTHETIC] address-official@example.test',now()),
+  ('f1100000-0000-4000-8000-000000000052','[SYNTHETIC] address-outsider@example.test',now());
+insert into qralalay.barangays(id,name,is_active) values
+  ('f2200000-0000-4000-8000-000000000051','[SYNTHETIC] Address Barangay',true),
+  ('f2200000-0000-4000-8000-000000000052','[SYNTHETIC] Other Barangay',true);
+insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_active) values
+  ('f3300000-0000-4000-8000-000000000051','f1100000-0000-4000-8000-000000000051',
+    'f2200000-0000-4000-8000-000000000051','[SYNTHETIC] Address Official','official',true),
+  ('f3300000-0000-4000-8000-000000000052','f1100000-0000-4000-8000-000000000052',
+    'f2200000-0000-4000-8000-000000000052','[SYNTHETIC] Other Official','official',true);
+insert into qralalay.residents(id,barangay_id,full_name,created_by,registration_status)
+values('f4400000-0000-4000-8000-000000000051','f2200000-0000-4000-8000-000000000051',
+  '[SYNTHETIC] Address Resident','f3300000-0000-4000-8000-000000000051','active');
+insert into qralalay.qr_cards(id,barangay_id,resident_id,token_hash,issued_by)
+values('f5500000-0000-4000-8000-000000000051','f2200000-0000-4000-8000-000000000051',
+  'f4400000-0000-4000-8000-000000000051',repeat('a',64),'f3300000-0000-4000-8000-000000000051');
+
+update qralalay.location_retention_policy set status='enabled',policy_version='synthetic-address-v1',
+  retention_days=2,policy_reference='[SYNTHETIC] isolated test approval',
+  adviser_approved_at=clock_timestamp(),controller_approved_at=clock_timestamp(),updated_at=clock_timestamp()
+where singleton;
+
+insert into qralalay.case_location_consent_events(
+  event_id,request_session_id,qr_card_id,resident_id,barangay_id,request_token_hash,
+  location_token_hash,consent_type,granted,policy_version,decided_at,expires_at
+) values('f7700000-0000-4000-8000-000000000059','f6600000-0000-4000-8000-000000000059',
+  'f5500000-0000-4000-8000-000000000051','f4400000-0000-4000-8000-000000000051',
+  'f2200000-0000-4000-8000-000000000051',repeat('f',64),repeat('9',64),
+  'one_time_gps',false,'location-consent-2026-12-v1',clock_timestamp()-interval '25 hours',
+  clock_timestamp()-interval '1 second');
+select is(public.cleanup_expired_location_consent_events(10),1,
+  'the existing cleanup path erases expired unlinked consent without a second schedule');
+
+set local role service_role;
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
+    'f7700000-0000-4000-8000-000000000051','one_time_gps',true,'location-consent-2026-12-v1')->>'recorded')::boolean,
+  true,'one-time GPS consent is recorded before the device fix is submitted');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
+    'f7700000-0000-4000-8000-000000000052','historical_retention',true,'synthetic-address-v1')->>'granted')::boolean,
+  true,'historical retention is a separate affirmative policy-versioned decision');
+select is((select history_retention_consented
+  from public.create_public_assistance_request_with_consent(
+    repeat('a',64),'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),repeat('1',64),
+    '[SYNTHETIC] Initial assistance request',14.6101,120.9801,8,'[SYNTHETIC] North entrance',clock_timestamp(),
+    '[SYNTHETIC] Initial estimated address')),
+  true,'initial history can be retained without starting live sharing');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
+    'f7700000-0000-4000-8000-000000000056','temporary_last_known',false,'location-consent-2026-12-v1')->>'recorded')::boolean,
+  true,'a consent decision that reaches the server after request creation is still recorded');
+reset role;
+
+select ok((select initial_latitude=14.6101 and initial_longitude=120.9801
+      and initial_estimated_address='[SYNTHETIC] Initial estimated address'
+  from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000051'),
+  'the accepted initial coordinate and its estimate are stored as one temporary record');
+select ok(exists(select 1 from qralalay.case_location_history_points
+  where request_session_id='f6600000-0000-4000-8000-000000000051'
+    and record_type='initial' and latitude=14.6101
+    and estimated_address='[SYNTHETIC] Initial estimated address'),
+  'the saved initial estimate is paired with the independently retained initial history point');
+select ok(exists(select 1 from qralalay.case_location_consent_events e
+  join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
+  where e.request_session_id='f6600000-0000-4000-8000-000000000051'
+    and e.case_id=r.case_id and e.consent_type='historical_retention'
+    and e.granted and e.policy_version='synthetic-address-v1' and e.decided_at is not null
+    and length(e.request_token_hash)=64 and length(e.location_token_hash)=64),
+  'consent stores a server timestamp, capabilities as hashes, session, case, and policy version');
+select ok(exists(select 1 from qralalay.case_location_consent_events e
+    join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
+    where e.event_id='f7700000-0000-4000-8000-000000000056' and e.case_id=r.case_id
+      and e.consent_type='temporary_last_known' and not e.granted),
+  'a post-request consent event is linked to its assistance case');
+set local role service_role;
+select is((select initial_location_retained from public.get_public_assistance_status_v2(repeat('b',64))),
+  true,'request ownership status confirms the initial point was accepted');
+select ok((select row_to_json(s)::text not like '%14.6101%' and row_to_json(s)::text not like '%120.9801%'
+  from public.get_public_assistance_status_v2(repeat('b',64)) s),
+  'the public status response never exposes coordinates');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),
+    'f7700000-0000-4000-8000-000000000053','one_time_gps',false,'location-consent-2026-12-v1')->>'granted')::boolean,
+  false,'a declined one-time GPS choice is recorded');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),
+    'f7700000-0000-4000-8000-000000000055','historical_retention',false,'synthetic-address-v1')->>'granted')::boolean,
+  false,'a declined historical-retention choice is recorded separately');
+select is((select history_retention_consented
+  from public.create_public_assistance_request_with_consent(
+    repeat('a',64),'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),repeat('2',64),
+    '[SYNTHETIC] No-location assistance request',14.6201,120.9901,10,'[SYNTHETIC] East shelter',clock_timestamp(),
+    '[SYNTHETIC] Must not be saved')),
+  false,'the request still succeeds when GPS and historical retention are declined');
+reset role;
+select ok((select initial_latitude is null and initial_longitude is null and initial_estimated_address is null
+  from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000052'),
+  'declined GPS coordinates and their estimate are discarded by the database');
+select ok(exists(select 1 from qralalay.case_location_consent_events e
+  join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
+  where e.request_session_id='f6600000-0000-4000-8000-000000000052'
+    and e.case_id=r.case_id and e.consent_type='one_time_gps' and not e.granted)
+  and exists(select 1 from qralalay.case_location_consent_events e
+    join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
+    where e.request_session_id='f6600000-0000-4000-8000-000000000052'
+      and e.case_id=r.case_id and e.consent_type='historical_retention' and not e.granted),
+  'declined location and history choices remain linked to the resulting assistance case');
+
+set local role service_role;
+select is((public.record_public_location_share_consent(repeat('c',64),
+    'f7700000-0000-4000-8000-000000000054','live_location',true,'location-consent-2026-12-v1')->>'granted')::boolean,
+  true,'live sharing consent is recorded separately from one-time and history choices');
+select ok(public.start_public_location_share_with_consent(repeat('c',64)),
+  'live location starts only after the matching live-consent event');
+select is((public.record_public_location_update(repeat('c',64),'f8800000-0000-4000-8000-000000000051',
+    14.6111,120.9811,7,clock_timestamp())->>'accepted')::boolean,
+  true,'the server accepts a live point only while the consented session is active');
+select ok(public.record_public_location_address(repeat('c',64),'f8800000-0000-4000-8000-000000000051',
+    '[SYNTHETIC] Live estimated address'),
+  'an estimate is saved only for its accepted live update ID');
+reset role;
+select is((select count(distinct estimated_address)::integer
+  from qralalay.case_location_history_points
+  where request_session_id='f6600000-0000-4000-8000-000000000051'
+    and estimated_address is not null),2,
+  'initial and live estimates remain paired with separate history points');
+
+select set_config('qralalay.test_case_id',(select case_id::text from qralalay.case_request_credentials
+  where idempotency_key='f6600000-0000-4000-8000-000000000051'),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select ok((select bool_or(record_type='initial' and estimated_address='[SYNTHETIC] Initial estimated address')
+    and bool_or(estimated_address='[SYNTHETIC] Live estimated address')
+  from public.list_case_location_history_with_addresses(current_setting('qralalay.test_case_id')::uuid)),
+  'authorized case history returns stored addresses directly with their coordinates');
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000052',true);
+select throws_ok($test$select * from public.list_case_location_history_with_addresses(
+    current_setting('qralalay.test_case_id')::uuid)$test$,
+  '42501','Not authorized for this case','another barangay cannot read the addresses or coordinates');
+reset role;
+
+set local role service_role;
+select ok(public.stop_public_location_share(repeat('c',64)),
+  'stopping live sharing ends collection');
+select ok(not (public.record_public_location_update(repeat('c',64),'f8800000-0000-4000-8000-000000000052',
+    14.6122,120.9822,9,clock_timestamp())->>'sharing')::boolean,
+  'no subsequent coordinate update is accepted after live sharing stops');
+select ok(public.cancel_public_assistance_request(repeat('b',64)),
+  'the requester can withdraw assistance independently of history consent');
+reset role;
+select is((select status from qralalay.assistance_cases
+  where resident_id='f4400000-0000-4000-8000-000000000051'),
+  'closed','final requester withdrawal closes assistance while remaining a separate history choice');
+select is((select count(*)::integer from qralalay.case_location_history_points
+    where request_session_id='f6600000-0000-4000-8000-000000000051'
+      and estimated_address is not null),2,
+  'explicitly consented addresses remain available after assistance withdrawal');
+
+update qralalay.case_location_history_points set retention_expires_at=clock_timestamp()-interval '1 second'
+where request_session_id='f6600000-0000-4000-8000-000000000051' and record_type='initial';
+set local role service_role;
+select public.cleanup_expired_location_shares(500);
+reset role;
+select ok(not exists(select 1 from qralalay.case_location_history_points
+    where request_session_id='f6600000-0000-4000-8000-000000000051' and record_type='initial')
+  and exists(select 1 from qralalay.audit_logs where action='public_location.history_points_expired'
+    and correlation_id='f6600000-0000-4000-8000-000000000051'),
+  'expiry deletes the point and address while preserving a non-coordinate audit event');
+set local role service_role;
+select ok(public.withdraw_public_location_history_consent(repeat('c',64)),
+  'the requester can separately withdraw historical retention');
+reset role;
+select ok(not exists(select 1 from qralalay.case_location_history_points
+    where request_session_id='f6600000-0000-4000-8000-000000000051')
+  and exists(select 1 from qralalay.audit_logs where action='public_location.history_consent_withdrawn'
+    and correlation_id='f6600000-0000-4000-8000-000000000051'),
+  'history withdrawal erases remaining addresses and coordinates but retains its audit event');
+
+set local role service_role;
+select public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000053',repeat('8',64),repeat('7',64),
+    'f7700000-0000-4000-8000-000000000060','one_time_gps',true,'location-consent-2026-12-v1');
+select public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000053',repeat('8',64),repeat('7',64),
+    'f7700000-0000-4000-8000-000000000061','historical_retention',true,'synthetic-address-v1');
+select is((select case_status from public.create_public_assistance_request_with_consent(
+    repeat('a',64),'f6600000-0000-4000-8000-000000000053',repeat('8',64),repeat('7',64),repeat('3',64),
+    '[SYNTHETIC] Official closure location test',14.6301,120.9701,8,'[SYNTHETIC] Closure entrance',clock_timestamp(),
+    '[SYNTHETIC] Closure estimate')), 'new',
+  'a separate fictional request stores its consented initial address before official case closure');
+reset role;
+select set_config('qralalay.test_closed_address_case_id',(select case_id::text from qralalay.case_request_credentials
+  where idempotency_key='f6600000-0000-4000-8000-000000000053'),true);
+update qralalay.assistance_cases set status='closed',outcome='assisted_independently',
+  closed_by='f3300000-0000-4000-8000-000000000051',closed_at=clock_timestamp(),
+  closure_reason='[SYNTHETIC] fictional official closure'
+where id=current_setting('qralalay.test_closed_address_case_id')::uuid;
+select ok((select status='closed' from qralalay.assistance_cases
+      where id=current_setting('qralalay.test_closed_address_case_id')::uuid)
+    and (select initial_latitude is null and initial_estimated_address is null
+      from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000053'),
+  'official case closure stops collection and clears the temporary initial location and address');
+select ok(exists(select 1 from qralalay.case_location_history_points
+    where request_session_id='f6600000-0000-4000-8000-000000000053'
+      and record_type='initial' and estimated_address='[SYNTHETIC] Closure estimate'),
+  'eligible historical address evidence survives official closure until its bounded expiry');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select ok(exists(select 1 from public.list_case_location_history_with_addresses(
+    current_setting('qralalay.test_closed_address_case_id')::uuid)
+    where estimated_address='[SYNTHETIC] Closure estimate'),
+  'authorized case history still returns the stored address after official closure');
+reset role;
+set local role service_role;
+select ok(not (public.record_public_location_update(repeat('7',64),'f8800000-0000-4000-8000-000000000053',
+    14.6311,120.9711,9,clock_timestamp())->>'sharing')::boolean,
+  'no new location is accepted after official closure');
+reset role;
+
+select * from finish();
+rollback;

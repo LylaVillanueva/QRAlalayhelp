@@ -47,7 +47,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "QRAlalay uses your location to record where a QR code was scanned during an emergency."
+          "locationWhenInUsePermission": "QRAlalay uses your location for a request or live sharing. Android may also use this permission to resolve a location shared with you through its native geocoder; QRAlalay does not read a staff member’s current location for that lookup."
         }
       ],
       [

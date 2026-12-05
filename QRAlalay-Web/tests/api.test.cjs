@@ -166,7 +166,7 @@ test('a separate browser session gets independent request capabilities for the s
   assert.equal(bodies[0].token, bodies[1].token);
 });
 
-test('successful cancellation clears only that request capability from browser storage', async () => {
+test('successful cancellation clears only that request capability when no history consent applies', async () => {
   const qrOneKey = await requestStorageKey('qr-one');
   const qrTwoKey = await requestStorageKey('qr-two');
   const initialStorage = new Map([
@@ -180,6 +180,20 @@ test('successful cancellation clears only that request capability from browser s
       { requestToken: 'request-two', idempotencyKey: 'i2', locationToken: 'l2' });
     assert.deepEqual(JSON.parse(calls[0].options.body), { requestToken: 'request-one' });
     assert.equal(calls[0].url, 'https://example.supabase.co/functions/v1/cancel-assistance-request');
+  }, { initialStorage });
+});
+
+test('successful cancellation preserves a request capability needed to withdraw retained history', async () => {
+  const key = await requestStorageKey('qr-history');
+  const initialStorage = new Map([[key, JSON.stringify({
+    requestToken: 'history-request', idempotencyKey: 'history-session', locationToken: 'history-location',
+    historyPolicyVersion: 'synthetic-policy-v1', historyRetentionDays: 7,
+  })]]);
+  await withApi([response({ cancelled: true })], async (api, calls, storage) => {
+    assert.deepEqual(await api.cancelScan('history-request', { historyPolicyVersion: 'synthetic-policy-v1' }), { cancelled: true });
+    assert.equal(storage.has(key), true);
+    assert.equal(JSON.parse(storage.get(key)).locationToken, 'history-location');
+    assert.equal(calls.length, 1);
   }, { initialStorage });
 });
 
@@ -244,7 +258,7 @@ test('location sharing records explicit last-known consent and supports capabili
     assert.deepEqual(await api.stopLocationShare('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(await api.withdrawLocationRetention('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(calls.map(({ url, options }) => [url, JSON.parse(options.body)]), [
-      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: true }],
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: true, consentPolicyVersion: 'location-consent-2026-12-v1' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'stop', locationToken: 'location-proof' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
     ]);
@@ -366,7 +380,7 @@ test('location updates use the private session token and renewal rotates it afte
       latitude: 14.6, longitude: 120.97, accuracyMeters: 15, deviceCapturedAt: '2026-12-05T02:45:00.000Z',
     });
     const startCall = calls.find(({ options }) => JSON.parse(options.body).action === 'start');
-    assert.deepEqual(JSON.parse(startCall.options.body), { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: false });
+    assert.deepEqual(JSON.parse(startCall.options.body), { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: false, consentPolicyVersion: 'location-consent-2026-12-v1' });
     assert.equal(calls.filter(({ options }) => JSON.parse(options.body).action === 'start').length, 1, 'submission itself never starts sharing');
     const renewalCall = calls.find(({ options }) => JSON.parse(options.body).action === 'renew');
     assert.deepEqual(JSON.parse(renewalCall.options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken, explicitConsent: true });

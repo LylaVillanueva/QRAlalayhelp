@@ -54,7 +54,7 @@ export default function ScanPage({ token }) {
   const [live, setLive] = useState({ status: 'off' });
   const [retainedLastPoint, setRetainedLastPoint] = useState(false);
   const [liveMessage, setLiveMessage] = useState(null);
-  const [dialog, setDialog] = useState(null); // start | resume | stop | cancel | blocked | nofix
+  const [dialog, setDialog] = useState(null); // gps-consent | start | resume | stop | cancel | blocked | nofix
   const [retainChoice, setRetainChoice] = useState(false);
   const [historyChoice, setHistoryChoice] = useState(false);
   const submissionLock = useRef(false);
@@ -113,6 +113,30 @@ export default function ScanPage({ token }) {
     setPhase('ready');
   }
 
+  async function handleTerminalStatus(finalStatus, savedOverride = null) {
+    const saved = savedOverride || await api.getSavedPublicRequest(token).catch(() => null);
+    const current = resultRef.current;
+    const historyPolicyVersion = current?.historyPolicyVersion || saved?.historyPolicyVersion || null;
+    if (historyPolicyVersion && saved?.requestToken) {
+      const preserved = current || {
+        recovered: true,
+        joined: false,
+        cancelToken: saved.requestToken,
+        locationShareToken: saved.locationToken,
+        historyPolicyVersion,
+        historyRetentionDays: saved.historyRetentionDays || null,
+      };
+      liveSession.dispose();
+      liveSession.restore({ locationToken: saved.locationToken, sharing: false, liveStarted: saved.liveStarted });
+      setResult(preserved);
+      setStatus({ ...finalStatus, checkedAt: new Date() });
+      setPhase('sent');
+      return;
+    }
+    await api.clearPublicRequest(token, saved?.requestToken || current?.cancelToken).catch(() => {});
+    resetToForm(finalStatus?.cancelled ? t('previousCancelled') : t('previousClosed'));
+  }
+
   const load = useCallback(() => {
     let active = true;
     setPhase('loading');
@@ -155,9 +179,8 @@ export default function ScanPage({ token }) {
           return;
         }
         if (latest?.cancelled || latest?.status === 'closed') {
-          await api.clearPublicRequest(token, saved.requestToken).catch(() => {});
           if (!active) return;
-          resetToForm(latest.cancelled ? t('previousCancelled') : t('previousClosed'));
+          await handleTerminalStatus(latest, saved);
           return;
         }
         if (!active) return;
@@ -214,8 +237,7 @@ export default function ScanPage({ token }) {
       }
       setResult((current) => (current ? { ...current, cancellableUntil: latest.cancellableUntil } : current));
       if (latest?.cancelled || latest?.status === 'closed') {
-        await api.clearPublicRequest(token, requestToken).catch(() => {});
-        resetToForm(latest.cancelled ? t('previousCancelled') : t('previousClosed'));
+        await handleTerminalStatus(latest);
       }
     } catch (error) {
       setStatusError(friendlyRequestError(error, t));
@@ -226,16 +248,27 @@ export default function ScanPage({ token }) {
   }, [t, token]);
 
   useEffect(() => {
-    if (phase !== 'sent' || !result?.cancelToken) return undefined;
+    if (phase !== 'sent' || !result?.cancelToken || status?.cancelled === true || status?.status === 'closed') return undefined;
     const refresh = () => { if (!document.hidden) void checkStatus(result.cancelToken); };
     const timer = setInterval(refresh, STATUS_REFRESH_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [phase, result?.cancelToken, checkStatus]);
+  }, [phase, result?.cancelToken, status?.cancelled, status?.status, checkStatus]);
 
   // One GPS reading, only when the requester taps "Use my current location".
   async function captureCurrentLocation() {
     if (capture.status === 'locating') return;
+    setDialog('gps-consent');
+  }
+
+  async function collectLocationAfterConsent() {
+    try {
+      const decision = await api.recordLocationConsentDecision(token, 'one_time_gps', true);
+      if (decision?.recorded !== true || decision?.granted !== true) throw new Error(t('locationConsentNotRecorded'));
+    } catch {
+      setDialog('consent-error');
+      return;
+    }
     setCapture({ status: 'locating' });
     const attempt = await getCurrentPosition();
     if (attempt.status === 'acquired' && attempt.position) {
@@ -254,15 +287,39 @@ export default function ScanPage({ token }) {
     setSending(true);
     const position = capture.status === 'captured' ? capture.position : null;
     try {
+      if (locationPolicy?.enabled) {
+        const historyDecision = await api.recordLocationConsentDecision(
+          token, 'historical_retention', historyChoice, locationPolicy.policyVersion,
+        ).catch(() => null);
+        if (historyChoice && (historyDecision?.recorded !== true || historyDecision?.granted !== true)) {
+          setLiveMessage(t('historyConsentNotRecorded'));
+        }
+      }
       const accuracy = position && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? Math.round(position.accuracy) : undefined;
-      const sent = await api.recordScanEvent(token, {
+      let sent = await api.recordScanEvent(token, {
         bystanderNotes: note.trim() || undefined,
         locationDescription: landmark.trim() || undefined,
         latitude: position?.latitude,
         longitude: position?.longitude,
         accuracyMeters: accuracy,
         deviceCapturedAt: position?.capturedAt,
+        initialEstimatedAddress: null,
+        ...(locationPolicy?.enabled ? {
+          historyPolicyVersion: locationPolicy.policyVersion,
+          historyRetentionDays: locationPolicy.retentionDays,
+        } : {}),
       });
+      if (historyChoice && locationPolicy?.enabled && !sent.historyRetentionConsented && sent.recovered
+        && sent.locationShareToken) {
+        const applied = await api.consentLocationHistory(
+          sent.locationShareToken, locationPolicy.policyVersion, locationPolicy.retentionDays,
+        ).catch(() => null);
+        if (applied?.consented === true) sent = {
+          ...sent, historyRetentionConsented: true, historyPolicyVersion: locationPolicy.policyVersion,
+          historyRetentionDays: locationPolicy.retentionDays,
+        };
+      }
+      if (historyChoice && !sent.historyRetentionConsented) setLiveMessage(t('historyConsentNotRecorded'));
       // Submission never starts live sharing; that is a separate choice.
       setResult(sent);
       const locationConfirmed = typeof sent.initialLocationSubmitted === 'boolean';
@@ -296,21 +353,17 @@ export default function ScanPage({ token }) {
   async function confirmStart() {
     setDialog(null);
     const renewFirst = ['stopped', 'ended', 'limit', 'unavailable', 'stopFailed'].includes(live.status);
-    const outcome = await liveSession.start({ retainLastKnown: retainChoice, renewFirst });
+    const historyConsent = locationPolicy?.enabled && !result?.historyPolicyVersion
+      ? { granted: historyChoice, policyVersion: locationPolicy.policyVersion, retentionDays: locationPolicy.retentionDays }
+      : null;
+    const outcome = await liveSession.start({ retainLastKnown: retainChoice, historyConsent, renewFirst });
     if (['starting', 'active'].includes(outcome.status)) {
       setRetainedLastPoint(retainChoice);
-      // Longer-term history is a separate consent, offered only when the
-      // backend reports an enabled, approved policy version.
-      if (historyChoice && locationPolicy?.enabled && liveSession.token) {
-        try {
-          const consent = await api.consentLocationHistory(liveSession.token, locationPolicy.policyVersion, locationPolicy.retentionDays);
-          if (consent?.consented === true) {
-            setResult((current) => current ? { ...current, historyPolicyVersion: locationPolicy.policyVersion,
-              historyRetentionDays: locationPolicy.retentionDays } : current);
-          } else setLiveMessage(t('historyConsentFailed'));
-        } catch {
-          setLiveMessage(t('historyConsentFailed'));
-        }
+      if (outcome.historyConsented && historyConsent?.granted) {
+        setResult((current) => current ? { ...current, historyPolicyVersion: locationPolicy.policyVersion,
+          historyRetentionDays: locationPolicy.retentionDays } : current);
+      } else if (historyConsent?.granted && !outcome.historyConsented) {
+        setLiveMessage(t('historyConsentFailed'));
       }
     }
   }
@@ -325,15 +378,35 @@ export default function ScanPage({ token }) {
     await liveSession.stop();
   }
 
+  async function confirmWithdrawLocation() {
+    if (!result?.locationShareToken) return;
+    try {
+      const response = await api.withdrawLocationRetention(result.locationShareToken);
+      if (response?.sharing !== false) throw new Error(t('locationConsentNotRecorded'));
+      liveSession.dispose();
+      liveSession.restore({ locationToken: result.locationShareToken, sharing: false, liveStarted: true });
+      setInitial((value) => value ? { ...value, shared: true, retained: false } : value);
+      setDialog(null);
+      setLiveMessage(t('locationConsentWithdrawn'));
+    } catch {
+      setDialog(null);
+      setLiveMessage(t('locationConsentNotRecorded'));
+    }
+  }
+
   async function confirmWithdrawHistory() {
     if (withdrawingHistory || !result?.locationShareToken) return;
     setWithdrawingHistory(true);
     try {
-      const response = await api.withdrawLocationHistoryConsent(result.locationShareToken);
+      const response = await api.withdrawLocationHistoryConsent(result.locationShareToken, result.cancelToken);
       if (response?.withdrawn !== true) throw new Error('The server did not confirm withdrawal.');
       setDialog(null);
       setResult((current) => current ? { ...current, historyPolicyVersion: null, historyRetentionDays: null } : current);
       setLiveMessage(t('historyConsentWithdrawn'));
+      if (status?.cancelled || status?.status === 'closed') {
+        await api.clearPublicRequest(token, result.cancelToken).catch(() => {});
+        resetToForm(status?.cancelled ? t('previousCancelled') : t('previousClosed'));
+      }
     } catch {
       setDialog(null);
       setLiveMessage(t('historyConsentFailed'));
@@ -347,10 +420,12 @@ export default function ScanPage({ token }) {
     setCancelling(true);
     setCancelMessage(null);
     try {
-      const response = await api.cancelScan(result.cancelToken);
+      const response = await api.cancelScan(result.cancelToken, {
+        historyPolicyVersion: result.historyPolicyVersion || null,
+      });
       setDialog(null);
       if (response?.cancelled) {
-        resetToForm(t('cancelledNotice'));
+        await handleTerminalStatus({ ...(status || {}), status: status?.status || 'new', cancelled: true });
       } else {
         setResult((current) => ({ ...current, cancellableUntil: null }));
         setCancelMessage(t('cannotCancel'));
@@ -363,10 +438,27 @@ export default function ScanPage({ token }) {
     }
   }
 
+  function declineOneTimeLocation() {
+    setDialog(null);
+    void api.recordLocationConsentDecision(token, 'one_time_gps', false).catch(() => {});
+  }
+
+  function declineLiveLocation() {
+    setDialog(null);
+    void api.recordLocationConsentDecision(token, 'live_location', false).catch(() => {});
+  }
+
+  const cancelRetentionCopy = result?.historyPolicyVersion
+    ? t('cancelWithHistoryNotice', { days: result.historyRetentionDays })
+    : t('cancelWithoutHistoryNotice');
+  const stopRetentionCopy = result?.historyPolicyVersion
+    ? t('liveStoppedHistoryNotice', { days: result.historyRetentionDays })
+    : retainedLastPoint ? t('liveStoppedKept') : t('liveStoppedNotKept');
+
   const dialogs = (
     <>
       <Dialog open={dialog === 'start'} tone="blue" art="live" title={t('dlgStartTitle')}
-        confirmLabel={t('dlgStartConfirm')} onConfirm={confirmStart} cancelLabel={t('notNow')} onCancel={() => setDialog(null)}>
+        confirmLabel={t('dlgStartConfirm')} onConfirm={confirmStart} cancelLabel={t('notNow')} onCancel={declineLiveLocation}>
         <p>{t('dlgStartBody')}</p>
         <ul className="dialog__points">
           <li><Icon name="check" size={18} /> {t('dlgStartPoint1')}</li>
@@ -376,7 +468,7 @@ export default function ScanPage({ token }) {
           <input type="checkbox" checked={retainChoice} onChange={(event) => setRetainChoice(event.target.checked)} />
           <span>{t('dlgRetainLabel')}</span>
         </label>
-        {locationPolicy?.enabled && (
+        {locationPolicy?.enabled && !result?.historyPolicyVersion && (
           <label className="dialog__choice">
             <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
             <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
@@ -390,7 +482,24 @@ export default function ScanPage({ token }) {
       </Dialog>
       <Dialog open={dialog === 'stop'} tone="grey" art="stop" title={t('dlgStopTitle')}
         confirmLabel={t('stopSharing')} onConfirm={confirmStop} cancelLabel={t('keepSharing')} onCancel={() => setDialog(null)}>
-        <p>{t('dlgStopBody')} {retainedLastPoint ? t('liveStoppedKept') : t('liveStoppedNotKept')}</p>
+        <p>{t('dlgStopBody')} {stopRetentionCopy}</p>
+      </Dialog>
+      <Dialog open={dialog === 'gps-consent'} tone="blue" art="live" title={t('oneTimeLocationConsentTitle')}
+        confirmLabel={t('useMyLocation')} onConfirm={() => { setDialog(null); void collectLocationAfterConsent(); }}
+        cancelLabel={t('continueWithout')} onCancel={declineOneTimeLocation}>
+        <p>{t(historyChoice && locationPolicy?.enabled ? 'oneTimeLocationConsentHistoryBody' : 'oneTimeLocationConsentBody', {
+          days: locationPolicy?.retentionDays,
+        })}</p>
+      </Dialog>
+      <Dialog open={dialog === 'consent-error'} tone="yellow" art="blocked" title={t('oneTimeLocationConsentTitle')}
+        confirmLabel={t('tryAgain')} onConfirm={() => { setDialog(null); setTimeout(() => setDialog('gps-consent'), 0); }}
+        cancelLabel={t('continueWithout')} onCancel={() => setDialog(null)}>
+        <p>{t('locationConsentNotRecorded')}</p>
+      </Dialog>
+      <Dialog open={dialog === 'withdraw-location'} tone="yellow" art="stop" destructive
+        title={t('locationConsentWithdrawalTitle')} confirmLabel={t('removeTemporaryLocation')}
+        onConfirm={confirmWithdrawLocation} cancelLabel={t('notNow')} onCancel={() => setDialog(null)}>
+        <p>{t('locationConsentWithdrawalBody')}</p>
       </Dialog>
       <Dialog open={dialog === 'history-withdraw'} tone="yellow" art="stop" destructive busy={withdrawingHistory}
         title={t('historyWithdrawalTitle')} confirmLabel={withdrawingHistory ? t('working') : t('withdrawHistoryConsent')}
@@ -399,7 +508,7 @@ export default function ScanPage({ token }) {
       </Dialog>
       <Dialog open={dialog === 'cancel'} tone="yellow" art="cancel" destructive busy={cancelling} title={t('dlgCancelTitle')}
         confirmLabel={cancelling ? t('cancelling') : t('dlgCancelConfirm')} onConfirm={confirmCancel} cancelLabel={t('keepRequest')} onCancel={() => setDialog(null)}>
-        <p>{t('dlgCancelBody')}</p>
+        <p>{t('dlgCancelBody')} {cancelRetentionCopy}</p>
       </Dialog>
       <Dialog open={dialog === 'blocked'} tone="red" art="blocked" title={t('dlgBlockedTitle')}
         confirmLabel={t('tryAgain')} onConfirm={() => { setDialog(null); void captureCurrentLocation(); }}
@@ -461,6 +570,7 @@ export default function ScanPage({ token }) {
     const open = !status?.cancelled && stage !== 'closed';
     const canCancel = open && Boolean(result?.cancelToken) && secondsLeft > 0;
     const cancelEnded = open && Number.isFinite(deadline) && secondsLeft <= 0;
+    const terminalRequest = status?.cancelled === true || status?.status === 'closed';
     return (
       <PageLayout protectFlow>
         <section className="received" role="status">
@@ -490,7 +600,7 @@ export default function ScanPage({ token }) {
           {statusError && <p className="error-text" role="alert">{statusError}</p>}
         </section>
 
-        <LocationPanel
+        {!terminalRequest && <LocationPanel
           initial={initial}
           live={live}
           retainedLastPoint={retainedLastPoint}
@@ -498,13 +608,20 @@ export default function ScanPage({ token }) {
           onResume={() => setDialog('resume')}
           onStop={() => setDialog('stop')}
           onRetryStop={() => void liveSession.stop()}
-        />
+        />}
         {result?.historyPolicyVersion && <section className="card card--tight">
           <p className="helper-text">{t('historyConsentActive', { days: result.historyRetentionDays, version: result.historyPolicyVersion })}</p>
           <button type="button" className="button button--danger-outline" onClick={() => setDialog('history-withdraw')}>
             {t('withdrawHistoryConsent')}
           </button>
         </section>}
+        {!terminalRequest && (initial?.shared || ['active', 'stale', 'paused', 'starting', 'stopFailed'].includes(live.status)) && (
+          <section className="card card--tight">
+            <button type="button" className="button button--danger-outline" onClick={() => setDialog('withdraw-location')}>
+              {t('removeTemporaryLocation')}
+            </button>
+          </section>
+        )}
         {liveMessage && <Notice tone="warning" role="status"><p>{liveMessage}</p></Notice>}
 
         {canCancel && (
@@ -561,6 +678,7 @@ export default function ScanPage({ token }) {
                   <span className="captured__meta">{Number.isFinite(capture.position.accuracy)
                     ? t('capturedMeta', { m: Math.round(capture.position.accuracy), time: formatTime(capture.position.capturedAt) })
                     : t('capturedTime', { time: formatTime(capture.position.capturedAt) })}</span>
+                  <span className="captured__meta">{t('browserAddressLookupUnavailable')}</span>
                 </span>
                 <button type="button" className="captured__remove" onClick={() => setCapture({ status: 'idle' })} aria-label={t('removeLocationLabel')}>
                   {t('removeLocation')}
@@ -574,6 +692,12 @@ export default function ScanPage({ token }) {
             )}
           </div>
           <p className="helper-text helper-text--small">{t('oneTimeNote')} {t('oneTimeRetention')}</p>
+          {locationPolicy?.enabled && (
+            <label className="dialog__choice location-history-choice">
+              <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
+              <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
+            </label>
+          )}
           <details className="disclosure">
             <summary>{t('howLocationUsed')}</summary>
             <ul>
@@ -622,7 +746,7 @@ export default function ScanPage({ token }) {
   );
 }
 
-// Names may be stored as "Uno Tondo" or already as "Barangay Uno Tondo".
+// Names may be stored as "206, Tondo" or already as "Barangay 206, Tondo".
 function formatBarangay(name) {
   return /^(brgy\.?|barangay)\b/i.test(name) ? name : `Barangay ${name}`;
 }

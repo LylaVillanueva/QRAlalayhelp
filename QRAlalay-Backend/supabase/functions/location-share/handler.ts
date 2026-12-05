@@ -3,6 +3,7 @@ import {
   HttpError,
   jsonResponse,
   optionalFinite,
+  optionalText,
   preflight,
   readJson,
   requireAllowedOrigin,
@@ -24,7 +25,7 @@ export async function handleLocationShare(request: Request) {
     const action = requireString(
       body.action,
       "location action",
-      /^(start|update|stop|renew|status|withdraw|policy|history_consent|history_withdraw)$/,
+      /^(start|update|stop|renew|status|withdraw|policy|history_consent|history_withdraw|consent|address)$/,
     );
     let sharing = false;
     let status: Record<string, unknown> | null = null;
@@ -34,6 +35,61 @@ export async function handleLocationShare(request: Request) {
         {},
       );
       return jsonResponse({ data: { policy } }, 200, corsHeaders(request));
+    } else if (action === "consent") {
+      const eventId = requireString(
+        body.eventId,
+        "consent event identifier",
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      const consentType = requireString(
+        body.consentType,
+        "consent type",
+        /^(one_time_gps|live_location|temporary_last_known|historical_retention)$/,
+      );
+      if (typeof body.granted !== "boolean") {
+        throw new HttpError(400, "INVALID_INPUT", "A consent decision is required.");
+      }
+      const policyVersion = requireString(
+        body.policyVersion,
+        "consent policy version",
+        /^[A-Za-z0-9._-]{1,80}$/,
+      );
+      const qrToken = requireString(body.token, "QR token", /^[A-Za-z0-9_-]{32,64}$/);
+      const requestSessionId = requireString(
+        body.idempotencyKey,
+        "request session",
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      const requestToken = requireString(body.requestToken, "request credential", /^[A-Za-z0-9_-]{40,64}$/);
+      const locationToken = requireString(body.locationToken, "location credential", /^[A-Za-z0-9_-]{40,64}$/);
+      const result = await serviceRpc("record_public_location_consent_decision", {
+        p_qr_token_hash: await sha256Hex(qrToken),
+        p_request_session_id: requestSessionId,
+        p_request_token_hash: await sha256Hex(requestToken),
+        p_location_token_hash: await sha256Hex(locationToken),
+        p_event_id: eventId,
+        p_consent_type: consentType,
+        p_granted: body.granted,
+        p_policy_version: policyVersion,
+      });
+      return jsonResponse({ data: result }, 200, corsHeaders(request));
+    } else if (action === "address") {
+      const token = requireString(body.locationToken, "location credential", /^[A-Za-z0-9_-]{40,64}$/);
+      const address = optionalText(body.estimatedAddress, "estimated address", 500);
+      if (!address) throw new HttpError(400, "INVALID_INPUT", "An estimated address is required.");
+      const updateId = body.updateId === undefined || body.updateId === null
+        ? null
+        : requireString(
+          body.updateId,
+          "location update identifier",
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+        );
+      const saved = await serviceRpc("record_public_location_address", {
+        p_location_token_hash: await sha256Hex(token),
+        p_update_id: updateId,
+        p_estimated_address: address,
+      }) === true;
+      return jsonResponse({ data: { saved } }, 200, corsHeaders(request));
     } else if (action === "history_consent") {
       const token = requireString(
         body.locationToken,
@@ -131,11 +187,66 @@ export async function handleLocationShare(request: Request) {
             );
           }
         }
-        sharing = await serviceRpc("start_public_location_share", {
+        const decisionVersion = requireString(
+          body.consentPolicyVersion,
+          "location consent notice version",
+          /^[A-Za-z0-9._-]{1,80}$/,
+        );
+        const liveDecision = await serviceRpc("record_public_location_share_consent", {
+          p_location_token_hash: tokenHash,
+          p_event_id: crypto.randomUUID(),
+          p_consent_type: "live_location",
+          p_granted: true,
+          p_policy_version: decisionVersion,
+        });
+        if (liveDecision?.recorded !== true || liveDecision?.granted !== true) {
+          return jsonResponse({ data: { ok: true, sharing: false } }, 200, corsHeaders(request));
+        }
+        const temporaryDecision = await serviceRpc("record_public_location_share_consent", {
+          p_location_token_hash: tokenHash,
+          p_event_id: crypto.randomUUID(),
+          p_consent_type: "temporary_last_known",
+          p_granted: body.retainLastKnown === true,
+          p_policy_version: decisionVersion,
+        });
+        if (temporaryDecision?.recorded !== true) {
+          return jsonResponse({ data: { ok: true, sharing: false } }, 200, corsHeaders(request));
+        }
+        let historyConsented = false;
+        if (typeof body.historyConsent === "boolean") {
+          const historyVersion = requireString(
+            body.historyPolicyVersion,
+            "history policy version",
+            /^[A-Za-z0-9._-]{1,80}$/,
+          );
+          const historyDecision = await serviceRpc("record_public_location_share_consent", {
+            p_location_token_hash: tokenHash,
+            p_event_id: crypto.randomUUID(),
+            p_consent_type: "historical_retention",
+            p_granted: body.historyConsent,
+            p_policy_version: historyVersion,
+          });
+          if (historyDecision?.recorded === true && historyDecision?.granted === true) {
+            historyConsented = await serviceRpc("record_public_location_history_consent", {
+              p_location_token_hash: tokenHash,
+              p_policy_version: historyVersion,
+            }) === true;
+          }
+        }
+        sharing = await serviceRpc("start_public_location_share_with_consent", {
           p_location_token_hash: tokenHash,
         }) === true;
         status = await readLocationShareStatus(tokenHash);
         sharing = status.sharing === true;
+        if (!sharing) historyConsented = false;
+        return jsonResponse({ data: {
+          ok: true, sharing, historyConsented,
+          ...(status ? {
+            expiresAt: status.expiresAt ?? null,
+            terminatedAt: status.terminatedAt ?? null,
+            terminationReason: status.terminationReason ?? null,
+          } : {}),
+        } }, 200, corsHeaders(request));
       } else if (action === "stop") {
         await serviceRpc("stop_public_location_share", {
           p_location_token_hash: tokenHash,
@@ -188,6 +299,20 @@ export async function handleLocationShare(request: Request) {
         });
         const accepted = result?.accepted === true;
         sharing = result?.sharing === true;
+        let addressSaved = false;
+        const estimatedAddress = optionalText(body.estimatedAddress, "estimated address", 500);
+        if (accepted && estimatedAddress) {
+          try {
+            addressSaved = await serviceRpc("record_public_location_address", {
+              p_location_token_hash: tokenHash,
+              p_update_id: result?.updateId ?? updateId,
+              p_estimated_address: estimatedAddress,
+            }) === true;
+          } catch {
+            // Coordinates were accepted. Address resolution is optional and
+            // must not turn a successful location update into a failed request.
+          }
+        }
         if (!sharing) status = await readLocationShareStatus(tokenHash);
         return jsonResponse(
           {
@@ -195,6 +320,7 @@ export async function handleLocationShare(request: Request) {
               ok: true,
               sharing,
               accepted,
+              addressSaved,
               duplicate: result?.duplicate === true,
               updateId: result?.updateId ?? updateId,
               sequence: result?.sequence ?? null,

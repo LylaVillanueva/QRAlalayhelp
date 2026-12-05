@@ -14,7 +14,10 @@ function validSession(value) {
 function receiptWithinRetention(value) {
   if (value?.terminal !== true) return true;
   const timestamp = Date.parse(value.terminalAt || value.savedAt || '');
-  return Number.isFinite(timestamp) && Date.now() - timestamp < 7 * 24 * 60 * 60 * 1000;
+  const historyDays = Number.isInteger(value.historyRetentionDays) && value.historyRetentionDays > 0
+    ? value.historyRetentionDays + 1 : 0;
+  const retentionDays = Math.max(7, historyDays);
+  return Number.isFinite(timestamp) && Date.now() - timestamp < retentionDays * 24 * 60 * 60 * 1000;
 }
 
 export function createActivePublicRequestStore(storage) {

@@ -67,6 +67,7 @@ Deno.test("request submission confirms its stored initial point but never starts
     case_status: "new",
     joined_existing: false,
     cancellable_until: "2026-12-04T01:05:00.000Z",
+    history_retention_consented: true,
   }], [{ initial_location_submitted: true, initial_location_retained: true }]], async (calls) => {
     const capturedAt = new Date().toISOString();
     const rawQrToken = "Q".repeat(43);
@@ -82,6 +83,7 @@ Deno.test("request submission confirms its stored initial point but never starts
       accuracyMeters: 12,
       deviceCapturedAt: capturedAt,
       locationDescription: "[SYNTHETIC] North gate",
+      initialEstimatedAddress: "[SYNTHETIC] 12 Rizal Street, Tondo, Manila",
     }));
     const body = await response.json();
     assert(
@@ -92,8 +94,8 @@ Deno.test("request submission confirms its stored initial point but never starts
     );
     assert(
       calls.map((call) => call.name).join(",") ===
-        "consume_public_request_quota,create_public_assistance_request_with_location,get_public_assistance_status_v2",
-      "submission writes one initial record, confirms it through status, and never starts a watcher",
+        "consume_public_request_quota,create_public_assistance_request_with_consent,get_public_assistance_status_v2",
+      "submission uses the consent-gated transaction, confirms the point through status, and never starts a watcher",
     );
     const rpc = calls[1].args;
     assert(
@@ -104,8 +106,8 @@ Deno.test("request submission confirms its stored initial point but never starts
     );
     assert(
       rpc.p_device_captured_at === capturedAt && rpc.p_latitude === 14.61 &&
-        rpc.p_accuracy_meters === 12,
-      "the accepted initial report carries its device time and accuracy",
+        rpc.p_accuracy_meters === 12 && rpc.p_initial_estimated_address === "[SYNTHETIC] 12 Rizal Street, Tondo, Manila",
+      "the accepted initial report carries its device time, accuracy, and estimate",
     );
     assert(
       calls[2].args.p_request_token_hash !== rawRequestToken,

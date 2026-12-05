@@ -50,6 +50,11 @@ export async function handleSubmitAssistanceRequest(request: Request) {
       "location description",
       500,
     );
+    const initialEstimatedAddress = optionalText(
+      body.initialEstimatedAddress,
+      "estimated address",
+      500,
+    );
     const latitude = optionalFinite(body.latitude, "latitude", -90, 90);
     const longitude = optionalFinite(body.longitude, "longitude", -180, 180);
     const accuracyMeters = optionalFinite(
@@ -83,10 +88,11 @@ export async function handleSubmitAssistanceRequest(request: Request) {
       longitude,
       accuracyMeters,
       locationTokenHash,
+      initialEstimatedAddress,
     };
     const payloadHash = await sha256Hex(JSON.stringify(payload));
     const rows = await serviceRpc(
-      "create_public_assistance_request_with_location",
+      "create_public_assistance_request_with_consent",
       {
         p_token_hash: tokenHash,
         p_idempotency_key: idempotencyKey,
@@ -99,6 +105,7 @@ export async function handleSubmitAssistanceRequest(request: Request) {
         p_accuracy_meters: accuracyMeters,
         p_location_description: locationDescription,
         p_device_captured_at: deviceCapturedAt,
+        p_initial_estimated_address: initialEstimatedAddress,
       },
     );
     const result = Array.isArray(rows) ? rows[0] : rows;
@@ -128,6 +135,7 @@ export async function handleSubmitAssistanceRequest(request: Request) {
           cancellableUntil: result.cancellable_until,
           requestToken,
           locationToken,
+          historyRetentionConsented: result.history_retention_consented === true,
           ...(initialLocationStatus ? {
             initialLocationSubmitted: initialLocationStatus.initial_location_submitted === true,
             initialLocationRetained: initialLocationStatus.initial_location_retained === true,

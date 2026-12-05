@@ -39,13 +39,14 @@ export function createLiveLocation({
   requestFix = null,
   renew,
   onChange,
+  resolveAddress = null,
   now = () => Date.now(),
   timers = BROWSER_TIMERS,
   newUpdateId = () => api.newLocationUpdateId(),
 }) {
   let state = {
     status: 'off', lastAcceptedAt: null, accuracy: null, problem: null,
-    expiresAt: null, terminatedAt: null, terminationReason: null,
+    expiresAt: null, terminatedAt: null, terminationReason: null, historyConsented: false,
   };
   let token = null;
   let stopWatch = null;
@@ -111,6 +112,14 @@ export function createLiveLocation({
           terminationReason: null,
           problem: null,
         });
+        if (resolveAddress && typeof api.saveLocationAddress === 'function') {
+          const addressToken = token;
+          Promise.resolve().then(() => resolveAddress(point)).then((address) => {
+            const cleanAddress = typeof address === 'string' ? address.trim() : '';
+            if (!cleanAddress || mine !== generation || token !== addressToken) return;
+            return api.saveLocationAddress(addressToken, point.updateId, cleanAddress);
+          }).catch(() => {});
+        }
       } else if (result.reason === 'too_soon' || Number.isFinite(result.retryAfterSeconds)) {
         // Throttled: still sharing. Keep this point (same update ID) unless a
         // newer fix replaces it, and try again when the server allows.
@@ -208,13 +217,13 @@ export function createLiveLocation({
 
     // Explicit start after the requester confirmed the consent dialog.
     // `renewFirst` rotates the capability for a stopped or ended session.
-    async start({ retainLastKnown = false, renewFirst = false } = {}) {
+    async start({ retainLastKnown = false, historyConsent = null, renewFirst = false } = {}) {
       if (SENDING.has(state.status)) return state;
       teardown();
       const mine = generation;
       set({
         status: 'starting', problem: null, lastAcceptedAt: null, accuracy: null,
-        expiresAt: null, terminatedAt: null, terminationReason: null,
+        expiresAt: null, terminatedAt: null, terminationReason: null, historyConsented: false,
       });
       try {
         if (renewFirst || !token) {
@@ -223,14 +232,18 @@ export function createLiveLocation({
           if (!rotated) { set({ status: 'ended' }); return state; }
           token = rotated;
         }
-        let started = await api.startLocationShare(token, { retainLastKnown });
+        const startOptions = { retainLastKnown };
+        if (historyConsent && typeof historyConsent.granted === 'boolean') {
+          startOptions.historyConsent = historyConsent;
+        }
+        let started = await api.startLocationShare(token, startOptions);
         if (!started?.sharing && !renewFirst) {
           // The old capability has ended; the same confirmation covers renewal.
           const rotated = await renew();
           if (mine !== generation) return state;
           if (!rotated) { set({ status: 'ended' }); return state; }
           token = rotated;
-          started = await api.startLocationShare(token, { retainLastKnown });
+          started = await api.startLocationShare(token, startOptions);
         }
         if (mine !== generation) return state;
         if (!started?.sharing) {
@@ -239,7 +252,8 @@ export function createLiveLocation({
             terminationReason: started?.terminationReason ?? null });
           return state;
         }
-        set({ expiresAt: started.expiresAt ?? null, terminatedAt: null, terminationReason: null });
+        set({ expiresAt: started.expiresAt ?? null, terminatedAt: null, terminationReason: null,
+          historyConsented: started.historyConsented === true });
         nextAllowedAt = 0;
         openWatcher();
       } catch {

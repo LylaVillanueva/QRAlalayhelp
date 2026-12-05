@@ -8,6 +8,7 @@ import Text from './AppText';
 import Avatar from './Avatar';
 import { brandTones, colors, font, radius, shadow, typography } from '../constants/theme';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
+import { incidentLocationSummary } from '../utils/models';
 
 export const TONES = {
   danger: { ink: colors.alertInk, bg: colors.alertSoft, dot: colors.alert },
@@ -162,13 +163,15 @@ export function Timeline({ items }) {
 // line saying what happens next.
 export function CaseCard({ alert, stageLabel, onPress, actionLabel, onAction, actionVariant = 'secondary', note }) {
   const { t } = useAccessibilitySettings();
+  const location = incidentLocationSummary(alert, t);
+  const hasLocation = !!alert.location || !!alert.locationHasCoordinates;
   return <TouchableOpacity style={[styles.card, styles.caseCard]} onPress={onPress} activeOpacity={0.85}
-    accessibilityRole="button" accessibilityLabel={[alert.residentName, stageLabel, alert.location || t('locationNotShared'), alert.scannedAt, note].filter(Boolean).join(', ')}>
+    accessibilityRole="button" accessibilityLabel={[alert.residentName, stageLabel, hasLocation ? location : t('locationNotShared'), alert.scannedAt, note].filter(Boolean).join(', ')}>
     <View style={styles.caseTop}>
       <Avatar uri={alert.residentPhotoUrl} name={alert.residentName} style={styles.caseAvatar} />
       <View style={{ flex: 1 }}>
         <Text style={styles.caseName}>{alert.residentName}</Text>
-        {alert.location ? <InfoLine icon="map-marker-alt" muted>{alert.location}</InfoLine> : null}
+        {hasLocation ? <InfoLine icon="map-marker-alt" muted>{location}</InfoLine> : null}
       </View>
     </View>
     {note ? <Text style={styles.caseNote}>{note}</Text> : null}

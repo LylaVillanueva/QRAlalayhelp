@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { groupRequesterHistory, markerKind, normalizeHistoryRow, sortHistory } = require('../components/locationHistory');
+const { groupRequesterHistory, markerKind, normalizeHistoryRow, sortHistory } = require('../utils/locationHistory');
 
 const row = (extra) => ({
   record_id: null, update_id: null, request_session_id: 'req', location_session_id: 'loc', requester_number: 1,
@@ -13,6 +13,12 @@ test('rows without valid coordinates are dropped, never invented', () => {
   assert.equal(normalizeHistoryRow(row({ latitude: null })), null);
   assert.equal(normalizeHistoryRow(row({ latitude: 95 })), null);
   assert.equal(normalizeHistoryRow(row({})).accuracyMeters, 10);
+});
+
+test('saved estimated addresses travel with authorized history rows', () => {
+  assert.equal(normalizeHistoryRow(row({ estimated_address: '12 Rizal Street, Manila' })).estimatedAddress,
+    '12 Rizal Street, Manila');
+  assert.equal(normalizeHistoryRow(row({ estimatedAddress: 'North gate' })).estimatedAddress, 'North gate');
 });
 
 test('order is server receipt time, then sequence, then update id (device time ignored)', () => {
@@ -53,4 +59,43 @@ test('requesters stay independent and each has its own initial, intermediate and
 test('closed cases with no returned rows produce an empty history, not a guessed one', () => {
   const [group] = groupRequesterHistory([{ requesterNumber: 1, locationStatus: 'unavailable' }], []);
   assert.deepEqual([group.initial, group.latest, group.records.length], [null, null, 0]);
+});
+
+test('an empty successful history result does not hide an authorized current point', () => {
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 4,
+    activeRequestCount: 2,
+    locationStatus: 'live',
+    latitude: 14.6012,
+    longitude: 120.9714,
+    accuracyMeters: 11,
+    lastSharedAt: '2026-12-05T02:00:00Z',
+  }], []);
+  assert.equal(group.latest.recordType, 'latest');
+  assert.equal(group.latest.recordState, 'live');
+  assert.equal(group.latest.requesterNumber, 4);
+  assert.equal(group.records.length, 1);
+});
+
+test('current latest and initial history merge without replacing the initial point', () => {
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 1, locationStatus: 'stale', latitude: 14.6015, longitude: 120.9718,
+    accuracyMeters: 15, lastSharedAt: '2026-12-05T02:00:30Z',
+  }], [
+    row({ record_type: 'initial', record_state: 'initial', update_id: 'initial-1',
+      latitude: 14.6001, longitude: 120.9701, server_received_at: '2026-12-05T02:00:00Z' }),
+  ]);
+  assert.equal(group.initial.latitude, 14.6001);
+  assert.equal(group.latest.latitude, 14.6015);
+  assert.equal(group.records.length, 2);
+});
+
+test('identical current and history copies of the latest point are deduplicated', () => {
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 1, locationStatus: 'live', latitude: 14.6, longitude: 120.97,
+    lastSharedAt: '2026-12-05T02:00:00Z',
+  }], [row({ record_type: 'live_update', record_state: 'live', latitude: 14.6, longitude: 120.97,
+    server_received_at: '2026-12-05T02:00:00Z' })]);
+  assert.equal(group.records.length, 1);
+  assert.equal(group.latest.recordType, 'live_update');
 });
