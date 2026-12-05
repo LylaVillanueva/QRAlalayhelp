@@ -131,7 +131,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith('/functions/v1/cancel-assistance-request'));
   await page.getByRole('button', { name: /Cancel request/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel request', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel request', exact: true }).click();
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
