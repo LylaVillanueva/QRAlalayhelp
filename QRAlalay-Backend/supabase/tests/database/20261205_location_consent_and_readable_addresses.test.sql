@@ -1,7 +1,7 @@
 begin;
 
 -- Fictional locations and policy approval exist only inside this rolled-back test.
-select plan(60);
+select plan(61);
 
 select ok(position('pg_advisory_xact_lock' in pg_get_functiondef(
       'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)'::regprocedure))>0
