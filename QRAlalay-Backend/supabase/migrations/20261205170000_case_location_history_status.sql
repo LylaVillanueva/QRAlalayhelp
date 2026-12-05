@@ -104,7 +104,10 @@ begin
       ) as deleted_at
     from qralalay.audit_logs a
     join request_rows r on r.idempotency_key=a.correlation_id
-    where a.target_id=p_case_id and a.target_type='assistance_case'
+    -- Correlation ID ties this audit to a requester session, and target_id
+    -- ties it to this case. Do not depend on the legacy target_type spelling:
+    -- older lifecycle writers used more than one value for the same case.
+    where a.target_id=p_case_id
     group by a.correlation_id
   ), classified as (
     select r.requester_no,
