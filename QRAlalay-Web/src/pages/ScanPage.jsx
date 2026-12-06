@@ -478,10 +478,9 @@ export default function ScanPage({ token }) {
         setCancelMessage(t('cannotCancel'));
       }
     } catch (error) {
-      if (import.meta.env.DEV) console.info('Cancellation flow failed', {
-        stage: cancellationStage,
-        errorType: error instanceof Error ? error.name : 'unknown',
-      });
+      if (import.meta.env.DEV) console.info(
+        `Cancellation flow failed at ${cancellationStage} (${error instanceof Error ? error.name : 'unknown'})`,
+      );
       setDialog(null);
       setCancelMessage(friendlyRequestError(error, t));
     } finally {

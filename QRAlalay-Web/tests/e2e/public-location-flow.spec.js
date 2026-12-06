@@ -4,6 +4,11 @@ const qrToken = process.env.QRA_TEST_QR_TOKEN;
 
 test('real browser request, status, live consent, stop and independent cancellation', async ({ page, context, request }) => {
   expect(qrToken, 'the isolated database fixture must provide a QR token').toMatch(/^[A-Za-z0-9_-]{32,64}$/);
+  page.on('console', (message) => {
+    if (message.type() === 'info' && message.text().startsWith('Cancellation flow failed')) {
+      console.log(message.text());
+    }
+  });
   await context.grantPermissions(['geolocation']);
   await page.addInitScript(() => {
     let capturedAt = Date.now();
