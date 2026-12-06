@@ -15,6 +15,7 @@ import LocationPanel, { formatTime } from '../components/LocationPanel.jsx';
 const NOTE_LIMIT = 1000;      // submit-assistance-request: publicNote max length
 const LANDMARK_LIMIT = 500;   // submit-assistance-request: locationDescription max length
 const STATUS_REFRESH_MS = 20000;
+const addressLookupEnabled = import.meta.env.VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED === 'true';
 
 // Turns an Edge Function failure into a page state. 404 means the card is not
 // active (revoked, replaced or unknown); anything without an HTTP status is a
@@ -278,10 +279,11 @@ export default function ScanPage({ token }) {
     }
     const captureId = ++captureSequence.current;
     let addressLookupConsented = false;
-    const lookupDecision = await api.recordLocationConsentDecision(
-      token, 'external_address_lookup', wantsAddressLookup,
-    ).catch(() => null);
-    addressLookupConsented = lookupDecision?.recorded === true && lookupDecision?.granted === wantsAddressLookup;
+    const lookupDecision = addressLookupEnabled
+      ? await api.recordLocationConsentDecision(token, 'external_address_lookup', wantsAddressLookup).catch(() => null)
+      : null;
+    addressLookupConsented = addressLookupEnabled && lookupDecision?.recorded === true
+      && lookupDecision?.granted === wantsAddressLookup;
     if (wantsAddressLookup && !addressLookupConsented) setLiveMessage(t('addressLookupConsentNotRecorded'));
     setCapture({ status: 'locating', captureId });
     const attempt = await getCurrentPosition();
@@ -486,7 +488,7 @@ export default function ScanPage({ token }) {
     setDialog(null);
     setAddressLookupChoice(false);
     void api.recordLocationConsentDecision(token, 'one_time_gps', false).catch(() => {});
-    void api.recordLocationConsentDecision(token, 'external_address_lookup', false).catch(() => {});
+    if (addressLookupEnabled) void api.recordLocationConsentDecision(token, 'external_address_lookup', false).catch(() => {});
   }
 
   function declineLiveLocation() {
@@ -543,14 +545,14 @@ export default function ScanPage({ token }) {
         confirmLabel={t('useMyLocation')} onConfirm={() => { setDialog(null); void collectLocationAfterConsent(); }}
         cancelLabel={t('continueWithout')} onCancel={declineOneTimeLocation}>
         <p>{t('oneTimeLocationConsentShort')}</p>
-        <label className="dialog__choice">
+        {addressLookupEnabled ? <label className="dialog__choice">
           <input type="checkbox" checked={addressLookupChoice} onChange={(event) => setAddressLookupChoice(event.target.checked)} />
           <span>{t('externalAddressLookupChoice')}</span>
-        </label>
+        </label> : <p className="dialog__choice-note">{t('externalAddressLookupUnavailable')}</p>}
         <details className="disclosure">
           <summary>{t('showLocationPrivacy')}</summary>
           <p>{t('locationPrivacyDetails', { days: locationPolicy?.retentionDays || 30 })}</p>
-          <p>{t('addressLookupPrivacyDetails')}</p>
+          {addressLookupEnabled && <p>{t('addressLookupPrivacyDetails')}</p>}
         </details>
       </Dialog>
       <Dialog open={dialog === 'consent-error'} tone="yellow" art="blocked" title={t('oneTimeLocationConsentTitle')}

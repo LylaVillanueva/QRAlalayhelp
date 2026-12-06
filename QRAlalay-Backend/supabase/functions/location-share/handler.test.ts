@@ -16,6 +16,7 @@ async function withRpcResponses(
     "SUPABASE_SERVICE_ROLE_KEY",
     "RATE_LIMIT_PEPPER",
     "PUBLIC_WEB_ORIGINS",
+    "PHOTON_EXTERNAL_LOOKUP_ENABLED",
   ];
   const prior = new Map(envNames.map((name) => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
@@ -25,6 +26,7 @@ async function withRpcResponses(
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-only-service-role");
   Deno.env.set("RATE_LIMIT_PEPPER", "test-only-pepper");
   Deno.env.set("PUBLIC_WEB_ORIGINS", "https://www.qralalay.app");
+  Deno.env.delete("PHOTON_EXTERNAL_LOOKUP_ENABLED");
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith("https://photon.komoot.io/reverse")) {
@@ -122,6 +124,7 @@ Deno.test("an address is stored only against its matching location capability an
 
 Deno.test("initial address lookup requires separate consent and sends only rounded coordinates to Photon", async () => {
   await withRpcResponses([true, [{ latitude: 14.60123456, longitude: 120.97145678 }], true], async (calls, providerCalls) => {
+    Deno.env.set("PHOTON_EXTERNAL_LOOKUP_ENABLED", "true");
     const locationToken = "P".repeat(43);
     const response = await handleLocationShare(request("resolve_initial_address", { locationToken }));
     const body = await response.json();
@@ -142,6 +145,19 @@ Deno.test("initial address lookup requires separate consent and sends only round
     assert(calls.at(-1)?.args.p_update_id === null
       && calls.at(-1)?.args.p_estimated_address === "[SYNTHETIC] Juan Luna Street, [SYNTHETIC] Tondo, [SYNTHETIC] Manila",
     "the estimate is saved against the initial point rather than the manually entered landmark");
+  });
+});
+
+Deno.test("external address lookup is unavailable unless its reviewed feature flag is enabled", async () => {
+  await withRpcResponses([true, [{ latitude: 14.6001, longitude: 120.9701 }]], async (calls, providerCalls) => {
+    const response = await handleLocationShare(request("resolve_initial_address", { locationToken: "D".repeat(43) }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.resolved === false && body.data.saved === false
+      && body.data.unavailableReason === "ADDRESS_LOOKUP_DISABLED",
+    "the default state reports lookup unavailable");
+    assert(calls.some((call) => call.name === "get_public_initial_address_lookup_point")
+      && providerCalls.length === 0 && !calls.some((call) => call.name === "record_public_location_address"),
+    "the disabled resolver validates consent and capability but makes no provider request or address write");
   });
 });
 

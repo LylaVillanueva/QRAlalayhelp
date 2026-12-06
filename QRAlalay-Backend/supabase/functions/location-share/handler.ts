@@ -97,6 +97,16 @@ export async function handleLocationShare(request: Request) {
       const result = await serviceRpc("get_public_initial_address_lookup_point", {
         p_location_token_hash: tokenHash,
       });
+      // Keep the public Photon demo off by default. Real-participant use
+      // requires an explicit, reviewed production configuration. Validate
+      // the capability and separate consent before returning this state.
+      if (Deno.env.get("PHOTON_EXTERNAL_LOOKUP_ENABLED") !== "true") {
+        return jsonResponse({ data: {
+          resolved: false,
+          saved: false,
+          unavailableReason: "ADDRESS_LOOKUP_DISABLED",
+        } }, 200, corsHeaders(request));
+      }
       const point = Array.isArray(result) ? result[0] : result;
       const latitude = Number(point?.latitude);
       const longitude = Number(point?.longitude);

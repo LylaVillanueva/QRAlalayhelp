@@ -179,6 +179,10 @@ jobs:
             --workdir "$backend_workdir" --env-file "$functions_env" \
             > "$RUNNER_TEMP/location-functions.log" 2>&1 &
           functions_pid=$!
+          # Enable the UI option only for this fictional test. Playwright
+          # intercepts the Edge Function and returns synthetic data; it never
+          # calls the Photon service.
+          VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED=true \
           VITE_SUPABASE_URL=http://127.0.0.1:54321 \
             VITE_SUPABASE_PUBLISHABLE_KEY="$anon_key" \
             npm --prefix "$web_workdir" run dev -- --host 127.0.0.1 --port 4173 \

@@ -62,6 +62,8 @@ test('location consent is concise in both languages and external lookup is unche
   assert.match(screen, /\[addressLookupChoice,\s*setAddressLookupChoice\]\s*=\s*useState\(false\)/);
   assert.match(screen, /function declineLocationConsent\(\)[\s\S]*?setAddressLookupChoice\(false\)/);
   assert.match(screen, /oneTimeLocationConsentShort/);
+  assert.match(screen, /EXPO_PUBLIC_PHOTON_EXTERNAL_LOOKUP_ENABLED === 'true'/);
+  assert.match(screen, /externalAddressLookupUnavailable/);
   assert.match(translations.en.oneTimeLocationConsentShort, /30 minutes/);
   assert.match(translations.fil.oneTimeLocationConsentShort, /30 minuto/);
   assert.ok(translations.en.oneTimeLocationConsentShort.length <= 200);
@@ -77,4 +79,6 @@ test('location consent is concise in both languages and external lookup is unche
   assert.match(translations.fil.locationPrivacyDetails, /hindi kumpirmadong lokasyon ng residente/);
   assert.match(translations.en.addressLookupPrivacyDetails, /Photon/);
   assert.match(translations.fil.addressLookupPrivacyDetails, /Photon/);
+  assert.match(translations.en.locAddressAttribution, /OpenStreetMap contributors.*Geocoding by Photon/);
+  assert.match(translations.fil.locAddressAttribution, /OpenStreetMap contributors.*Geocoding by Photon/);
 });

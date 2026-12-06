@@ -111,6 +111,8 @@ test('GPS and external address lookup remain separate optional choices with a sa
   const api = read('services/api.js');
   assert.match(scan, /\[addressLookupChoice,\s*setAddressLookupChoice\]\s*=\s*useState\(false\)/);
   assert.match(scan, /external_address_lookup/);
+  assert.match(scan, /VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED === 'true'/);
+  assert.match(scan, /externalAddressLookupUnavailable/);
   assert.match(scan, /setAddressLookupChoice\(false\)/);
   assert.match(scan, /canResolveInitialLocationAddress\(/);
   assert.match(api, /action:\s*'resolve_initial_address'/);
@@ -124,5 +126,7 @@ test('GPS and external address lookup remain separate optional choices with a sa
   assert.match(STRINGS.en.addressLookupPrivacyDetails, /rounded/);
   assert.match(STRINGS.en.addressLookupPrivacyDetails, /Photon/);
   assert.match(STRINGS.en.addressLookupPrivacyDetails, /QR token or request credentials/);
-  assert.match(STRINGS.en.addressLookupPrivacyDetails, /public demo may be limited or unavailable/);
+  assert.match(STRINGS.en.addressLookupPrivacyDetails, /no uptime guarantee or published usage cap/);
+  assert.match(STRINGS.fil.addressLookupPrivacyDetails, /walang garantisadong uptime o inilathalang usage cap/i);
+  assert.match(STRINGS.en.locAddressAttribution, /OpenStreetMap contributors.*Geocoding by Photon/);
 });

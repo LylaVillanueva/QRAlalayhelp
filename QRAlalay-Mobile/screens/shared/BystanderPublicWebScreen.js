@@ -15,6 +15,7 @@ import { createLiveLocation } from '../../services/liveLocation';
 import { LOCATION_CONSENT_NOTICE_VERSION } from '../../constants/locationConsent';
 const { canResolveInitialLocationAddress } = require('../../utils/locationAddressEligibility');
 
+const addressLookupEnabled = process.env.EXPO_PUBLIC_PHOTON_EXTERNAL_LOOKUP_ENABLED === 'true';
 const PUBLIC_STATUS = { new: 'publicStatusNew', in_progress: 'publicStatusInProgress', escalated: 'publicStatusEscalated', closed: 'publicStatusClosed' };
 // Live states after which "Start" must rotate the location capability first.
 const RENEW_FIRST = ['stopped', 'ended', 'limit', 'unavailable', 'stopFailed'];
@@ -329,7 +330,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
     setLocationPrivacyExpanded(false);
     setAddressLookupChoice(false);
     void api.recordLocationConsentDecision(token, 'one_time_gps', false, LOCATION_CONSENT_NOTICE_VERSION).catch(() => {});
-    void api.recordLocationConsentDecision(token, 'external_address_lookup', false, LOCATION_CONSENT_NOTICE_VERSION).catch(() => {});
+    if (addressLookupEnabled) {
+      void api.recordLocationConsentDecision(token, 'external_address_lookup', false, LOCATION_CONSENT_NOTICE_VERSION).catch(() => {});
+    }
   }
 
   async function captureLocation() {
@@ -354,10 +357,12 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       ]);
       return;
     }
-    const lookupDecision = await api.recordLocationConsentDecision(
-      token, 'external_address_lookup', wantsAddressLookup, LOCATION_CONSENT_NOTICE_VERSION,
-    ).catch(() => null);
-    const addressLookupConsented = lookupDecision?.recorded === true
+    const lookupDecision = addressLookupEnabled
+      ? await api.recordLocationConsentDecision(
+        token, 'external_address_lookup', wantsAddressLookup, LOCATION_CONSENT_NOTICE_VERSION,
+      ).catch(() => null)
+      : null;
+    const addressLookupConsented = addressLookupEnabled && lookupDecision?.recorded === true
       && lookupDecision?.granted === wantsAddressLookup;
     if (wantsAddressLookup && !addressLookupConsented) setLiveNotice(t('addressLookupConsentNotRecorded'));
     const captureId = ++captureSequence.current;
@@ -815,18 +820,18 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         { label: t('continueWithoutLocation'), onPress: declineLocationConsent, variant: 'text' },
       ]}>
       <Text style={styles.consentCopy}>{t('oneTimeLocationConsentShort')}</Text>
-      <TouchableOpacity style={styles.consentRow} onPress={() => setAddressLookupChoice((value) => !value)}
+      {addressLookupEnabled ? <TouchableOpacity style={styles.consentRow} onPress={() => setAddressLookupChoice((value) => !value)}
         accessibilityRole="checkbox" accessibilityState={{ checked: addressLookupChoice }}>
         <Text style={styles.check}>{addressLookupChoice ? '☑' : '□'}</Text>
         <Text style={styles.smallBody}>{t('externalAddressLookupChoice')}</Text>
-      </TouchableOpacity>
+      </TouchableOpacity> : <Text style={styles.small}>{t('externalAddressLookupUnavailable')}</Text>}
       <TouchableOpacity style={styles.privacyDisclosure} onPress={() => setLocationPrivacyExpanded((value) => !value)}
         accessibilityRole="button" accessibilityState={{ expanded: locationPrivacyExpanded }}>
         <Text style={styles.link}>{locationPrivacyExpanded ? t('hideLocationPrivacy') : t('showLocationPrivacy')}</Text>
       </TouchableOpacity>
       {locationPrivacyExpanded && <View style={styles.privacyDetails}>
         <Text style={styles.small}>{t('locationPrivacyDetails')}</Text>
-        <Text style={styles.small}>{t('addressLookupPrivacyDetails')}</Text>
+        {addressLookupEnabled && <Text style={styles.small}>{t('addressLookupPrivacyDetails')}</Text>}
       </View>}
     </AppModal>
   </SafeAreaView>;

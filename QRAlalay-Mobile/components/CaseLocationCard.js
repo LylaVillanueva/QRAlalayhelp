@@ -348,6 +348,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         ? <>
           <Text style={styles.summaryLabel}>{t('locEstimatedAddressLabel')}</Text>
           <Text style={styles.address}>{locationSummary.estimatedAddress}</Text>
+          <Text style={styles.meta}>{t('locAddressAttribution')}</Text>
         </>
         : <Text style={styles.meta}>{t('locAddressUnavailable')}</Text>}
       {locationSummary.landmark ? <>
@@ -430,7 +431,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
             {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locServerTime', { time: when(item.serverReceivedAt) })}</Text>}
             {when(item.deviceCapturedAt) && <Text style={styles.meta}>{t('locDeviceTime', { time: when(item.deviceCapturedAt) })}</Text>}
             {item.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(item.accuracyMeters) })}</Text>}
-            {item.estimatedAddress && <Text style={styles.address}>{item.estimatedAddress}</Text>}
+            {item.estimatedAddress && <><Text style={styles.address}>{item.estimatedAddress}</Text><Text style={styles.meta}>{t('locAddressAttribution')}</Text></>}
             <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>
           </View>
           {selected && <Text style={styles.selectedLabel}>{t('locSelected')}</Text>}
