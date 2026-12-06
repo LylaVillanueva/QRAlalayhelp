@@ -178,6 +178,8 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
+  const postCancellationNotices = await page.locator('[role="status"], [role="alert"]').allTextContents();
+  console.log(`Post-cancellation notices: ${JSON.stringify(postCancellationNotices)}`);
   await expect(page.getByText('Your previous request was cancelled. You can send a new one if needed.', { exact: true })).toBeVisible();
 
   const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
