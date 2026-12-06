@@ -178,8 +178,17 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
-  const postCancellationNotices = await page.locator('[role="status"], [role="alert"]').allTextContents();
-  console.log(`Post-cancellation notices: ${JSON.stringify(postCancellationNotices)}`);
+  const postCancellationState = {
+    requestPageVisible: await page.getByRole('heading', { name: 'Request received' }).count() > 0,
+    formVisible: await page.getByRole('heading', { name: 'Request assistance' }).count() > 0,
+    alerts: await page.getByRole('alert').allTextContents(),
+    hasHistoryConsent: await page.evaluate(() => Object.keys(localStorage).some((key) => {
+      if (!key.startsWith('qralalay.public-request.')) return false;
+      try { return Boolean(JSON.parse(localStorage.getItem(key) || 'null')?.historyPolicyVersion); }
+      catch { return false; }
+    })),
+  };
+  console.log(`Post-cancellation state: ${JSON.stringify(postCancellationState)}`);
   await expect(page.getByText('Your previous request was cancelled. You can send a new one if needed.', { exact: true })).toBeVisible();
 
   const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
