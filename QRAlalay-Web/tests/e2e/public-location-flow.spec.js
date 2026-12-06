@@ -52,9 +52,10 @@ test('real browser request, status, live consent, stop and independent cancellat
         requestToken: body.requestToken,
         locationToken: body.locationToken,
       });
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        data: { recorded: true, granted: body.granted },
-      }) });
+      // Exercise the real local Edge Function so the database records the
+      // consent before request creation. A mock acknowledgment here made the
+      // request RPC correctly discard the test GPS point.
+      await route.continue();
       return;
     }
     if (body?.action === 'resolve_initial_address') {
