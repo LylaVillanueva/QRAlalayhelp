@@ -154,6 +154,12 @@ test('real browser request, status, live consent, stop and independent cancellat
 
   await page.unroute('**/functions/v1/public-assistance-status');
   await page.reload();
+  const afterReload = {
+    requestPageVisible: await page.getByRole('heading', { name: 'Request received' }).count() > 0,
+    formVisible: await page.getByRole('heading', { name: 'Request assistance' }).count() > 0,
+    alerts: await page.getByRole('alert').allTextContents(),
+  };
+  console.log(`After-reload state: ${JSON.stringify(afterReload)}`);
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
   expect(startCalls).toBe(0);
