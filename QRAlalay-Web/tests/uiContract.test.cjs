@@ -105,3 +105,24 @@ test('expanded historical retention stays off unless the server policy enables i
   const scan = read('pages/ScanPage.jsx');
   assert.match(scan, /locationPolicy\?*\.enabled/);
 });
+
+test('GPS and external address lookup remain separate optional choices with a safe fallback', () => {
+  const scan = read('pages/ScanPage.jsx');
+  const api = read('services/api.js');
+  assert.match(scan, /\[addressLookupChoice,\s*setAddressLookupChoice\]\s*=\s*useState\(false\)/);
+  assert.match(scan, /external_address_lookup/);
+  assert.match(scan, /setAddressLookupChoice\(false\)/);
+  assert.match(scan, /canResolveInitialLocationAddress\(/);
+  assert.match(api, /action:\s*'resolve_initial_address'/);
+  assert.match(STRINGS.en.oneTimeLocationConsentShort, /authorized officials/);
+  assert.match(STRINGS.en.oneTimeLocationConsentShort, /find this request/);
+  assert.match(STRINGS.en.oneTimeLocationConsentShort, /30 minutes/);
+  assert.match(STRINGS.en.dlgStartBody, /assigned responder/);
+  assert.match(STRINGS.en.dlgHistoryLabel, /up to \{days\} days/);
+  assert.match(scan, /<summary>\{t\('showHistoryPrivacy'\)\}<\/summary>/);
+  assert.match(STRINGS.en.historyRetentionDetails, /withdraw this consent/);
+  assert.match(STRINGS.en.addressLookupPrivacyDetails, /rounded/);
+  assert.match(STRINGS.en.addressLookupPrivacyDetails, /Photon/);
+  assert.match(STRINGS.en.addressLookupPrivacyDetails, /QR token or request credentials/);
+  assert.match(STRINGS.en.addressLookupPrivacyDetails, /public demo may be limited or unavailable/);
+});

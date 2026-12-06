@@ -3,7 +3,7 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || impor
 const FUNCTIONS_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null;
 const REQUEST_STORAGE_PREFIX = 'qralalay.public-request.';
 const PUBLIC_REQUEST_STATUSES = new Set(['new', 'in_progress', 'escalated', 'closed']);
-const LOCATION_CONSENT_NOTICE_VERSION = 'location-consent-2026-12-v1';
+const LOCATION_CONSENT_NOTICE_VERSION = 'location-consent-2026-12-v3';
 
 function configuration() {
   if (!FUNCTIONS_URL || !SUPABASE_ANON_KEY) {
@@ -241,6 +241,12 @@ export const api = {
       requestToken: capability.requestToken, locationToken: capability.locationToken,
       eventId: crypto.randomUUID(), consentType, granted: granted === true, policyVersion,
     });
+  },
+
+  // The Edge Function resolves only the accepted initial point, after the
+  // matching requester recorded the separate external-address opt-in.
+  async resolveInitialLocationAddress(locationToken) {
+    return invoke('location-share', { action: 'resolve_initial_address', locationToken });
   },
 
   // Called only from the requester's explicit "Start sharing" confirmation,

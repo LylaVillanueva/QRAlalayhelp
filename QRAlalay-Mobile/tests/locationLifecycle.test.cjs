@@ -7,7 +7,6 @@ const path = require('node:path');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const screen = read('screens/shared/BystanderPublicWebScreen.js');
 const card = read('components/CaseLocationCard.js');
-const address = read('utils/locationAddress.js');
 const liveLocation = read('services/liveLocation.js');
 const body = (source, name) => {
   const start = source.indexOf(`async function ${name}(`);
@@ -24,6 +23,8 @@ test('submitting a request never starts live sharing', () => {
 
 test('the initial location is a single reading, not a watcher', () => {
   const capture = body(screen, 'collectLocationAfterConsent');
+  assert.match(capture, /recordLocationConsentDecision\(token, 'one_time_gps', true/);
+  assert.ok(capture.indexOf('recordLocationConsentDecision') < capture.indexOf('Location.getCurrentPositionAsync'));
   assert.match(capture, /getCurrentPositionAsync/);
   assert.doesNotMatch(capture, /watchPositionAsync/);
   // The only watcher is the live-session adapter.
@@ -66,24 +67,46 @@ test('case card reads the location history RPC and keeps requesters separate', (
   assert.doesNotMatch(card, /LineLayer|ShapeSource|Polyline/);
 });
 
-test('stored estimates and coordinates are shown without a new device geocoding lookup', () => {
+test('case card merges current points even after an empty successful history response and shows sanitized RPC codes', () => {
+  assert.match(card, /groupRequesterHistory\(requesterRows, historyRows\)/);
+  assert.doesNotMatch(card, /const evidence = historyUnavailable/);
+  assert.match(card, /sanitizeLocationRpcError\('list_case_request_locations'/);
+  assert.match(card, /sanitizeLocationRpcError\('list_case_location_history_with_addresses'/);
+  assert.match(card, /sanitizeLocationRpcError\('list_case_location_history_status'/);
+  assert.match(card, /locRpcFailure/);
+  assert.doesNotMatch(card, /history\.reason\.message|current\.reason\.message|historyStatus\.reason\.message/);
+});
+
+test('case card never invents a requester initial point from case-level scan or latest fields', () => {
+  assert.doesNotMatch(card, /alert\.scan_latitude|alert\.scan_longitude|requestSessionId: 'scan'/);
+  assert.match(card, /groupRequesterHistory\(requesterRows, historyRows\)/);
+});
+
+test('stored estimates and coordinates are shown without another geocoding lookup', () => {
   const summary = card.slice(card.indexOf('{point ? <View style={styles.summary}>'));
-  assert.ok(summary.indexOf('nearbyAddress') < summary.indexOf('pointStateLabel(point, t)'));
+  assert.ok(summary.indexOf('locationSummary.estimatedAddress') < summary.indexOf('pointStateLabel(point, t)'));
   assert.doesNotMatch(card, /home_address|homeAddress|resident\.address/);
-  assert.match(card, /const storedEstimatedAddress = point\?\.estimatedAddress\?\.trim\(\) \|\| ''/);
-  assert.match(card, /t\('locSavedEstimatedAddress'\)/);
-  assert.match(card, /t\('locCoordinates', \{ value: coordinatesText\(point\.latitude, point\.longitude\) \}\)/);
+  assert.match(card, /buildLocationSummary\(point\)/);
+  assert.match(card, /locationSummary\.estimatedAddress/);
+  assert.match(card, /locationSummary\.landmark/);
+  assert.match(card, /locationSummary\.updatedAt/);
+  assert.match(card, /locationSummary\.accuracyMeters/);
+  assert.match(card, /t\('locCoordinates', \{ value: coordinatesText\(item\.latitude, item\.longitude\) \}\)/);
+  assert.match(card, /when\(item\.deviceCapturedAt\).*t\('locDeviceTime'/);
+  assert.match(card, /when\(item\.serverReceivedAt\).*t\('locServerTime'/);
   assert.doesNotMatch(card, /resolveNativeAddress|reverseGeocodeAsync|requestForegroundPermissionsAsync/);
 });
 
-test('native reverse geocoding saves only the requester location estimate with its accepted point', () => {
-  assert.match(address, /reverseGeocodeAsync\(\{ latitude, longitude \}\)/);
-  assert.match(address, /getForegroundPermissionsAsync\(\)/);
+test('website address lookup uses separate recorded consent after server accepts the initial point', () => {
   assert.doesNotMatch(card, /getCurrentPositionAsync|watchPositionAsync/);
+  const capture = body(screen, 'collectLocationAfterConsent');
+  assert.match(capture, /recordLocationConsentDecision\(\s*token, 'external_address_lookup', wantsAddressLookup/);
   const requestSubmit = body(screen, 'submitRequest');
-  assert.match(requestSubmit, /initialEstimatedAddress: capture\.resolvedAddress \|\| null/);
+  assert.match(requestSubmit, /initialEstimatedAddress: null/);
   assert.match(requestSubmit, /locationDescription: landmark\.trim\(\) \|\| null/);
-  assert.match(screen, /saveInitialLocationAddress\(result\.locationShareToken, capture\.resolvedAddress\)/);
+  assert.match(requestSubmit, /canResolveInitialLocationAddress\(/);
+  assert.match(requestSubmit, /initialLocationSubmitted: submittedRequest\?\.initialLocationSubmitted/);
+  assert.match(requestSubmit, /api\.resolveInitialLocationAddress\(submittedRequest\.locationShareToken\)/);
   assert.match(liveLocation, /saveLocationAddress\(addressToken, point\.updateId, cleanAddress\)/);
   assert.doesNotMatch(screen, /resident\.address|homeAddress/);
 });

@@ -112,14 +112,16 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
         ? <Row tone="info-plain" icon="location" title={t('initialLocationChecking')} />
         : initial?.shared
         ? <Row tone="info-plain" icon="location" title={t('initialSent')}
-            detail={initial.retained
-              ? [t('initialRetained'), initial.accuracy != null
-                ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
-                : initial.capturedAt ? formatTime(initial.capturedAt) : null].filter(Boolean).join(' · ')
-              : t('initialNoLongerRetained')} />
+            detail={[initial.estimatedAddress ? t('estimatedAddressSaved', { address: initial.estimatedAddress }) : null,
+              initial.retained ? t('initialRetained') : t('initialNoLongerRetained'),
+              initial.accuracy != null ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
+                : initial.capturedAt ? formatTime(initial.capturedAt) : null].filter(Boolean).join(' · ')} />
         : initial?.shared === false
           ? <Row icon="location" title={t('initialNotShared')} detail={t('initialNotSharedBody')} />
           : null}
+      {initial?.shared && initial?.estimatedAddress && <a className="captured__meta" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+        {t('locAddressAttribution')}
+      </a>}
       {typeof initial?.shared === 'boolean' && <div className="loc-divider" />}
       {row}
       {actions}

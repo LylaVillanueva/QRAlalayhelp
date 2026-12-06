@@ -12,6 +12,11 @@
 // - Only rows the server returned are shown. Nothing is interpolated.
 
 const CURRENT_STATES = new Set(['live', 'stale', 'last_known']);
+const LOCATION_RPC_NAMES = new Set([
+  'list_case_request_locations',
+  'list_case_location_history_with_addresses',
+  'list_case_location_history_status',
+]);
 
 function numberOrNull(value) {
   if (value == null || value === '') return null;
@@ -24,51 +29,65 @@ function validCoordinates(latitude, longitude) {
     && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
 }
 
-function normalizeHistoryRow(row) {
+function expiredAt(value, nowMs) {
+  if (value == null || value === '') return false;
+  const expiry = Date.parse(value);
+  return !Number.isFinite(expiry) || expiry <= nowMs;
+}
+
+function normalizeHistoryRow(row, nowMs = Date.now()) {
   if (!row) return null;
   const latitude = numberOrNull(row.latitude);
   const longitude = numberOrNull(row.longitude);
   if (!validCoordinates(latitude, longitude)) return null;
+  const retentionExpiresAt = row.retention_expires_at || row.retentionExpiresAt || null;
+  if (expiredAt(retentionExpiresAt, nowMs)) return null;
   return {
-    recordId: row.record_id || null,
-    updateId: row.update_id || null,
-    requestSessionId: row.request_session_id || null,
-    locationSessionId: row.location_session_id || null,
-    requesterNumber: numberOrNull(row.requester_number),
-    activeRequestCount: numberOrNull(row.active_request_count) ?? 0,
-    recordType: String(row.record_type || ''),
+    recordId: row.record_id || row.recordId || null,
+    updateId: row.update_id || row.updateId || null,
+    requestSessionId: row.request_session_id || row.requestSessionId || null,
+    locationSessionId: row.location_session_id || row.locationSessionId || null,
+    requesterNumber: numberOrNull(row.requester_number ?? row.requesterNumber),
+    activeRequestCount: numberOrNull(row.active_request_count ?? row.activeRequestCount) ?? 0,
+    recordType: String(row.record_type || row.recordType || ''),
     sequence: numberOrNull(row.sequence),
     latitude,
     longitude,
-    accuracyMeters: numberOrNull(row.accuracy_meters),
-    deviceCapturedAt: row.device_captured_at || null,
-    serverReceivedAt: row.server_received_at || null,
+    accuracyMeters: numberOrNull(row.accuracy_meters ?? row.accuracyMeters),
+    deviceCapturedAt: row.device_captured_at || row.deviceCapturedAt || null,
+    serverReceivedAt: row.server_received_at || row.serverReceivedAt || null,
     source: row.source || null,
-    locationDescription: row.location_description || null,
+    locationDescription: row.location_description || row.locationDescription || null,
     estimatedAddress: row.estimated_address || row.estimatedAddress || null,
-    recordState: String(row.record_state || ''),
-    policyVersion: row.policy_version || null,
-    retentionExpiresAt: row.retention_expires_at || null,
+    recordState: String(row.record_state || row.recordState || ''),
+    policyVersion: row.policy_version || row.policyVersion || null,
+    retentionExpiresAt,
   };
 }
 
-function normalizeCurrentLocation(row) {
+function normalizeCurrentLocation(row, nowMs = Date.now()) {
   if (!row) return null;
   const latitude = numberOrNull(row.latitude);
   const longitude = numberOrNull(row.longitude);
   if (!validCoordinates(latitude, longitude)) return null;
-  const state = String(row.locationStatus || row.location_status || '');
-  if (!CURRENT_STATES.has(state) && state !== 'historical') return null;
+  const expiresAt = row.expiresAt || row.expires_at || row.retentionExpiresAt || row.retention_expires_at || null;
+  if (expiredAt(expiresAt, nowMs)) return null;
+  // Coordinates are authoritative evidence returned by the scoped RPC. A
+  // sharing/history status can be `unavailable` while an eligible point is
+  // still present, so status must not discard coordinates. Preserve the
+  // reported status without relabeling the point as initial or live.
+  const state = String(row.locationStatus || row.location_status || row.recordState
+    || row.record_state || row.state || row.sharingStatus || row.sharing_status || 'unavailable');
   const requesterNumber = numberOrNull(row.requesterNumber ?? row.requester_number);
   const serverReceivedAt = row.lastSharedAt || row.last_shared_at || null;
   return {
-    recordId: null,
+    recordId: row.recordId || row.record_id || null,
     updateId: row.updateId || row.update_id || null,
-    requestSessionId: row.requestSessionId || row.request_session_id || `current-${requesterNumber ?? 'none'}`,
+    requestSessionId: row.requestSessionId || row.request_session_id || null,
     locationSessionId: row.locationSessionId || row.location_session_id || null,
     requesterNumber,
     activeRequestCount: numberOrNull(row.activeRequestCount ?? row.active_request_count) ?? 0,
-    recordType: 'latest',
+    recordType: String(row.recordType || row.record_type || 'latest'),
     sequence: numberOrNull(row.sequence),
     latitude,
     longitude,
@@ -80,7 +99,7 @@ function normalizeCurrentLocation(row) {
     estimatedAddress: row.estimatedAddress || row.estimated_address || null,
     recordState: state,
     policyVersion: null,
-    retentionExpiresAt: row.retentionExpiresAt || row.retention_expires_at || null,
+    retentionExpiresAt: expiresAt,
   };
 }
 
@@ -103,8 +122,12 @@ function sortHistory(records) {
 // Stable key for one point. Rows without record_id (initial/latest) use their
 // session and update ID; the server never returns the same point twice.
 function recordKey(record) {
-  if (record.recordId) return `record-${record.recordId}`;
-  return `${record.recordType}-${record.requestSessionId || ''}-${record.locationSessionId || ''}-${record.updateId || record.serverReceivedAt || ''}`;
+  const requester = `requester-${record.requesterNumber ?? 'unknown'}`;
+  if (record.recordId) return `${requester}-record-${record.recordId}`;
+  if (record.updateId) {
+    return `${requester}-${record.requestSessionId || record.locationSessionId || 'session-unknown'}-update-${record.updateId}`;
+  }
+  return `${requester}-${record.recordType}-${record.serverReceivedAt || 'time-unknown'}-${record.latitude},${record.longitude}`;
 }
 
 // 'initial' (ring), 'latest' (pin) or 'intermediate' (small dot).
@@ -122,18 +145,32 @@ function pickLatest(records) {
 }
 
 function samePoint(left, right) {
-  return left.requesterNumber === right.requesterNumber
-    && left.latitude === right.latitude
+  if (left.requesterNumber !== right.requesterNumber) return false;
+  if (left.recordId && right.recordId) return left.recordId === right.recordId;
+  if (left.updateId && right.updateId) {
+    if (left.requestSessionId && right.requestSessionId
+        && left.requestSessionId !== right.requestSessionId) return false;
+    if (left.locationSessionId && right.locationSessionId
+        && left.locationSessionId !== right.locationSessionId) return false;
+    return left.updateId === right.updateId;
+  }
+  if (left.requestSessionId && right.requestSessionId
+      && left.requestSessionId !== right.requestSessionId) return false;
+  if (left.locationSessionId && right.locationSessionId
+      && left.locationSessionId !== right.locationSessionId) return false;
+  const leftTime = Date.parse(left.serverReceivedAt || '');
+  const rightTime = Date.parse(right.serverReceivedAt || '');
+  return left.latitude === right.latitude
     && left.longitude === right.longitude
-    && left.serverReceivedAt
-    && right.serverReceivedAt
-    && Date.parse(left.serverReceivedAt) === Date.parse(right.serverReceivedAt);
+    && Number.isFinite(leftTime)
+    && Number.isFinite(rightTime)
+    && leftTime === rightTime;
 }
 
 // Groups the current per-requester rows (list_case_request_locations) with the
 // evidence rows (list_case_location_history). A requester appears if either
 // source mentions it, so "no location" is still shown for that requester.
-function groupRequesterHistory(currentRows = [], historyRows = []) {
+function groupRequesterHistory(currentRows = [], historyRows = [], nowMs = Date.now()) {
   const byRequester = new Map();
   const entry = (requesterNumber) => {
     const key = requesterNumber == null ? 'none' : String(requesterNumber);
@@ -142,11 +179,11 @@ function groupRequesterHistory(currentRows = [], historyRows = []) {
   };
   for (const current of currentRows || []) entry(current?.requesterNumber ?? null).current = current;
   for (const raw of historyRows || []) {
-    const record = raw?.recordType ? raw : normalizeHistoryRow(raw);
+    const record = normalizeHistoryRow(raw, nowMs);
     if (record) entry(record.requesterNumber).records.push(record);
   }
   for (const row of currentRows || []) {
-    const record = normalizeCurrentLocation(row);
+    const record = normalizeCurrentLocation(row, nowMs);
     if (!record) continue;
     const group = entry(record.requesterNumber);
     if (!group.records.some((existing) => samePoint(existing, record))) group.records.push(record);
@@ -162,6 +199,17 @@ function groupRequesterHistory(currentRows = [], historyRows = []) {
     .sort((left, right) => (left.requesterNumber ?? Infinity) - (right.requesterNumber ?? Infinity));
 }
 
+function sanitizeLocationRpcError(rpc, error) {
+  const safeRpc = LOCATION_RPC_NAMES.has(rpc) ? rpc : 'location_rpc';
+  const rawCode = typeof error?.code === 'string' ? error.code : '';
+  const code = /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(rawCode)
+    ? rawCode
+    : Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
+      ? `HTTP_${error.status}`
+      : 'UNKNOWN';
+  return { rpc: safeRpc, code };
+}
+
 module.exports = {
   compareRecords,
   groupRequesterHistory,
@@ -169,5 +217,6 @@ module.exports = {
   normalizeHistoryRow,
   normalizeCurrentLocation,
   recordKey,
+  sanitizeLocationRpcError,
   sortHistory,
 };

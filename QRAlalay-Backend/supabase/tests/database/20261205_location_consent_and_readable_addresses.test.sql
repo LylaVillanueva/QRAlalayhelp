@@ -1,7 +1,7 @@
 begin;
 
 -- Fictional locations and policy approval exist only inside this rolled-back test.
-select plan(73);
+select plan(87);
 
 select ok(position('pg_advisory_xact_lock' in pg_get_functiondef(
       'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)'::regprocedure))>0
@@ -23,6 +23,10 @@ select ok(not has_function_privilege('anon',
 select ok(has_function_privilege('service_role',
     'public.record_public_location_consent_decision(text,uuid,text,text,uuid,text,boolean,text)','execute'),
   'the capability Edge Function can record consent decisions');
+select ok(not has_function_privilege('anon','public.get_public_initial_address_lookup_point(text)','execute'),
+  'anonymous clients cannot retrieve precise points for geocoding');
+select ok(has_function_privilege('service_role','public.get_public_initial_address_lookup_point(text)','execute'),
+  'only the private Edge Function can retrieve a consented point for address lookup');
 select ok(not has_function_privilege('anon',
     'public.cleanup_expired_location_consent_events(integer)','execute'),
   'anonymous clients cannot invoke consent-event cleanup');
@@ -87,6 +91,10 @@ select is((public.record_public_location_consent_decision(repeat('a',64),
     'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
     'f7700000-0000-4000-8000-000000000052','historical_retention',true,'synthetic-address-v1')->>'granted')::boolean,
   true,'historical retention is a separate affirmative policy-versioned decision');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
+    'f7700000-0000-4000-8000-000000000057','external_address_lookup',true,'location-consent-2026-12-v3')->>'granted')::boolean,
+  true,'external address lookup has its own explicit consent decision');
 select is((select history_retention_consented
   from public.create_public_assistance_request_with_consent(
     repeat('a',64),'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),repeat('1',64),
@@ -99,14 +107,35 @@ select is((public.record_public_location_consent_decision(repeat('a',64),
   true,'a consent decision that reaches the server after request creation is still recorded');
 reset role;
 
+set local role service_role;
+select is((select count(*)::integer from public.get_public_initial_address_lookup_point(repeat('c',64))),1,
+  'an opted-in requester exposes one eligible initial point to the private address service');
+select ok((select latitude=14.6101 and longitude=120.9801
+  from public.get_public_initial_address_lookup_point(repeat('c',64))),
+  'the private address service reads the accepted initial GPS point, not the reported landmark');
+select ok(public.record_public_location_address(repeat('c',64),null,'[SYNTHETIC] Photon address estimate'),
+  'the resolved address is saved on the matching temporary initial point');
+select is((select count(*)::integer from public.get_public_initial_address_lookup_point(repeat('c',64))),0,
+  'a successfully saved estimate cannot trigger a duplicate Photon lookup');
+reset role;
 select ok((select initial_latitude=14.6101 and initial_longitude=120.9801
-      and initial_estimated_address='[SYNTHETIC] Initial estimated address'
+      and initial_estimated_address='[SYNTHETIC] Photon address estimate'
+  from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000051'),
+  'the readable estimate remains paired with its original coordinates');
+select ok(exists(select 1 from qralalay.case_location_consent_events
+    where request_session_id='f6600000-0000-4000-8000-000000000051'
+      and consent_type='external_address_lookup' and granted
+      and policy_version='location-consent-2026-12-v3' and case_id is not null),
+  'the address-service choice is auditable and linked to its request');
+
+select ok((select initial_latitude=14.6101 and initial_longitude=120.9801
+      and initial_estimated_address='[SYNTHETIC] Photon address estimate'
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000051'),
   'the accepted initial coordinate and its estimate are stored as one temporary record');
 select ok(exists(select 1 from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000051'
     and record_type='initial' and latitude=14.6101
-    and estimated_address='[SYNTHETIC] Initial estimated address'),
+    and estimated_address='[SYNTHETIC] Photon address estimate'),
   'the saved initial estimate is paired with the independently retained initial history point');
 select ok(exists(select 1 from qralalay.case_location_consent_events e
   join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
@@ -134,6 +163,10 @@ select is((public.record_public_location_consent_decision(repeat('a',64),
     'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),
     'f7700000-0000-4000-8000-000000000055','historical_retention',false,'synthetic-address-v1')->>'granted')::boolean,
   false,'a declined historical-retention choice is recorded separately');
+select is((public.record_public_location_consent_decision(repeat('a',64),
+    'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),
+    'f7700000-0000-4000-8000-000000000058','external_address_lookup',false,'location-consent-2026-12-v3')->>'granted')::boolean,
+  false,'declining external address lookup is recorded separately from GPS and history');
 select is((select history_retention_consented
   from public.create_public_assistance_request_with_consent(
     repeat('a',64),'f6600000-0000-4000-8000-000000000052',repeat('d',64),repeat('e',64),repeat('2',64),
@@ -151,8 +184,16 @@ select ok(exists(select 1 from qralalay.case_location_consent_events e
   and exists(select 1 from qralalay.case_location_consent_events e
     join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
     where e.request_session_id='f6600000-0000-4000-8000-000000000052'
-      and e.case_id=r.case_id and e.consent_type='historical_retention' and not e.granted),
-  'declined location and history choices remain linked to the resulting assistance case');
+      and e.case_id=r.case_id and e.consent_type='historical_retention' and not e.granted)
+  and exists(select 1 from qralalay.case_location_consent_events e
+    join qralalay.case_request_credentials r on r.idempotency_key=e.request_session_id
+    where e.request_session_id='f6600000-0000-4000-8000-000000000052'
+      and e.case_id=r.case_id and e.consent_type='external_address_lookup' and not e.granted),
+  'declined GPS, history, and address choices remain linked to the resulting case');
+set local role service_role;
+select is((select count(*)::integer from public.get_public_initial_address_lookup_point(repeat('e',64))),0,
+  'no point is returned to the address service when separate address lookup consent was not granted');
+reset role;
 
 set local role service_role;
 select is((public.record_public_location_share_consent(repeat('c',64),
@@ -192,7 +233,7 @@ select set_config('qralalay.test_case_id',(select case_id::text from qralalay.ca
   where idempotency_key='f6600000-0000-4000-8000-000000000051'),true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
-select ok((select bool_or(record_type='initial' and estimated_address='[SYNTHETIC] Initial estimated address')
+select ok((select bool_or(record_type='initial' and estimated_address='[SYNTHETIC] Photon address estimate')
     and bool_or(update_id='f8800000-0000-4000-8000-000000000051'
       and estimated_address='[SYNTHETIC] Live estimated address')
     and bool_or(update_id='f8800000-0000-4000-8000-000000000052'
@@ -252,7 +293,7 @@ reset role;
 select ok((select count(*)=3
       and bool_and(retention_expires_at>clock_timestamp()+interval '89 days')
       and bool_or(record_type='initial' and latitude=14.6101 and longitude=120.9801
-        and estimated_address='[SYNTHETIC] Initial estimated address')
+        and estimated_address='[SYNTHETIC] Photon address estimate')
       and bool_or(update_id='f8800000-0000-4000-8000-000000000051'
         and latitude=14.6111 and longitude=120.9811
         and estimated_address='[SYNTHETIC] Live estimated address')
@@ -422,6 +463,22 @@ select public.create_public_assistance_request_with_consent(
     repeat('a',64),'f6600000-0000-4000-8000-000000000055',repeat('2',64),repeat('3',64),repeat('5',64),
     '[SYNTHETIC] Retention disabled status',14.6501,120.9501,9,'[SYNTHETIC] South entrance',clock_timestamp(),
     '[SYNTHETIC] Disabled estimate');
+reset role;
+select set_config('qralalay.test_disabled_case_id',(select case_id::text from qralalay.case_request_credentials
+  where idempotency_key='f6600000-0000-4000-8000-000000000055'),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
+select ok((select count(*)=1 and bool_and(record_type='initial' and latitude=14.6501 and longitude=120.9501
+      and accuracy_meters=9 and device_captured_at is not null and retention_expires_at>clock_timestamp()
+      and estimated_address='[SYNTHETIC] Disabled estimate')
+    from public.list_case_location_history_with_addresses(current_setting('qralalay.test_disabled_case_id')::uuid)),
+  'an authorized official can read the unexpired one-time location and saved address while historical retention is disabled');
+select is((select history_status||'|'||location_submission_status
+    from public.list_case_location_history_status(current_setting('qralalay.test_disabled_case_id')::uuid)
+    where requester_number=1),'temporary_location_available|submitted',
+  'an active one-time location is reported separately from historical-retention approval');
+reset role;
+set local role service_role;
 select ok(public.cancel_public_assistance_request(repeat('2',64)),
   'the fictional request closes while historical retention is disabled');
 reset role;

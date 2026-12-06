@@ -40,6 +40,32 @@ test('real browser request, status, live consent, stop and independent cancellat
   let publicStatus = null;
   let stoppedStatus = null;
   let qrViewResult = null;
+  const consentDecisions = [];
+  let addressLookupCalls = 0;
+  await page.route('**/functions/v1/location-share', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.action === 'consent') {
+      consentDecisions.push({
+        type: body.consentType,
+        granted: body.granted,
+        idempotencyKey: body.idempotencyKey,
+        requestToken: body.requestToken,
+        locationToken: body.locationToken,
+      });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        data: { recorded: true, granted: body.granted },
+      }) });
+      return;
+    }
+    if (body?.action === 'resolve_initial_address') {
+      addressLookupCalls += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        data: { resolved: true, saved: true, estimatedAddress: '[SYNTHETIC] Juan Luna Street, Tondo, Manila' },
+      }) });
+      return;
+    }
+    await route.continue();
+  });
   page.on('request', (request) => {
     if (!request.url().endsWith('/functions/v1/location-share')) return;
     try {
@@ -76,7 +102,9 @@ test('real browser request, status, live consent, stop and independent cancellat
   }
   await page.getByRole('button', { name: 'Use my current location' }).click();
   const gpsConsentDialog = page.getByRole('dialog');
-  await expect(gpsConsentDialog).toContainText('Before GPS is read');
+  await expect(gpsConsentDialog).toContainText('Share one location');
+  await expect(gpsConsentDialog).toContainText('Kept for at most 30 minutes');
+  await gpsConsentDialog.getByRole('checkbox', { name: 'Also find an approximate street address (optional).' }).check();
   await gpsConsentDialog.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(page.getByText('Location captured', { exact: true })).toBeVisible();
   const submitResponsePromise = page.waitForResponse((response) =>
@@ -89,6 +117,15 @@ test('real browser request, status, live consent, stop and independent cancellat
   expect(requestToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
+  await expect(page.getByText('[SYNTHETIC] Juan Luna Street, Tondo, Manila')).toBeVisible();
+  await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
+  expect(addressLookupCalls).toBe(1);
+  expect(consentDecisions.map((decision) => decision.type)).toEqual(['one_time_gps', 'external_address_lookup']);
+  const firstConsent = consentDecisions[0];
+  expect(consentDecisions.every((decision) => decision.granted === true
+    && decision.idempotencyKey === firstConsent.idempotencyKey
+    && decision.requestToken === firstConsent.requestToken
+    && decision.locationToken === firstConsent.locationToken)).toBe(true);
   expect(startCalls).toBe(0);
 
   let failNextStatus = true;

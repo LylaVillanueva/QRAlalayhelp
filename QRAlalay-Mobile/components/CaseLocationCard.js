@@ -11,11 +11,13 @@ const {
   boundsForLocations,
   coordinatesForMap,
   directionsUrlForLocation,
-  hasCoordinates,
   locationState,
   resolveMapStyleUrl,
 } = require('../utils/locationMapUtils');
-const { groupRequesterHistory, markerKind, recordKey } = require('../utils/locationHistory');
+const {
+  groupRequesterHistory, markerKind, recordKey, sanitizeLocationRpcError,
+} = require('../utils/locationHistory');
+const { buildLocationSummary } = require('../utils/locationPresentation');
 
 let MapLibre = null;
 if (Platform.OS !== 'web' && Constants.appOwnership !== 'expo') {
@@ -112,6 +114,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [currentRows, setCurrentRows] = useState([]);
   const [historyRows, setHistoryRows] = useState([]);
   const [historyStatusRows, setHistoryStatusRows] = useState([]);
+  const [rpcErrors, setRpcErrors] = useState([]);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [historyStatusUnavailable, setHistoryStatusUnavailable] = useState(false);
   const [selectedRequester, setSelectedRequester] = useState(null);
@@ -152,6 +155,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     setCurrentRows([]);
     setHistoryRows([]);
     setHistoryStatusRows([]);
+    setRpcErrors([]);
     setHistoryUnavailable(false);
     setHistoryStatusUnavailable(false);
     setSelectedRequester(null);
@@ -177,11 +181,23 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           ]);
           if (!active) return;
           requestListFailed = current.status === 'rejected';
+          const errors = [];
+          if (current.status === 'rejected') {
+            errors.push(sanitizeLocationRpcError('list_case_request_locations', current.reason));
+          }
+          if (history.status === 'rejected') {
+            errors.push(sanitizeLocationRpcError('list_case_location_history_with_addresses', history.reason));
+          }
+          if (historyStatus.status === 'rejected') {
+            errors.push(sanitizeLocationRpcError('list_case_location_history_status', historyStatus.reason));
+          }
+          setRpcErrors(errors);
           setCurrentRows(current.status === 'fulfilled' && Array.isArray(current.value) ? current.value : []);
           if (history.status === 'fulfilled') {
             setHistoryRows(Array.isArray(history.value) ? history.value : []);
             setHistoryUnavailable(false);
           } else {
+            setHistoryRows([]);
             setHistoryUnavailable(true);
           }
           if (historyStatus.status === 'fulfilled') {
@@ -196,6 +212,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           if (active) setCurrentRows(value ? [{ ...value, requesterNumber: 1 }] : []);
         } else if (active) {
           setCurrentRows([]);
+          setRpcErrors([]);
         }
         if (active) setRefreshUnavailable(requestListFailed);
       } catch {
@@ -210,53 +227,17 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     return () => { active = false; clearInterval(timer); };
   }, [alert.id, allowRequesterLocations]);
 
-  // When history cannot be read (or this account sees only the current point),
-  // the current rows are shown as each requester's latest point. Nothing else
-  // is inferred.
+  // Current eligible points and authorized history are always merged. History
+  // retention status does not decide whether an unexpired active point can be
+  // shown, and current rows are never relabeled as initial points.
   const groups = useMemo(() => {
-    const evidence = historyUnavailable || !allowRequesterLocations
-      ? currentRows.filter(hasCoordinates).map((row) => ({
-        recordType: 'latest',
-        recordState: ['live', 'stale', 'last_known', 'historical'].includes(locationState(row)) ? locationState(row) : 'historical',
-        requesterNumber: row.requesterNumber ?? null,
-        latitude: Number(row.latitude),
-        longitude: Number(row.longitude),
-        accuracyMeters: row.accuracyMeters ?? null,
-        serverReceivedAt: row.lastSharedAt || null,
-        locationDescription: row.locationDescription || null,
-        estimatedAddress: row.estimatedAddress || row.estimated_address || null,
-        requestSessionId: `current-${row.requesterNumber}`,
-      }))
-      : historyRows;
     const requesterRows = [...currentRows];
     for (const status of historyStatusRows) {
       if (status.requesterNumber == null || requesterRows.some((row) => Number(row.requesterNumber) === status.requesterNumber)) continue;
       requesterRows.push({ requesterNumber: status.requesterNumber, activeRequestCount: 0, state: 'unavailable' });
     }
-    const list = groupRequesterHistory(requesterRows, evidence);
-    // Legacy fallback: the case's initial scan point, only while history is
-    // unavailable, the case is open and the 30-minute window has not passed.
-    const latitude = allowRequesterLocations ? alert.scan_latitude : (alert.scan_latitude ?? alert.mapLatitude);
-    const longitude = allowRequesterLocations ? alert.scan_longitude : (alert.scan_longitude ?? alert.mapLongitude);
-    const scannedAt = Date.parse(alert.location_captured_at || alert.created_at || '');
-    const anyPoint = list.some((group) => group.records.length);
-    if ((historyUnavailable || !historyRows.length || !allowRequesterLocations) && !anyPoint && alert.status !== 'closed'
-      && hasCoordinates({ latitude, longitude }) && Number.isFinite(scannedAt) && Date.now() - scannedAt < 30 * 60 * 1000) {
-      const point = {
-        source: 'scan', recordType: 'initial', recordState: 'initial', requesterNumber: null,
-        latitude: Number(latitude), longitude: Number(longitude),
-        accuracyMeters: alert.scan_accuracy_meters ?? alert.accuracy_meters ?? null,
-        serverReceivedAt: alert.location_captured_at || alert.created_at || null,
-        locationDescription: alert.location || null,
-        estimatedAddress: alert.estimated_address || alert.estimatedAddress || null,
-        requestSessionId: 'scan',
-      };
-      list.push({ requesterNumber: null, scan: true, current: null, records: [point], initial: point, latest: null, intermediate: [] });
-    }
-    return list;
-  }, [currentRows, historyRows, historyStatusRows, historyUnavailable, allowRequesterLocations, alert.scan_latitude, alert.scan_longitude,
-    alert.mapLatitude, alert.mapLongitude, alert.location_captured_at, alert.created_at, alert.status,
-    alert.scan_accuracy_meters, alert.accuracy_meters]);
+    return groupRequesterHistory(requesterRows, historyRows);
+  }, [currentRows, historyRows, historyStatusRows]);
 
   const groupKey = (group) => (group.scan ? 'scan' : `requester-${group.requesterNumber ?? 'none'}`);
   const group = groups.find((item) => groupKey(item) === selectedRequester)
@@ -265,12 +246,11 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     || groups[0] || null;
   const points = group?.records || [];
   const point = points.find((item) => recordKey(item) === selectedPoint) || group?.latest || group?.initial || points[points.length - 1] || null;
+  const locationSummary = buildLocationSummary(point);
   const activeRequestCount = allowRequesterLocations
     ? Number(currentRows[0]?.activeRequestCount || historyRows[0]?.active_request_count || 0)
     : null;
   const markerSignature = `${group ? groupKey(group) : ''}:${points.map(recordKey).join('|')}`;
-  const storedEstimatedAddress = point?.estimatedAddress?.trim() || '';
-  const nearbyAddress = storedEstimatedAddress;
 
   useEffect(() => {
     if (!NativeMap || !NativeCamera || !NativeMarker || !points.length || mapUnavailable) {
@@ -337,6 +317,54 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       })}
     </View>}
 
+    {refreshUnavailable && <Text style={styles.error}>{t('locRefreshFailed')}</Text>}
+    {historyUnavailable && allowRequesterLocations && <Text style={styles.error}>{t('locHistoryUnavailable')}</Text>}
+    {historyStatusUnavailable && allowRequesterLocations && !historyUnavailable && <Text style={styles.error}>{t('locHistoryStatusUnavailable')}</Text>}
+    {rpcErrors.map((error) => <Text key={`${error.rpc}-${error.code}`} style={styles.error}>
+      {t('locRpcFailure', { rpc: error.rpc, code: error.code })}
+    </Text>)}
+    {loading && !currentRows.length && !historyRows.length ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View> : null}
+
+    {!loading && group && !point ? <View style={styles.summary}>
+      <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
+      {groupHistoryStatus
+        ? <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>
+        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
+      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
+        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
+      {group.current?.locationDescription ? <Text style={styles.meta}>{t('locLandmark', { landmark: group.current.locationDescription })}</Text> : null}
+    </View> : null}
+    {!loading && !group ? <View style={styles.summary}>
+      {alert.location
+        ? <>
+          <Text style={styles.address}>{alert.location}</Text>
+          <Text style={styles.meta}>{t('locReportedAddress')}</Text>
+        </>
+        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
+    </View> : null}
+
+    {point ? <View style={styles.summary}>
+      {locationSummary.estimatedAddress
+        ? <>
+          <Text style={styles.summaryLabel}>{t('locEstimatedAddressLabel')}</Text>
+          <Text style={styles.address}>{locationSummary.estimatedAddress}</Text>
+        </>
+        : <Text style={styles.meta}>{t('locAddressUnavailable')}</Text>}
+      {locationSummary.landmark ? <>
+        <Text style={styles.summaryLabel}>{t('locReportedLandmarkLabel')}</Text>
+        <Text style={styles.address}>{locationSummary.landmark}</Text>
+      </> : null}
+      <Text style={[styles.status, { color: stateColor(point.recordState) }]}>
+        {pointTitle(point, pointKind, t)} · {pointStateLabel(point, t)}
+      </Text>
+      {locationSummary.updatedAt && <Text style={styles.meta}>{t('locLastUpdated', { time: when(locationSummary.updatedAt) })}</Text>}
+      {locationSummary.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(locationSummary.accuracyMeters) })}</Text>}
+      {groupHistoryStatus && <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>}
+      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
+        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
+      {!locationSummary.estimatedAddress && <Text style={styles.meta}>{t('locAddressFallback')}</Text>}
+    </View> : null}
+
     {points.length > 0 && !hasNativeMap ? <View style={styles.mapFallback}>
       <Text style={styles.mapFallbackTitle}>{t('locMapPreviewUnavailable')}</Text>
       <Text style={styles.meta}>{t('locMapPreviewUnavailableBody')}</Text>
@@ -379,62 +407,13 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     </NativeMap> : null}
     {points.length > 0 && <Text style={styles.legend}>{t('locLegend')}</Text>}
     {points.length > 0 && <Text style={styles.mapAttribution}>{OPENFREEMAP_ATTRIBUTION}</Text>}
-
-    {refreshUnavailable && <Text style={styles.error}>{t('locRefreshFailed')}</Text>}
-    {historyUnavailable && allowRequesterLocations && <Text style={styles.error}>{t('locHistoryUnavailable')}</Text>}
-    {historyStatusUnavailable && allowRequesterLocations && !historyUnavailable && <Text style={styles.error}>{t('locHistoryStatusUnavailable')}</Text>}
-    {loading && !currentRows.length && !historyRows.length ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View> : null}
-
-    {!loading && group && !point ? <View style={styles.summary}>
-      <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
-      {groupHistoryStatus
-        ? <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>
-        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
-      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
-        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
-      {group.current?.locationDescription ? <Text style={styles.meta}>{t('locLandmark', { landmark: group.current.locationDescription })}</Text> : null}
-    </View> : null}
-    {!loading && !group ? <View style={styles.summary}>
-      {alert.location
-        ? <>
-          <Text style={styles.address}>{alert.location}</Text>
-          <Text style={styles.meta}>{t('locReportedAddress')}</Text>
-        </>
-        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
-    </View> : null}
-
-    {point ? <View style={styles.summary}>
-      {nearbyAddress
-        ? <>
-          <Text style={styles.address}>{nearbyAddress}</Text>
-          <Text style={styles.meta}>{t('locSavedEstimatedAddress')}</Text>
-        </>
-        : point.locationDescription
-          ? <>
-            <Text style={styles.address}>{point.locationDescription}</Text>
-            <Text style={styles.meta}>{t('locReportedAddress')}</Text>
-          </>
-          : <>
-            <Text style={styles.coordinates}>{t('locCoordinates', { value: coordinatesText(point.latitude, point.longitude) })}</Text>
-            <Text style={styles.meta}>{t('locAddressUnavailable')}</Text>
-          </>}
-      <Text style={[styles.status, { color: stateColor(point.recordState) }]}>{pointTitle(point, pointKind, t)} · {pointStateLabel(point, t)}</Text>
-      {groupHistoryStatus && <Text style={styles.meta}>{historyStatusLabel(groupHistoryStatus.historyStatus, t)}</Text>}
-      {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
-        ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
-      {!group.scan && group.requesterNumber != null && <Text style={styles.meta}>{t('locReportedBy', { number: group.requesterNumber })}</Text>}
-      {nearbyAddress && point.locationDescription && <Text style={styles.meta}>{t('locLandmark', { landmark: point.locationDescription })}</Text>}
-      {!nearbyAddress && !point.locationDescription && <Text style={styles.meta}>{t('locAddressFallback')}</Text>}
-      {point.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(point.accuracyMeters) })}</Text>}
-      {when(point.serverReceivedAt) && <Text style={styles.meta}>{t('locServerTime', { time: when(point.serverReceivedAt) })}</Text>}
-      <TouchableOpacity style={styles.button} accessibilityRole="button" onPress={directions}>
-        <Text style={styles.buttonText}>{t('locDirections')}</Text>
-      </TouchableOpacity>
-    </View> : null}
+    {point && <TouchableOpacity style={styles.button} accessibilityRole="button" onPress={directions}>
+      <Text style={styles.buttonText}>{t('locDirections')}</Text>
+    </TouchableOpacity>}
 
     {points.length > 0 && <TouchableOpacity style={styles.detailsToggle} accessibilityRole="button"
       accessibilityState={{ expanded: detailsOpen }} onPress={() => setDetailsOpen((value) => !value)}>
-      <Text style={styles.buttonText}>{detailsOpen ? t('locHideDetails') : t('locDetailsTimeline', { count: points.length })}</Text>
+      <Text style={styles.buttonText}>{detailsOpen ? t('locHideDetails') : t('locTechnicalDetailsTimeline', { count: points.length })}</Text>
     </TouchableOpacity>}
     {detailsOpen && <View style={styles.timeline}>
       {/* Only points the server returned, in server receipt order. */}
@@ -490,6 +469,7 @@ const styles = StyleSheet.create({
   pinText: { color: colors.surface, fontSize: 12, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
   markerSelected: { transform: [{ scale: 1.25 }] },
   summary: { gap: 4 },
+  summaryLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium', marginTop: 2 },
   address: { fontSize: typography.body, color: colors.text, fontFamily: 'Poppins_500Medium' },
   meta: { fontSize: typography.caption, color: colors.textSecondary },
   coordinates: { fontSize: typography.caption, color: colors.textSecondary },

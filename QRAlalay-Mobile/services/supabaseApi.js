@@ -480,6 +480,13 @@ export const supabaseApi = {
     await functionFailure(error);
     return data?.data;
   },
+  async resolveInitialLocationAddress(locationToken) {
+    const { data, error } = await supabase.functions.invoke('location-share', { body: {
+      action: 'resolve_initial_address', locationToken,
+    } });
+    await functionFailure(error);
+    return data?.data;
+  },
   async saveLocationAddress(locationToken, updateId, estimatedAddress) {
     const { data, error } = await supabase.functions.invoke('location-share', { body: {
       action: 'address', locationToken, updateId, estimatedAddress,

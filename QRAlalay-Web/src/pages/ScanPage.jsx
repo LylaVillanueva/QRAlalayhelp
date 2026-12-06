@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { getCurrentPosition, watchCurrentPosition } from '../services/geolocation';
 import { createLiveLocation } from '../services/liveLocation';
 import { friendlyRequestError } from '../services/requestErrors';
+import { canResolveInitialLocationAddress } from '../services/locationAddressEligibility.js';
 import { useI18n } from '../i18n.jsx';
 import PageLayout from '../components/PageLayout.jsx';
 import CallActions from '../components/CallActions.jsx';
@@ -57,6 +58,8 @@ export default function ScanPage({ token }) {
   const [dialog, setDialog] = useState(null); // gps-consent | start | resume | stop | cancel | blocked | nofix
   const [retainChoice, setRetainChoice] = useState(false);
   const [historyChoice, setHistoryChoice] = useState(false);
+  const [addressLookupChoice, setAddressLookupChoice] = useState(false);
+  const captureSequence = useRef(0);
   const submissionLock = useRef(false);
   const checkingRef = useRef(false);
   const resultRef = useRef(null);
@@ -97,6 +100,7 @@ export default function ScanPage({ token }) {
   }, [liveSession]);
 
   function resetToForm(notice) {
+    captureSequence.current += 1;
     liveSession.dispose();
     liveSession.restore({ locationToken: null, sharing: false, liveStarted: false });
     setResult(null);
@@ -109,6 +113,8 @@ export default function ScanPage({ token }) {
     setNoteOpen(false);
     setLandmark('');
     setCapture({ status: 'idle' });
+    setAddressLookupChoice(false);
+    setLocationPrivacyOpen(false);
     setTerminalNotice(notice);
     setPhase('ready');
   }
@@ -262,6 +268,8 @@ export default function ScanPage({ token }) {
   }
 
   async function collectLocationAfterConsent() {
+    const wantsAddressLookup = addressLookupChoice;
+    setAddressLookupChoice(false);
     try {
       const decision = await api.recordLocationConsentDecision(token, 'one_time_gps', true);
       if (decision?.recorded !== true || decision?.granted !== true) throw new Error(t('locationConsentNotRecorded'));
@@ -269,10 +277,18 @@ export default function ScanPage({ token }) {
       setDialog('consent-error');
       return;
     }
-    setCapture({ status: 'locating' });
+    const captureId = ++captureSequence.current;
+    let addressLookupConsented = false;
+    const lookupDecision = await api.recordLocationConsentDecision(
+      token, 'external_address_lookup', wantsAddressLookup,
+    ).catch(() => null);
+    addressLookupConsented = lookupDecision?.recorded === true && lookupDecision?.granted === wantsAddressLookup;
+    if (wantsAddressLookup && !addressLookupConsented) setLiveMessage(t('addressLookupConsentNotRecorded'));
+    setCapture({ status: 'locating', captureId });
     const attempt = await getCurrentPosition();
     if (attempt.status === 'acquired' && attempt.position) {
-      setCapture({ status: 'captured', position: attempt.position });
+      setCapture({ status: 'captured', captureId, position: attempt.position, addressLookupConsented,
+        addressStatus: addressLookupConsented ? 'waiting' : 'not-consented' });
       return;
     }
     setCapture({ status: 'failed', reason: attempt.status });
@@ -326,13 +342,42 @@ export default function ScanPage({ token }) {
       setInitial(sent.recovered ? null : position
         ? locationConfirmed
           ? { shared: sent.initialLocationSubmitted, retained: sent.initialLocationRetained === true,
-            accuracy: accuracy ?? null, capturedAt: position.capturedAt }
+            accuracy: accuracy ?? null, capturedAt: position.capturedAt,
+            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented' }
           : { pending: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
         : { shared: false, retained: false });
+      if (position && capture.addressLookupConsented && sent.initialLocationSubmitted === false) {
+        setCapture((current) => current.captureId === capture.captureId
+          ? { ...current, addressStatus: 'not-saved' } : current);
+      }
       setStatus(sent.status ? { status: sent.status, cancelled: false, checkedAt: new Date() } : null);
       liveSession.restore({ locationToken: sent.locationShareToken, sharing: false, liveStarted: false });
       setRetainedLastPoint(false);
       setPhase('sent');
+      if (canResolveInitialLocationAddress({
+        hasCapturedPoint: Boolean(position),
+        addressLookupConsented: capture.addressLookupConsented,
+        initialLocationSubmitted: sent.initialLocationSubmitted,
+        locationShareToken: sent.locationShareToken,
+      })) {
+        const captureId = capture.captureId;
+        setCapture((current) => current.captureId === captureId
+          ? { ...current, addressStatus: 'resolving' } : current);
+        void api.resolveInitialLocationAddress(sent.locationShareToken).then((addressResult) => {
+          if (captureSequence.current !== captureId) return;
+          setCapture((current) => current.captureId === captureId ? {
+            ...current,
+            addressStatus: addressResult?.saved && addressResult?.estimatedAddress ? 'resolved' : 'unavailable',
+            resolvedAddress: addressResult?.saved ? addressResult.estimatedAddress : '',
+          } : current);
+          if (addressResult?.saved && addressResult?.estimatedAddress) {
+            setInitial((current) => current?.shared ? { ...current, estimatedAddress: addressResult.estimatedAddress } : current);
+          }
+        }).catch(() => {
+          if (captureSequence.current === captureId) setCapture((current) => current.captureId === captureId
+            ? { ...current, addressStatus: 'unavailable', resolvedAddress: '' } : current);
+        });
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (sent.recovered) void checkStatus(sent.cancelToken);
     } catch (error) {
@@ -440,7 +485,9 @@ export default function ScanPage({ token }) {
 
   function declineOneTimeLocation() {
     setDialog(null);
+    setAddressLookupChoice(false);
     void api.recordLocationConsentDecision(token, 'one_time_gps', false).catch(() => {});
+    void api.recordLocationConsentDecision(token, 'external_address_lookup', false).catch(() => {});
   }
 
   function declineLiveLocation() {
@@ -460,19 +507,28 @@ export default function ScanPage({ token }) {
       <Dialog open={dialog === 'start'} tone="blue" art="live" title={t('dlgStartTitle')}
         confirmLabel={t('dlgStartConfirm')} onConfirm={confirmStart} cancelLabel={t('notNow')} onCancel={declineLiveLocation}>
         <p>{t('dlgStartBody')}</p>
-        <ul className="dialog__points">
-          <li><Icon name="check" size={18} /> {t('dlgStartPoint1')}</li>
-          <li><Icon name="check" size={18} /> {t('dlgStartPoint2')}</li>
-        </ul>
+        <details className="disclosure">
+          <summary>{t('showLocationPrivacy')}</summary>
+          <ul className="dialog__points">
+            <li><Icon name="check" size={18} /> {t('dlgStartPoint1')}</li>
+            <li><Icon name="check" size={18} /> {t('dlgStartPoint2')}</li>
+          </ul>
+        </details>
         <label className="dialog__choice">
           <input type="checkbox" checked={retainChoice} onChange={(event) => setRetainChoice(event.target.checked)} />
           <span>{t('dlgRetainLabel')}</span>
         </label>
         {locationPolicy?.enabled && !result?.historyPolicyVersion && (
-          <label className="dialog__choice">
-            <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
-            <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
-          </label>
+          <>
+            <label className="dialog__choice">
+              <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
+              <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
+            </label>
+            <details className="disclosure">
+              <summary>{t('showHistoryPrivacy')}</summary>
+              <p>{t('historyRetentionDetails', { days: locationPolicy.retentionDays })}</p>
+            </details>
+          </>
         )}
         <a className="dialog__link" href="/privacy" target="_blank" rel="noopener noreferrer">{t('privacyPolicy')}</a>
       </Dialog>
@@ -487,9 +543,16 @@ export default function ScanPage({ token }) {
       <Dialog open={dialog === 'gps-consent'} tone="blue" art="live" title={t('oneTimeLocationConsentTitle')}
         confirmLabel={t('useMyLocation')} onConfirm={() => { setDialog(null); void collectLocationAfterConsent(); }}
         cancelLabel={t('continueWithout')} onCancel={declineOneTimeLocation}>
-        <p>{t(historyChoice && locationPolicy?.enabled ? 'oneTimeLocationConsentHistoryBody' : 'oneTimeLocationConsentBody', {
-          days: locationPolicy?.retentionDays,
-        })}</p>
+        <p>{t('oneTimeLocationConsentShort')}</p>
+        <label className="dialog__choice">
+          <input type="checkbox" checked={addressLookupChoice} onChange={(event) => setAddressLookupChoice(event.target.checked)} />
+          <span>{t('externalAddressLookupChoice')}</span>
+        </label>
+        <details className="disclosure">
+          <summary>{t('showLocationPrivacy')}</summary>
+          <p>{t('locationPrivacyDetails', { days: locationPolicy?.retentionDays || 30 })}</p>
+          <p>{t('addressLookupPrivacyDetails')}</p>
+        </details>
       </Dialog>
       <Dialog open={dialog === 'consent-error'} tone="yellow" art="blocked" title={t('oneTimeLocationConsentTitle')}
         confirmLabel={t('tryAgain')} onConfirm={() => { setDialog(null); setTimeout(() => setDialog('gps-consent'), 0); }}
@@ -678,9 +741,21 @@ export default function ScanPage({ token }) {
                   <span className="captured__meta">{Number.isFinite(capture.position.accuracy)
                     ? t('capturedMeta', { m: Math.round(capture.position.accuracy), time: formatTime(capture.position.capturedAt) })
                     : t('capturedTime', { time: formatTime(capture.position.capturedAt) })}</span>
-                  <span className="captured__meta">{t('browserAddressLookupUnavailable')}</span>
+                  {capture.resolvedAddress && <>
+                    <span className="captured__meta">{t('estimatedAddressSaved', { address: capture.resolvedAddress })}</span>
+                    <a className="captured__meta" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+                      {t('locAddressAttribution')}
+                    </a>
+                  </>}
+                  {!capture.resolvedAddress && capture.addressLookupConsented && (
+                    <span className="captured__meta">{t(capture.addressStatus === 'unavailable'
+                      ? 'addressLookupUnavailable'
+                      : capture.addressStatus === 'not-saved' ? 'addressLookupLocationNotSaved'
+                        : 'addressLookupAfterSubmission')}</span>
+                  )}
+                  {!capture.addressLookupConsented && <span className="captured__meta">{t('addressLookupNotChosen')}</span>}
                 </span>
-                <button type="button" className="captured__remove" onClick={() => setCapture({ status: 'idle' })} aria-label={t('removeLocationLabel')}>
+                <button type="button" className="captured__remove" onClick={() => { captureSequence.current += 1; setCapture({ status: 'idle' }); }} aria-label={t('removeLocationLabel')}>
                   {t('removeLocation')}
                 </button>
               </div>
@@ -693,10 +768,16 @@ export default function ScanPage({ token }) {
           </div>
           <p className="helper-text helper-text--small">{t('oneTimeNote')} {t('oneTimeRetention')}</p>
           {locationPolicy?.enabled && (
-            <label className="dialog__choice location-history-choice">
-              <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
-              <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
-            </label>
+            <>
+              <label className="dialog__choice location-history-choice">
+                <input type="checkbox" checked={historyChoice} onChange={(event) => setHistoryChoice(event.target.checked)} />
+                <span>{t('dlgHistoryLabel', { days: locationPolicy.retentionDays, version: locationPolicy.policyVersion })}</span>
+              </label>
+              <details className="disclosure">
+                <summary>{t('showHistoryPrivacy')}</summary>
+                <p>{t('historyRetentionDetails', { days: locationPolicy.retentionDays })}</p>
+              </details>
+            </>
           )}
           <details className="disclosure">
             <summary>{t('howLocationUsed')}</summary>

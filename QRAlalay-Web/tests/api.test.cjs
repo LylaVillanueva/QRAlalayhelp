@@ -258,7 +258,7 @@ test('location sharing records explicit last-known consent and supports capabili
     assert.deepEqual(await api.stopLocationShare('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(await api.withdrawLocationRetention('location-proof'), { ok: true, sharing: false });
     assert.deepEqual(calls.map(({ url, options }) => [url, JSON.parse(options.body)]), [
-      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: true, consentPolicyVersion: 'location-consent-2026-12-v1' }],
+      ['https://example.supabase.co/functions/v1/location-share', { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: true, consentPolicyVersion: 'location-consent-2026-12-v3' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'stop', locationToken: 'location-proof' }],
       ['https://example.supabase.co/functions/v1/location-share', { action: 'withdraw', locationToken: 'location-proof' }],
     ]);
@@ -380,7 +380,7 @@ test('location updates use the private session token and renewal rotates it afte
       latitude: 14.6, longitude: 120.97, accuracyMeters: 15, deviceCapturedAt: '2026-12-05T02:45:00.000Z',
     });
     const startCall = calls.find(({ options }) => JSON.parse(options.body).action === 'start');
-    assert.deepEqual(JSON.parse(startCall.options.body), { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: false, consentPolicyVersion: 'location-consent-2026-12-v1' });
+    assert.deepEqual(JSON.parse(startCall.options.body), { action: 'start', locationToken: 'location-proof', explicitConsent: true, retainLastKnown: false, consentPolicyVersion: 'location-consent-2026-12-v3' });
     assert.equal(calls.filter(({ options }) => JSON.parse(options.body).action === 'start').length, 1, 'submission itself never starts sharing');
     const renewalCall = calls.find(({ options }) => JSON.parse(options.body).action === 'renew');
     assert.deepEqual(JSON.parse(renewalCall.options.body), { action: 'renew', requestToken, locationToken: renewed.locationToken, explicitConsent: true });

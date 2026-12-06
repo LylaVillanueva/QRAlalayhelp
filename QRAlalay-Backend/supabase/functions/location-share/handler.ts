@@ -12,6 +12,7 @@ import {
   serviceRpc,
   sha256Hex,
 } from "../_shared/http.ts";
+import { reverseGeocodePhoton } from "../_shared/reverse_geocode.ts";
 
 export async function handleLocationShare(request: Request) {
   if (request.method === "OPTIONS") return preflight(request);
@@ -25,7 +26,7 @@ export async function handleLocationShare(request: Request) {
     const action = requireString(
       body.action,
       "location action",
-      /^(start|update|stop|renew|status|withdraw|policy|history_consent|history_withdraw|consent|address)$/,
+      /^(start|update|stop|renew|status|withdraw|policy|history_consent|history_withdraw|consent|address|resolve_initial_address)$/,
     );
     let sharing = false;
     let status: Record<string, unknown> | null = null;
@@ -44,7 +45,7 @@ export async function handleLocationShare(request: Request) {
       const consentType = requireString(
         body.consentType,
         "consent type",
-        /^(one_time_gps|live_location|temporary_last_known|historical_retention)$/,
+        /^(one_time_gps|live_location|temporary_last_known|historical_retention|external_address_lookup)$/,
       );
       if (typeof body.granted !== "boolean") {
         throw new HttpError(400, "INVALID_INPUT", "A consent decision is required.");
@@ -90,6 +91,28 @@ export async function handleLocationShare(request: Request) {
         p_estimated_address: address,
       }) === true;
       return jsonResponse({ data: { saved } }, 200, corsHeaders(request));
+    } else if (action === "resolve_initial_address") {
+      const token = requireString(body.locationToken, "location credential", /^[A-Za-z0-9_-]{40,64}$/);
+      const tokenHash = await sha256Hex(token);
+      const result = await serviceRpc("get_public_initial_address_lookup_point", {
+        p_location_token_hash: tokenHash,
+      });
+      const point = Array.isArray(result) ? result[0] : result;
+      const latitude = Number(point?.latitude);
+      const longitude = Number(point?.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        return jsonResponse({ data: { resolved: false, saved: false } }, 200, corsHeaders(request));
+      }
+      const estimatedAddress = await reverseGeocodePhoton(latitude, longitude);
+      if (!estimatedAddress) {
+        return jsonResponse({ data: { resolved: false, saved: false } }, 200, corsHeaders(request));
+      }
+      const saved = await serviceRpc("record_public_location_address", {
+        p_location_token_hash: tokenHash,
+        p_update_id: null,
+        p_estimated_address: estimatedAddress,
+      }) === true;
+      return jsonResponse({ data: { resolved: true, saved, estimatedAddress: saved ? estimatedAddress : null } }, 200, corsHeaders(request));
     } else if (action === "history_consent") {
       const token = requireString(
         body.locationToken,

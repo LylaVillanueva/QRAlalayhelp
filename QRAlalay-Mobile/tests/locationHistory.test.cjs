@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { groupRequesterHistory, markerKind, normalizeHistoryRow, sortHistory } = require('../utils/locationHistory');
+const {
+  groupRequesterHistory, markerKind, normalizeHistoryRow, sanitizeLocationRpcError, sortHistory,
+} = require('../utils/locationHistory');
 
 const row = (extra) => ({
   record_id: null, update_id: null, request_session_id: 'req', location_session_id: 'loc', requester_number: 1,
@@ -62,19 +64,89 @@ test('closed cases with no returned rows produce an empty history, not a guessed
 });
 
 test('an empty successful history result does not hide an authorized current point', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
   const [group] = groupRequesterHistory([{
     requesterNumber: 4,
     activeRequestCount: 2,
-    locationStatus: 'live',
+    state: 'live',
     latitude: 14.6012,
     longitude: 120.9714,
     accuracyMeters: 11,
     lastSharedAt: '2026-12-05T02:00:00Z',
-  }], []);
+    requestSessionId: 'request-4',
+    locationSessionId: 'location-4',
+    updateId: 'update-4',
+    expiresAt: '2026-12-06T00:30:00Z',
+  }], [], now);
   assert.equal(group.latest.recordType, 'latest');
   assert.equal(group.latest.recordState, 'live');
   assert.equal(group.latest.requesterNumber, 4);
+  assert.equal(group.latest.requestSessionId, 'request-4');
+  assert.equal(group.latest.locationSessionId, 'location-4');
   assert.equal(group.records.length, 1);
+});
+
+test('a valid current coordinate remains visible when a status field says unavailable', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 6, locationStatus: 'unavailable', state: 'unavailable',
+    latitude: 14.602, longitude: 120.972, lastSharedAt: '2026-12-05T23:59:00Z',
+    expiresAt: '2026-12-06T00:30:00Z',
+  }], [], now);
+  assert.equal(group.latest.latitude, 14.602);
+  assert.equal(group.latest.longitude, 120.972);
+  assert.equal(group.latest.recordState, 'unavailable');
+});
+
+test('the initial GPS point stays independent of retention and is never inferred from latest', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 1, requestSessionId: 'req', locationSessionId: 'loc', updateId: 'latest-1',
+    recordType: 'latest', locationStatus: 'live', latitude: 14.6015, longitude: 120.9718,
+    lastSharedAt: '2026-12-05T23:59:30Z', expiresAt: '2026-12-06T00:30:00Z',
+  }], [row({
+    record_type: 'initial', record_state: 'initial', request_session_id: 'req', location_session_id: 'loc',
+    update_id: 'initial-1', latitude: 14.6001, longitude: 120.9701,
+    server_received_at: '2026-12-05T23:59:00Z', retention_expires_at: '2026-12-06T00:30:00Z',
+    estimated_address: null, policy_version: null,
+  })], now);
+  assert.equal(group.initial.recordType, 'initial');
+  assert.equal(group.initial.updateId, 'initial-1');
+  assert.equal(group.initial.policyVersion, null);
+  assert.equal(group.initial.latitude, 14.6001);
+  assert.equal(group.initial.estimatedAddress, null);
+  assert.equal(group.latest.updateId, 'latest-1');
+  assert.equal(group.records.length, 2);
+
+  const [latestOnly] = groupRequesterHistory([{
+    requesterNumber: 2, recordType: 'latest', state: 'live', latitude: 14.61, longitude: 120.98,
+    lastSharedAt: '2026-12-05T23:59:30Z', expiresAt: '2026-12-06T00:30:00Z',
+  }], [], now);
+  assert.equal(latestOnly.initial, null);
+});
+
+test('an absent readable address does not hide valid coordinates or timestamps', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const [group] = groupRequesterHistory([], [row({
+    record_type: 'initial', record_state: 'initial', latitude: 14.6002, longitude: 120.9702,
+    server_received_at: '2026-12-05T23:59:00Z', retention_expires_at: '2026-12-06T00:30:00Z',
+    estimated_address: null,
+  })], now);
+  assert.equal(group.initial.latitude, 14.6002);
+  assert.equal(group.initial.longitude, 120.9702);
+  assert.equal(group.initial.serverReceivedAt, '2026-12-05T23:59:00Z');
+  assert.equal(group.initial.estimatedAddress, null);
+});
+
+test('expired current and history points are omitted even when an RPC returns them', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const [group] = groupRequesterHistory([{
+    requesterNumber: 1, locationStatus: 'last_known', latitude: 14.6, longitude: 120.98,
+    lastSharedAt: '2026-12-05T23:30:00Z', expiresAt: '2026-12-05T23:59:59Z',
+  }], [row({ retention_expires_at: '2026-12-05T23:59:59Z' })], now);
+  assert.equal(group.records.length, 0);
+  assert.equal(group.initial, null);
+  assert.equal(group.latest, null);
 });
 
 test('current latest and initial history merge without replacing the initial point', () => {
@@ -98,4 +170,31 @@ test('identical current and history copies of the latest point are deduplicated'
     server_received_at: '2026-12-05T02:00:00Z' })]);
   assert.equal(group.records.length, 1);
   assert.equal(group.latest.recordType, 'live_update');
+});
+
+test('same requester, coordinates and timestamp with distinct update IDs remain distinct points', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const groups = groupRequesterHistory([], [
+    row({ update_id: 'point-1', sequence: 1, server_received_at: '2026-12-05T23:59:00Z',
+      retention_expires_at: '2026-12-06T00:30:00Z' }),
+    row({ update_id: 'point-2', sequence: 2, server_received_at: '2026-12-05T23:59:00Z',
+      retention_expires_at: '2026-12-06T00:30:00Z' }),
+  ], now);
+  assert.equal(groups[0].records.length, 2);
+});
+
+test('RPC failure diagnostics expose only allowlisted function names and sanitized codes', () => {
+  const diagnostic = sanitizeLocationRpcError('list_case_location_history_with_addresses', {
+    code: 'PGRST202', status: 403, message: 'private token and internal request data',
+  });
+  assert.deepEqual(diagnostic, {
+    rpc: 'list_case_location_history_with_addresses', code: 'PGRST202',
+  });
+  assert.equal(JSON.stringify(diagnostic).includes('private token'), false);
+  assert.deepEqual(sanitizeLocationRpcError('malicious-name', { status: 401 }), {
+    rpc: 'location_rpc', code: 'HTTP_401',
+  });
+  assert.deepEqual(sanitizeLocationRpcError('list_case_request_locations', {
+    code: 'credential-like-value', status: 500,
+  }), { rpc: 'list_case_request_locations', code: 'HTTP_500' });
 });

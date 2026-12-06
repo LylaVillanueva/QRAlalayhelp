@@ -8,6 +8,7 @@ async function withRpcResponses(
   responses: unknown[],
   run: (
     calls: Array<{ name: string; args: Record<string, unknown> }>,
+    providerCalls: Array<{ url: string; init?: RequestInit }>,
   ) => Promise<void>,
 ) {
   const envNames = [
@@ -19,12 +20,20 @@ async function withRpcResponses(
   const prior = new Map(envNames.map((name) => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const providerCalls: Array<{ url: string; init?: RequestInit }> = [];
   Deno.env.set("SUPABASE_URL", "https://supabase.test");
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-only-service-role");
   Deno.env.set("RATE_LIMIT_PEPPER", "test-only-pepper");
   Deno.env.set("PUBLIC_WEB_ORIGINS", "https://www.qralalay.app");
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const name = String(input).split("/rest/v1/rpc/")[1];
+    const url = String(input);
+    if (url.startsWith("https://photon.komoot.io/reverse")) {
+      providerCalls.push({ url, init });
+      return new Response(JSON.stringify({ features: [{ properties: {
+        street: "[SYNTHETIC] Juan Luna Street", suburb: "[SYNTHETIC] Tondo", city: "[SYNTHETIC] Manila",
+      } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    const name = url.split("/rest/v1/rpc/")[1];
     const args = JSON.parse(String(init?.body)) as Record<string, unknown>;
     calls.push({ name, args });
     const result = responses[calls.length - 1];
@@ -32,7 +41,7 @@ async function withRpcResponses(
     return new Response(JSON.stringify(result), { status: 200 });
   }) as typeof fetch;
   try {
-    await run(calls);
+    await run(calls, providerCalls);
   } finally {
     globalThis.fetch = oldFetch;
     for (const [name, value] of prior) {
@@ -108,6 +117,42 @@ Deno.test("an address is stored only against its matching location capability an
     assert(calls[1].args.p_update_id === "f7700000-0000-4000-8000-000000000081"
       && calls[1].args.p_estimated_address === "[SYNTHETIC] 12 Rizal Street, Tondo, Manila",
     "the estimate is paired to the exact accepted update");
+  });
+});
+
+Deno.test("initial address lookup requires separate consent and sends only rounded coordinates to Photon", async () => {
+  await withRpcResponses([true, [{ latitude: 14.60123456, longitude: 120.97145678 }], true], async (calls, providerCalls) => {
+    const locationToken = "P".repeat(43);
+    const response = await handleLocationShare(request("resolve_initial_address", { locationToken }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.resolved === true && body.data.saved === true,
+      "the geocoder result is returned only after the matching address was saved");
+    assert(calls.some((call) => call.name === "get_public_initial_address_lookup_point")
+      && calls.some((call) => call.name === "record_public_location_address"),
+    "the server checks recorded consent and persists the estimate with the initial point");
+    assert(providerCalls.length === 1, "one opt-in request makes one reverse-geocode request");
+    const providerUrl = new URL(providerCalls[0].url);
+    assert(providerUrl.searchParams.get("lat") === "14.6012"
+      && providerUrl.searchParams.get("lon") === "120.9715",
+    "Photon receives four-decimal rounded coordinates, not the exact GPS fix");
+    assert(providerUrl.searchParams.get("lang") === "en"
+      && !providerCalls[0].url.includes(locationToken)
+      && !String(providerCalls[0].init?.headers).includes(locationToken),
+    "no request capability or personal identifier is sent to Photon");
+    assert(calls.at(-1)?.args.p_update_id === null
+      && calls.at(-1)?.args.p_estimated_address === "[SYNTHETIC] Juan Luna Street, [SYNTHETIC] Tondo, [SYNTHETIC] Manila",
+    "the estimate is saved against the initial point rather than the manually entered landmark");
+  });
+});
+
+Deno.test("address lookup does not call Photon when consent or an eligible initial point is absent", async () => {
+  await withRpcResponses([true, []], async (rpcCalls, lookups) => {
+    const response = await handleLocationShare(request("resolve_initial_address", { locationToken: "N".repeat(43) }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.resolved === false && body.data.saved === false,
+      "the request remains usable when address resolution is unavailable");
+    assert(lookups.length === 0 && !rpcCalls.some((call) => call.name === "record_public_location_address"),
+      "the external service and address write are skipped without a consented eligible point");
   });
 });
 

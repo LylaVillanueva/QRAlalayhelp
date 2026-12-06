@@ -56,3 +56,25 @@ test('translate fills placeholders and falls back to English, then to the key', 
   assert.equal(translate('xx', 'cancel'), translations.en.cancel);
   assert.equal(translate('fil', 'no-such-key'), 'no-such-key');
 });
+
+test('location consent is concise in both languages and external lookup is unchecked by default', () => {
+  const screen = fs.readFileSync(path.join(root, 'screens/shared/BystanderPublicWebScreen.js'), 'utf8');
+  assert.match(screen, /\[addressLookupChoice,\s*setAddressLookupChoice\]\s*=\s*useState\(false\)/);
+  assert.match(screen, /function declineLocationConsent\(\)[\s\S]*?setAddressLookupChoice\(false\)/);
+  assert.match(screen, /oneTimeLocationConsentShort/);
+  assert.match(translations.en.oneTimeLocationConsentShort, /30 minutes/);
+  assert.match(translations.fil.oneTimeLocationConsentShort, /30 minuto/);
+  assert.ok(translations.en.oneTimeLocationConsentShort.length <= 200);
+  assert.ok(translations.fil.oneTimeLocationConsentShort.length <= 200);
+  assert.match(screen, /\[historyChoice,\s*setHistoryChoice\]\s*=\s*useState\(false\)/);
+  assert.match(screen, /historyDetailsExpanded/);
+  assert.match(screen, /historyRetentionDetails/);
+  assert.match(translations.en.historyRetentionDetails, /assigned responder/);
+  assert.match(translations.en.historyRetentionDetails, /withdraw this consent/);
+  assert.match(translations.fil.historyRetentionDetails, /nakatalagang responder/);
+  assert.match(translations.fil.historyRetentionDetails, /bawiin ang pahintulot/);
+  assert.match(translations.en.locationPrivacyDetails, /not a confirmed resident location/);
+  assert.match(translations.fil.locationPrivacyDetails, /hindi kumpirmadong lokasyon ng residente/);
+  assert.match(translations.en.addressLookupPrivacyDetails, /Photon/);
+  assert.match(translations.fil.addressLookupPrivacyDetails, /Photon/);
+});
