@@ -4,11 +4,6 @@ const qrToken = process.env.QRA_TEST_QR_TOKEN;
 
 test('real browser request, status, live consent, stop and independent cancellation', async ({ page, context, request }) => {
   expect(qrToken, 'the isolated database fixture must provide a QR token').toMatch(/^[A-Za-z0-9_-]{32,64}$/);
-  page.on('console', (message) => {
-    if (message.type() === 'info' && message.text().startsWith('Cancellation flow failed')) {
-      console.log(message.text());
-    }
-  });
   await context.grantPermissions(['geolocation']);
   await page.addInitScript(() => {
     let capturedAt = Date.now();
@@ -154,12 +149,6 @@ test('real browser request, status, live consent, stop and independent cancellat
 
   await page.unroute('**/functions/v1/public-assistance-status');
   await page.reload();
-  const afterReload = {
-    requestPageVisible: await page.getByRole('heading', { name: 'Request received' }).count() > 0,
-    formVisible: await page.getByRole('heading', { name: 'Request assistance' }).count() > 0,
-    alerts: await page.getByRole('alert').allTextContents(),
-  };
-  console.log(`After-reload state: ${JSON.stringify(afterReload)}`);
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
   expect(startCalls).toBe(0);
@@ -189,17 +178,6 @@ test('real browser request, status, live consent, stop and independent cancellat
   const cancelResponse = await cancelResponsePromise;
   expect(cancelResponse.status()).toBe(200);
   expect((await cancelResponse.json())?.data?.cancelled).toBe(true);
-  const postCancellationState = {
-    requestPageVisible: await page.getByRole('heading', { name: 'Request received' }).count() > 0,
-    formVisible: await page.getByRole('heading', { name: 'Request assistance' }).count() > 0,
-    alerts: await page.getByRole('alert').allTextContents(),
-    hasHistoryConsent: await page.evaluate(() => Object.keys(localStorage).some((key) => {
-      if (!key.startsWith('qralalay.public-request.')) return false;
-      try { return Boolean(JSON.parse(localStorage.getItem(key) || 'null')?.historyPolicyVersion); }
-      catch { return false; }
-    })),
-  };
-  console.log(`Post-cancellation state: ${JSON.stringify(postCancellationState)}`);
   await expect(page.getByText('Your previous request was cancelled. You can send a new one if needed.', { exact: true })).toBeVisible();
 
   const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL;
