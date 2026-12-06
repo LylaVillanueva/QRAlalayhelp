@@ -99,7 +99,7 @@ select is((select history_retention_consented
   from public.create_public_assistance_request_with_consent(
     repeat('a',64),'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),repeat('1',64),
     '[SYNTHETIC] Initial assistance request',14.6101,120.9801,8,'[SYNTHETIC] North entrance',clock_timestamp(),
-    '[SYNTHETIC] Initial estimated address')),
+    null)),
   true,'initial history can be retained without starting live sharing');
 select is((public.record_public_location_consent_decision(repeat('a',64),
     'f6600000-0000-4000-8000-000000000051',repeat('b',64),repeat('c',64),
@@ -107,6 +107,9 @@ select is((public.record_public_location_consent_decision(repeat('a',64),
   true,'a consent decision that reaches the server after request creation is still recorded');
 reset role;
 
+select is((select initial_estimated_address from qralalay.case_location_shares
+    where idempotency_key='f6600000-0000-4000-8000-000000000051'),null,
+  'the fictional request sends no pre-resolved address before the private geocoder runs');
 set local role service_role;
 select is((select count(*)::integer from public.get_public_initial_address_lookup_point(repeat('c',64))),1,
   'an opted-in requester exposes one eligible initial point to the private address service');
