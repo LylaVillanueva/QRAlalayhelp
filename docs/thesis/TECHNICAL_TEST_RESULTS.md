@@ -6,10 +6,10 @@
 
 | Target | Result | Evidence / limit |
 |---|---:|---|
-| Isolated PostgreSQL migration application | 36 migrations applied | GitHub Actions run #123; fresh isolated Supabase stack, not Project A/B |
-| Database assertions | 671 passed | 19 database suites in run #123 |
-| Edge Function tests | 36 passed | Run #123; local Deno suite also passed 36/36 |
-| Browser integration | 1 passed | Run #123 against isolated Supabase; synthetic response, not physical-device testing or a Photon request |
+| Isolated PostgreSQL migration application | 36 migrations applied | GitHub Actions run #126; fresh isolated Supabase stack, not Project A/B |
+| Database assertions | 671 passed | 19 database suites in run #126 |
+| Edge Function tests | 36 passed | Run #126; local Deno suite also passed 36/36 |
+| Browser integration | 1 passed | Run #126 against isolated Supabase; synthetic response, not physical-device testing or a Photon request |
 | Mobile unit/integration tests | 212/212 passed | Local `QRAlalay-Mobile` suite after location presentation/privacy regressions were added |
 | Website tests | 56/56 passed | Local `QRAlalay-Web` suite after status-state and coordinate-fallback regressions were added |
 | Website build | Passed | Vite production build with `VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED=false`; current local UI source |
@@ -23,12 +23,12 @@
 | Production location-share function | v11; `verify_jwt=false` | Supabase function listing explicitly targeted Project B |
 | Photon production gate | Disabled | Secret absent; server default is off; Vercel build flag explicitly false |
 | Production website reachability | HTTP 200 | `www.qralalay.app`; Vercel `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` READY |
-| Production website bundle | Verified | Contains Project B, not Project A; current consent/disabled state and resolver contract. Vercel metadata has no Git SHA; source commit used was `e42011c`. |
+| Production website bundle | Verified | Contains Project B, not Project A; disabled-lookup state and resolver contract from the deployed `e42011c` release. It does not contain the current feature-branch location UI changes. Vercel metadata has no Git SHA. |
 | Protected database backup | Archive/checksum valid | Private 2026-12-06 custom-format dump; `pg_restore --list` parsed 950 entries. No restore rehearsal or fresh Storage object snapshot was done. |
 
 ## Location history test coverage
 
-The isolated location suite executes the address-history RPC under a fictional authorized database principal, verifies permission denials, verifies stored address/coordinate pairing, checks an available-history status, checks a closed case, and checks declined/disabled/deleted/expired state behavior. The test suite does not establish that a signed-in production mobile session can successfully retrieve a production case.
+The isolated location suite executes the address-history RPC under a fictional authorized database principal, verifies permission denials, verifies stored address/coordinate pairing, checks an available-history status, checks a closed case, and checks declined/disabled/deleted/expired state behavior. Run #126 also completed the browser request/status/live-consent/stop/cancel path against isolated Supabase. These tests do not establish that a signed-in production mobile session can retrieve a production case.
 
 Production privilege evidence on 2026-12-06:
 

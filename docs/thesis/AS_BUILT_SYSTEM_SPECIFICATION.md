@@ -1,7 +1,7 @@
 # QRAlalay As-Built System Specification
 
 **Evidence snapshot:** 6 December 2026
-**Source branch/commit:** `backend/location-consent-retention-20261205` / `e42011c5f7b05caf951c55b1f77f832d7bc2ab01`
+**Implementation source branch/commit:** `backend/location-consent-retention-20261205` / `b279f176f795ddff58137f50a9d2f4fdf2f84387`
 **Repository:** `LylaVillanueva/QRAlalayhelp`
 **Classification:** Undergraduate capstone system prototype
 
@@ -21,11 +21,11 @@ QRAlalay is a community assistance and resident reunification capstone system pr
 
 ## Branch and deployment reconciliation
 
-The source branch is aligned with its remote branch at the source commit above. It descends from release-candidate commit `fd0d85223cf5f5f8ff19b4e6c554a0ad7b6deb2b`; the draft pull request remains unmerged.
+The implementation commit above is pushed to the same-named remote branch. It descends from release-candidate commit `fd0d85223cf5f5f8ff19b4e6c554a0ad7b6deb2b`; the draft pull request remains unmerged. The Vercel production deployment remains the earlier release: Vercel metadata has no Git SHA, and its verified build source was `e42011c`.
 
 Project B (`jmzpqfgbjigbxkuofaae`) has 36 applied migrations through `20261206120000_optional_external_address_lookup.sql`; the production ledger was read back after deployment. The migration dry run contained only this migration, and no seeds or roles were applied.
 
-Production Edge Functions are active. Relevant versions are `submit-assistance-request` v5 (JWT verification disabled; capability protected), `location-share` v11 (JWT verification disabled; capability protected), `public-assistance-status` v5 (JWT verification disabled), `cancel-assistance-request` v5 (JWT verification disabled), `issue-qr-card` v4 (JWT verification enabled), and `export-qr-card` v2 (JWT verification enabled). Vercel deployment `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` is READY and aliases `www.qralalay.app`, which returned HTTP 200. The served bundle contains Project B, not Project A, and the current English/Filipino consent copy, disabled-lookup state, and resolver contract. Vercel metadata does not expose a Git SHA; the CLI deployment was built from source commit `e42011c`.
+Production Edge Functions are active. Relevant versions are `submit-assistance-request` v5 (JWT verification disabled; capability protected), `location-share` v11 (JWT verification disabled; capability protected), `public-assistance-status` v5 (JWT verification disabled), `cancel-assistance-request` v5 (JWT verification disabled), `issue-qr-card` v4 (JWT verification enabled), and `export-qr-card` v2 (JWT verification enabled). Vercel deployment `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` is READY and aliases `www.qralalay.app`, which returned HTTP 200. The served bundle contains Project B, not Project A, and the disabled-lookup state and resolver contract from the deployed `e42011c` release. It does not contain the current location UI changes in this source branch. Vercel metadata does not expose a Git SHA; the CLI deployment was built from source commit `e42011c`.
 
 ## Location history finding
 
@@ -48,12 +48,12 @@ Migration `20261206120000_optional_external_address_lookup.sql` is deployed. Its
 | 36 Project B migrations are applied | Deployed and read-only ledger verified on 2026-12-06 |
 | Location-history RPC definitions and grants are deployed | Deployed and read-only verified on 2026-12-06 |
 | Consent-gated history/status behavior | Automatically verified in isolated CI fixtures |
-| GitHub Actions isolated run | Run #123: 36 migrations, 671 database assertions, 36 Edge Function tests, one browser integration; all passed |
+| GitHub Actions isolated run | Run #126 on `b279f17`: 36 migrations, 671 database assertions, 36 Edge Function tests, one browser integration; all passed. Run #125 failed only because an exact-text browser locator targeted text within a combined details row; #126 uses a substring locator and passed. |
 | Current Mobile suite | 212/212 tests passed locally; development branch UI changes are not physically accepted |
 | Current Website suite/build | 56/56 tests passed; local production build passed with address lookup disabled |
 | Current Edge Function suite | 36/36 tests passed locally; no function or migration source changed |
 | Website production | Vercel `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` READY; custom domain and served bundle verified |
-| Physical-device acceptance | Not run; location UX changes still need to be integrated and tested in an accepted mobile build |
+| Physical-device acceptance | Not run; location UX changes need testing in an accepted mobile build |
 | Real Photon request | Not run; feature remains disabled pending service/privacy approval |
 | Push and email delivery | Not verified by an actual device/delivery receipt here |
 
