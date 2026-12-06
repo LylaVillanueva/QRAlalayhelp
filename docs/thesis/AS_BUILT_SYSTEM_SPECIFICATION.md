@@ -31,7 +31,7 @@ Production Edge Functions are active. Relevant versions are `submit-assistance-r
 
 Production contains `public.list_case_location_history(uuid)`, `public.list_case_location_history_with_addresses(uuid)`, and `public.list_case_location_history_status(uuid)`. Each is executable by `authenticated`, not `anon` or `service_role`. The address RPC delegates to the established audited history path; the status RPC checks the current profile, role, barangay, and case access. The deployed versions are backed by migrations `20261205160000` and `20261205170000`.
 
-The former missing-address-RPC deployment mismatch is corrected. Anonymous invocation was denied, consistent with the grants. Isolated fictional database tests exercise both history RPCs, allowed and denied roles, closed cases, and status classifications. The mobile card preserves eligible current points and displays an unavailable state with only an allowlisted RPC name and sanitized error code/status. **The previously reported authenticated mobile failure was not reproduced in this deployment session:** there was no authorized signed-in production session or physical-device log. The exact current device behavior remains an acceptance check; do not infer a schema-cache cause without a captured sanitized response. See [Known Limitations](KNOWN_LIMITATIONS.md) and [Technical Test Results](TECHNICAL_TEST_RESULTS.md).
+The former missing-address-RPC deployment mismatch is corrected. Anonymous invocation was denied, consistent with the grants. Isolated fictional database tests exercise both history RPCs, allowed and denied roles, closed cases, and status classifications. The current development implementation merges eligible current points separately from history, renders concise selected-requester details, and defers audited history reads until the authorized viewer opens the history disclosure. Failures show friendly states and sanitized codes without raw responses. **The previously reported authenticated mobile failure was not reproduced against a signed-in production session or physical-device log:** do not infer a schema-cache cause without a captured sanitized response. These interface corrections are source-only and not yet deployed or physically accepted. See [Known Limitations](KNOWN_LIMITATIONS.md) and [Technical Test Results](TECHNICAL_TEST_RESULTS.md).
 
 ## Location retention state
 
@@ -49,10 +49,11 @@ Migration `20261206120000_optional_external_address_lookup.sql` is deployed. Its
 | Location-history RPC definitions and grants are deployed | Deployed and read-only verified on 2026-12-06 |
 | Consent-gated history/status behavior | Automatically verified in isolated CI fixtures |
 | GitHub Actions isolated run | Run #123: 36 migrations, 671 database assertions, 36 Edge Function tests, one browser integration; all passed |
-| Mobile suite | 205/205 tests passed locally |
-| Website suite/build | 54/54 tests passed; production build passed with address lookup disabled |
+| Current Mobile suite | 212/212 tests passed locally; development branch UI changes are not physically accepted |
+| Current Website suite/build | 56/56 tests passed; local production build passed with address lookup disabled |
+| Current Edge Function suite | 36/36 tests passed locally; no function or migration source changed |
 | Website production | Vercel `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` READY; custom domain and served bundle verified |
-| Physical-device acceptance | Not run in this verification |
+| Physical-device acceptance | Not run; location UX changes still need to be integrated and tested in an accepted mobile build |
 | Real Photon request | Not run; feature remains disabled pending service/privacy approval |
 | Push and email delivery | Not verified by an actual device/delivery receipt here |
 

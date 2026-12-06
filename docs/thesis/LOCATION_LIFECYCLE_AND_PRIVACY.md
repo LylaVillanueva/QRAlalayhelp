@@ -28,6 +28,16 @@ The two data classes have different lifecycle and retention rules. A stopped liv
 - The mobile card renders server-returned initial/update/latest rows, accuracy, device/server timestamps, and state. If no saved estimate exists, it falls back to coordinates; it does not require new geocoding for historical details.
 - Map markers are separate points, not a movement path, and are labeled as requester/bystander reports rather than confirmed resident positions.
 
+## Location screens and current implementation correction
+
+- The public submission flow puts one-time GPS before the optional landmark. Coordinates remain visible as a fallback; the landmark is separate. A location submission succeeds without geocoding.
+- After submission, a status refresh can confirm only `initialLocationSubmitted` and `initialLocationRetained`; it does not return the point or address. Mobile and web now preserve locally captured details only while that status confirms the temporary point is still available, and clear the local copy when it is not. Server rejection is never shown as a saved location.
+- The authenticated case card keeps the selected requester’s estimated address (or coordinate fallback), separate landmark, state, time, accuracy, map and directions in the primary view. Initial/latest points and the lifecycle timeline are disclosed under Location history. It does not infer an initial point from a latest point or combine requesters.
+- Current requester locations are read and refreshed separately from historical evidence. An empty history response or disabled retention state does not suppress a valid point returned by the authorized current-location RPC. History/status RPC reads occur when an authorized viewer opens the disclosure and on explicit refresh/reopen, not on every live-location poll.
+- The timeline uses only allowlisted withdrawal/closure/reopen event types and timestamps from the existing case-authorized history RPC. It discards actor IDs, reasons, and unrelated events. Expiry appears only when the server returns an actual policy version and expiry timestamp.
+- RPC failures remain distinct from no-location, declined, expired, deleted, or policy-disabled states. User-facing text is concise; any attached error code is sanitized. Raw server messages and capability values are not displayed.
+- These UI corrections are implemented on the development branch and are not yet part of the production website deployment or a newly accepted mobile build.
+
 ## Termination and deletion
 
 Stop, request withdrawal, case closure, expiry, safety stop, or history-consent withdrawal ends the applicable collection session. Only the affected requester session is terminated on partial cancellation; other eligible requesters remain. On final requester cancellation, the approved cancellation RPC applies current case logic.
@@ -53,7 +63,7 @@ The proposed 90 days remains unapproved. Do not configure it until the controlle
 - Both deny `anon` and `service_role`; the RPC body checks active profile, role, same barangay, and case access.
 - The new `record_public_location_consent_decision(...)` and `get_public_initial_address_lookup_point(text)` RPCs from migration `20261206120000` are executable only by `service_role`; production SQL confirmed execution is denied to `anon` and `authenticated`.
 - Supported semantic states include history available, temporary location available, no location submitted, retention declined, retention withdrawn, evidence deleted, retention expired, retention disabled, and unclassified/unknown.
-- RPC/network/authorization failure is an API failure, not proof of declined consent or missing history. The mobile screen keeps any current eligible point and shows the unavailable state with allowlisted RPC name plus sanitized code/status; it excludes raw response details. Authenticated device reproduction remains required.
+- RPC/network/authorization failure is an API failure, not proof of declined consent or missing history. The current mobile implementation keeps eligible current points separate from the history error, distinguishes unauthorized from retrieval failure, and shows only a sanitized code/status; it excludes raw response details. Authenticated device reproduction remains required.
 
 ## Verification boundary
 

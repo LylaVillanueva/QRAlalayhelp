@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  groupRequesterHistory, markerKind, normalizeHistoryRow, sanitizeLocationRpcError, sortHistory,
+  groupRequesterHistory, markerKind, normalizeCaseLocationEvents, normalizeHistoryRow, sanitizeLocationRpcError, sortHistory,
 } = require('../utils/locationHistory');
 
 const row = (extra) => ({
@@ -197,4 +197,19 @@ test('RPC failure diagnostics expose only allowlisted function names and sanitiz
   assert.deepEqual(sanitizeLocationRpcError('list_case_request_locations', {
     code: 'credential-like-value', status: 500,
   }), { rpc: 'list_case_request_locations', code: 'HTTP_500' });
+});
+
+test('location history includes only real withdrawal and case lifecycle events without reasons or actor IDs', () => {
+  const events = normalizeCaseLocationEvents([
+    { event_id: 'closed', event_type: 'case_closed', created_at: '2026-12-06T03:20:00Z', reason: 'private reason', actor_id: 'private-user' },
+    { event_id: 'withdrawn', event_type: 'public_requester_withdrew', created_at: '2026-12-06T03:10:00Z' },
+    { event_id: 'all-withdrew', event_type: 'public_requesters_cancelled', created_at: '2026-12-06T03:15:00Z' },
+    { event_id: 'ignored', event_type: 'guardian_contact_attempt_recorded', created_at: '2026-12-06T03:15:00Z' },
+    { event_id: 'bad-time', event_type: 'case_reopened', created_at: 'not-a-date' },
+  ]);
+  assert.deepEqual(events, [
+    { id: 'withdrawn', kind: 'request_withdrawn', createdAt: '2026-12-06T03:10:00Z' },
+    { id: 'all-withdrew', kind: 'all_requests_withdrawn', createdAt: '2026-12-06T03:15:00Z' },
+    { id: 'closed', kind: 'case_closed', createdAt: '2026-12-06T03:20:00Z' },
+  ]);
 });

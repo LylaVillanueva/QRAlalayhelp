@@ -22,4 +22,20 @@ function buildLocationSummary(point) {
   };
 }
 
-module.exports = { buildLocationSummary };
+function mergeInitialLocationStatus(current, status) {
+  if (typeof status?.initialLocationSubmitted !== 'boolean') return current;
+  if (!status.initialLocationSubmitted) return { shared: false, retained: false };
+  // The public status contract reports whether the temporary point is still
+  // available. Do not keep rendering a local copy after the server says it
+  // expired, was deleted, or the request ended. Historical evidence is read
+  // through the authorized case-history RPC on the staff application.
+  if (status.initialLocationRetained !== true) return { shared: true, retained: false, pending: false };
+  return {
+    ...(current || {}),
+    shared: true,
+    retained: status.initialLocationRetained === true,
+    pending: false,
+  };
+}
+
+module.exports = { buildLocationSummary, mergeInitialLocationStatus };

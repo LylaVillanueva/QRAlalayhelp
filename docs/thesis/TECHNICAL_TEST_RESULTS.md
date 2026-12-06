@@ -10,9 +10,11 @@
 | Database assertions | 671 passed | 19 database suites in run #123 |
 | Edge Function tests | 36 passed | Run #123; local Deno suite also passed 36/36 |
 | Browser integration | 1 passed | Run #123 against isolated Supabase; synthetic response, not physical-device testing or a Photon request |
-| Mobile unit/integration tests | 205/205 passed | Local `QRAlalay-Mobile` test command |
-| Website tests | 54/54 passed | Local `QRAlalay-Web` test command |
-| Website build | Passed | Vite production build with `VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED=false` |
+| Mobile unit/integration tests | 212/212 passed | Local `QRAlalay-Mobile` suite after location presentation/privacy regressions were added |
+| Website tests | 56/56 passed | Local `QRAlalay-Web` suite after status-state and coordinate-fallback regressions were added |
+| Website build | Passed | Vite production build with `VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED=false`; current local UI source |
+| Edge Function tests | 36/36 passed | Local `deno test --allow-env` over all Supabase Edge `*.test.ts` files; no function source changed |
+| Mobile/Web JSX syntax | Passed | Babel parser on changed JSX modules; this does not replace a device build or acceptance test |
 | Expo Doctor | 21/21 recorded passed | Recorded in 2026-12-05 release document; not re-run in this final check |
 | Production migration ledger | 36 applied through `20261206120000` | Read-only pooler query explicitly targeted Project B after deployment |
 | Production history RPC grants | Authenticated only | Read-only SQL: all three history RPCs deny anon and service_role |
@@ -40,7 +42,7 @@ Production privilege evidence on 2026-12-06:
 
 The previously missing `list_case_location_history_with_addresses(uuid)` function was added by `20261205160000` and is present in production. The status RPC was added by `20261205170000` and is present. Anonymous requests are denied, as intended. Both failures and denials cannot be reproduced as the reported authenticated app error without an authorized session, a fictional case, and sanitized response code/message.
 
-Current mobile behavior uses `Promise.allSettled` for current, history, and status reads. It preserves current locations when history fails and displays an unavailable state plus allowlisted RPC name and sanitized SQL/PostgREST code or HTTP status. Raw error messages, bodies, credentials, and location data are not displayed. The production authenticated runtime was not exercised here, so no current phone failure was diagnosed.
+The deployed production mobile behavior was not reproduced in an authenticated phone session. The current development implementation reads live/current points separately, merges them with returned history by requester and point IDs, and does not let an empty history result or disabled history policy hide an eligible current point. Historical reads are deferred until the authorized viewer opens Location history. Current/history/status errors show distinct states with sanitized codes only; raw responses, credentials, and coordinates are not included in error messages. The web/mobile public status refresh also preserves captured coordinates/address only while the server confirms temporary availability, and clears them on server rejection or unavailability.
 
 ## Address lookup release check
 
@@ -48,7 +50,7 @@ Migration `20261206120000_optional_external_address_lookup.sql` is deployed. `lo
 
 ## Physical-device execution record
 
-No phone test was run in this session. All items in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) remain **Not run** until a tester records device/build/date, result, and evidence.
+No phone test was run in this session. All items in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) remain **Not run** until a tester records device/build/date, result, and evidence. The current UI changes are not a claim of physical-device success.
 
 ## Reproduction commands
 

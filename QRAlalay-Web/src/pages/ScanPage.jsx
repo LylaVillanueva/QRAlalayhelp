@@ -4,6 +4,7 @@ import { getCurrentPosition, watchCurrentPosition } from '../services/geolocatio
 import { createLiveLocation } from '../services/liveLocation';
 import { friendlyRequestError } from '../services/requestErrors';
 import { canResolveInitialLocationAddress } from '../services/locationAddressEligibility.js';
+import { formatLocationCoordinates, mergeInitialLocationStatus } from '../services/locationPresentation.js';
 import { useI18n } from '../i18n.jsx';
 import PageLayout from '../components/PageLayout.jsx';
 import CallActions from '../components/CallActions.jsx';
@@ -193,10 +194,7 @@ export default function ScanPage({ token }) {
         setResult({ ...recovered, cancellableUntil: latest.cancellableUntil });
         setStatus({ ...latest, checkedAt: new Date() });
         if (typeof latest.initialLocationSubmitted === 'boolean') {
-          setInitial({
-            shared: latest.initialLocationSubmitted,
-            retained: latest.initialLocationRetained === true,
-          });
+          setInitial((current) => mergeInitialLocationStatus(current, latest));
         }
         // A session that is still sharing is shown as paused, never resumed.
         const locationStatus = saved.locationToken
@@ -236,10 +234,7 @@ export default function ScanPage({ token }) {
       const latest = await api.getRequestStatus(requestToken);
       setStatus({ ...latest, checkedAt: new Date() });
       if (typeof latest.initialLocationSubmitted === 'boolean') {
-        setInitial({
-          shared: latest.initialLocationSubmitted,
-          retained: latest.initialLocationRetained === true,
-        });
+        setInitial((current) => mergeInitialLocationStatus(current, latest));
       }
       setResult((current) => (current ? { ...current, cancellableUntil: latest.cancellableUntil } : current));
       if (latest?.cancelled || latest?.status === 'closed') {
@@ -342,11 +337,12 @@ export default function ScanPage({ token }) {
       const locationConfirmed = typeof sent.initialLocationSubmitted === 'boolean';
       setInitial(sent.recovered ? null : position
         ? locationConfirmed
-          ? { shared: sent.initialLocationSubmitted, retained: sent.initialLocationRetained === true,
+          ? mergeInitialLocationStatus({ shared: sent.initialLocationSubmitted, retained: sent.initialLocationRetained === true,
+            latitude: position.latitude, longitude: position.longitude,
             accuracy: accuracy ?? null, capturedAt: position.capturedAt,
-            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented' }
+            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented' }, sent)
           : { pending: true, accuracy: accuracy ?? null, capturedAt: position.capturedAt }
-        : { shared: false, retained: false });
+        : locationConfirmed ? mergeInitialLocationStatus(null, sent) : { shared: false, retained: false });
       if (position && capture.addressLookupConsented && sent.initialLocationSubmitted === false) {
         setCapture((current) => current.captureId === capture.captureId
           ? { ...current, addressStatus: 'not-saved' } : current);
@@ -666,6 +662,7 @@ export default function ScanPage({ token }) {
 
         {!terminalRequest && <LocationPanel
           initial={initial}
+          landmark={landmark}
           live={live}
           retainedLastPoint={retainedLastPoint}
           onStart={openStartDialog}
@@ -727,12 +724,6 @@ export default function ScanPage({ token }) {
       <form className="request-form" onSubmit={submit} noValidate>
         <section className="card card--tight" aria-labelledby="where-heading">
           <h2 id="where-heading" className="card-title">{t('whereTitle')}</h2>
-          <div className="field">
-            <label htmlFor="landmark" className="field-label field-label--small">{t('landmarkLabel')}</label>
-            <input id="landmark" className="input" value={landmark} maxLength={LANDMARK_LIMIT} autoComplete="off"
-              placeholder={t('landmarkPlaceholder')} onChange={(event) => setLandmark(event.target.value)} />
-          </div>
-
           <div aria-live="polite">
             {capture.status === 'captured' ? (
               <div className="captured" role="status">
@@ -755,6 +746,9 @@ export default function ScanPage({ token }) {
                         : 'addressLookupAfterSubmission')}</span>
                   )}
                   {!capture.addressLookupConsented && <span className="captured__meta">{t('addressLookupNotChosen')}</span>}
+                  {!capture.resolvedAddress && <span className="captured__meta">{t('coordinatesFallback', {
+                    coords: formatLocationCoordinates(capture.position.latitude, capture.position.longitude),
+                  })}</span>}
                 </span>
                 <button type="button" className="captured__remove" onClick={() => { captureSequence.current += 1; setCapture({ status: 'idle' }); }} aria-label={t('removeLocationLabel')}>
                   {t('removeLocation')}
@@ -768,6 +762,11 @@ export default function ScanPage({ token }) {
             )}
           </div>
           <p className="helper-text helper-text--small">{t('oneTimeNote')} {t('oneTimeRetention')}</p>
+          <div className="field">
+            <label htmlFor="landmark" className="field-label field-label--small">{t('landmarkLabel')} <span className="field-optional">{t('optional')}</span></label>
+            <input id="landmark" className="input" value={landmark} maxLength={LANDMARK_LIMIT} autoComplete="off"
+              placeholder={t('landmarkPlaceholder')} onChange={(event) => setLandmark(event.target.value)} />
+          </div>
           {locationPolicy?.enabled && (
             <>
               <label className="dialog__choice location-history-choice">

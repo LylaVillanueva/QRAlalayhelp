@@ -211,6 +211,20 @@ test('location history status maps only requester states from the scoped RPC', a
   assert.deepEqual(mock.calls, [{ rpc: 'list_case_location_history_status', args: { p_case_id: 'case-1' } }]);
 });
 
+test('case timeline adapter exposes lifecycle type and time only, not actor or reason', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    return { data: [{ event_id: 'event-1', event_type: 'case_closed', created_at: '2026-12-06T03:20:00Z',
+      actor_id: 'private-actor', reason: 'private closure details' }], error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.getCaseHistory('case-1'), [
+    { event_id: 'event-1', event_type: 'case_closed', created_at: '2026-12-06T03:20:00Z' },
+  ]);
+  assert.deepEqual(mock.calls, [{ rpc: 'get_case_history', args: { p_case_id: 'case-1' } }]);
+});
+
 test('resident QR profile resolution sends only the QR token to the JWT-protected resolver', async () => {
   const mock = exportFixture(200, { residentId: 'resident-1' });
   const { supabaseApi } = await loadSupabaseApi(mock);

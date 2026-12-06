@@ -20,7 +20,7 @@ Record each result as Pass, Fail, Blocked, or Not run. A result is not Pass with
 | PHT-12 | Scan QR then abandon; confirm no assistance request, GPS capture, live watcher, or escalation occurs. | Not run | |
 | PHT-13 | Submit assistance without GPS; confirm durable confirmation and public ownership status. | Not run | |
 | PHT-14 | Submit with one-time GPS declined; confirm request succeeds and no coordinates are submitted. | Not run | |
-| PHT-15 | Submit with one-time GPS allowed; verify the initial fix and one-time consent are recorded for that requester. Verify an estimated address only if a separately approved provider is enabled; production Photon lookup is currently off. | Not run | |
+| PHT-15 | Submit with one-time GPS allowed and no live sharing; verify server acceptance, then confirm the authorized active case shows the unexpired initial point even while historical retention is disabled. Verify estimate only if a separately approved provider is enabled; production Photon lookup is off. | Not run | |
 | PHT-16 | Retry a submission after a simulated timeout; confirm idempotent result and no duplicate requester session. | Not run | |
 | PHT-17 | Three fictional bystanders submit for the same resident from distinct simulated locations; each receives an independent ownership capability. | Not run | |
 | PHT-18 | Verify scanning/additional requester alone does not escalate urgency; official escalation requires recorded reason/oversight. | Not run | |
@@ -36,8 +36,8 @@ Record each result as Pass, Fail, Blocked, or Not run. A result is not Pass with
 | PHT-28 | Verified guardian records a safety observation with basis; pending/unlinked guardian is denied. | Not run | |
 | PHT-29 | Responder submits assistance report; verify non-assigned responder cannot submit or read it. | Not run | |
 | PHT-30 | Official reviews report and closes with reason/outcome; responder/guardian cannot close. | Not run | |
-| PHT-31 | Reopen assistance history; verify authorized case events and outcomes, including closed/withdrawn cases. | Not run | |
-| PHT-32 | For a fictional case, load history and status RPC results in signed-in app; record sanitized HTTP/PostgREST error category if either call fails. | Not run | |
+| PHT-31 | Reopen assistance history; verify authorized case events and outcomes, including closed/withdrawn cases. Confirm that history shows only server-returned points/events and no fabricated initial point. | Not run | |
+| PHT-32 | For a fictional case, open Location history in the signed-in app; verify lazy retrieval, initial/latest records, saved address or coordinate fallback, real expiry only when returned, and sanitized error code if a read fails. | Not run | |
 | PHT-33 | Verify status text distinguishes no location, declined, withdrawn, deleted, expired, disabled, available, and API failure. | Not run | |
 | PHT-34 | Receive an actual push on authorized test device; verify no sensitive content on lock screen beyond approved minimal text. | Not run | |
 | PHT-35 | Open Activity Log; verify role scope and no raw credentials/private coordinates in ordinary rows. | Not run | |

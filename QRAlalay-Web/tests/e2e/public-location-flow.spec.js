@@ -108,6 +108,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   await gpsConsentDialog.getByRole('checkbox', { name: 'Also find an approximate street address (optional).' }).check();
   await gpsConsentDialog.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(page.getByText('Location captured', { exact: true })).toBeVisible();
+  await page.getByLabel(/Address or landmark/).fill('[SYNTHETIC] Near the barangay hall');
   const submitResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith('/functions/v1/submit-assistance-request'));
   await page.getByRole('button', { name: 'Request assistance', exact: true }).click();
@@ -119,6 +120,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
   await expect(page.getByText('[SYNTHETIC] Juan Luna Street, Tondo, Manila')).toBeVisible();
+  await expect(page.getByText('Reported landmark: [SYNTHETIC] Near the barangay hall', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   expect(addressLookupCalls).toBe(1);
   expect(consentDecisions.map((decision) => decision.type)).toEqual(['one_time_gps', 'external_address_lookup']);
@@ -145,7 +147,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   await expect.poll(() => publicStatus?.initialLocationSubmitted).toBe(true);
   expect(publicStatus?.initialLocationRetained).toBe(true);
   expect(Object.keys(publicStatus ?? {}).some((key) => /latitude|longitude|coordinate|token/i.test(key))).toBe(false);
-  await expect(page.getByText('The initial location is still retained temporarily.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The initial point is available temporarily while the request is active.', { exact: true })).toBeVisible();
 
   await page.unroute('**/functions/v1/public-assistance-status');
   await page.reload();

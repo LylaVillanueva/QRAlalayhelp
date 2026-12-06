@@ -768,6 +768,17 @@ export const supabaseApi = {
     }));
   },
 
+  // Case lifecycle events are fetched only when an authorized viewer opens
+  // location history. The database applies the same case authorization as
+  // get_case_history; the UI uses event type/time only, never reason or actor ID.
+  async getCaseHistory(caseId) {
+    return rows(await rpc('get_case_history', { p_case_id: caseId })).map((event) => ({
+      event_id: event.event_id,
+      event_type: event.event_type,
+      created_at: event.created_at,
+    }));
+  },
+
   async listAuditLogs() {
     return rows(await rpc('list_my_audit_history', { p_limit: 100 }));
   },

@@ -59,10 +59,12 @@ test('case card reads the location history RPC and keeps requesters separate', (
   assert.match(card, /api\.listCaseLocationHistory\(alert\.id\)/);
   assert.match(card, /api\.listCaseLocationHistoryStatus\(alert\.id\)/);
   assert.match(card, /historyStatusLabel/);
-  assert.doesNotMatch(card, /if \(current\.status === 'rejected'\) throw/);
-  assert.match(card, /current\.status === 'fulfilled' && Array\.isArray\(current\.value\)/);
+  assert.match(card, /detailsOpen \? t\('locStatusHistoryUnclear'\) : t\('locOpenHistoryToCheck'\)/);
   assert.match(card, /groupRequesterHistory/);
   assert.match(card, /accessibilityRole="tablist"/);
+  assert.match(card, /sanitizeLocationRpcError\(.*history\.reason/);
+  assert.match(card, /locHistoryNotAuthorized/);
+  assert.match(card, /locHistoryUnavailable/);
   // Points are separate markers; no line or shape layers join them.
   assert.doesNotMatch(card, /LineLayer|ShapeSource|Polyline/);
 });
@@ -70,10 +72,10 @@ test('case card reads the location history RPC and keeps requesters separate', (
 test('case card merges current points even after an empty successful history response and shows sanitized RPC codes', () => {
   assert.match(card, /groupRequesterHistory\(requesterRows, historyRows\)/);
   assert.doesNotMatch(card, /const evidence = historyUnavailable/);
-  assert.match(card, /sanitizeLocationRpcError\('list_case_request_locations'/);
-  assert.match(card, /sanitizeLocationRpcError\('list_case_location_history_with_addresses'/);
-  assert.match(card, /sanitizeLocationRpcError\('list_case_location_history_status'/);
-  assert.match(card, /locRpcFailure/);
+  assert.match(card, /allowRequesterLocations \? 'list_case_request_locations'/);
+  assert.match(card, /sanitizeLocationRpcError\(rpcName, error\)/);
+  assert.match(card, /historyErrorCode/);
+  assert.match(card, /refreshErrorCode \? ` \(\$\{refreshErrorCode\}\)` : ''/);
   assert.doesNotMatch(card, /history\.reason\.message|current\.reason\.message|historyStatus\.reason\.message/);
 });
 
@@ -83,8 +85,9 @@ test('case card never invents a requester initial point from case-level scan or 
 });
 
 test('stored estimates and coordinates are shown without another geocoding lookup', () => {
-  const summary = card.slice(card.indexOf('{point ? <View style={styles.summary}>'));
-  assert.ok(summary.indexOf('locationSummary.estimatedAddress') < summary.indexOf('pointStateLabel(point, t)'));
+  const summary = card.slice(card.indexOf('{point && <View style={styles.summary}>'));
+  assert.ok(summary.indexOf('locationSummary.estimatedAddress') < summary.indexOf('locationSummary.landmark'));
+  assert.ok(summary.indexOf('locationSummary.landmark') < summary.indexOf('locationSummary.updatedAt'));
   assert.doesNotMatch(card, /home_address|homeAddress|resident\.address/);
   assert.match(card, /buildLocationSummary\(point\)/);
   assert.match(card, /locationSummary\.estimatedAddress/);
@@ -92,8 +95,8 @@ test('stored estimates and coordinates are shown without another geocoding looku
   assert.match(card, /locationSummary\.updatedAt/);
   assert.match(card, /locationSummary\.accuracyMeters/);
   assert.match(card, /t\('locCoordinates', \{ value: coordinatesText\(item\.latitude, item\.longitude\) \}\)/);
-  assert.match(card, /when\(item\.deviceCapturedAt\).*t\('locDeviceTime'/);
-  assert.match(card, /when\(item\.serverReceivedAt\).*t\('locServerTime'/);
+  assert.match(card, /when\(item\.serverReceivedAt\).*t\('locLastUpdated'/);
+  assert.match(card, /if \(!allowRequesterLocations \|\| !detailsOpen\) return undefined/);
   assert.doesNotMatch(card, /resolveNativeAddress|reverseGeocodeAsync|requestForegroundPermissionsAsync/);
 });
 

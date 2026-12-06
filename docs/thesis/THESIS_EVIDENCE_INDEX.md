@@ -26,8 +26,10 @@ Use this index to cite the as-built artifact and separate source evidence from d
 
 - GitHub Actions run #123: [Isolated Supabase database tests](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47644322552).
 - Results: 36 isolated migrations, 671 database assertions, 36 Edge Function tests, one browser integration; all passed. The browser and Edge tests use synthetic/mocked address data.
-- Local Mobile: 205/205 tests passed.
-- Local Website: 54/54 tests passed; Vite production build passed with external lookup false.
+- Local Mobile development-branch changes: 212/212 tests passed.
+- Local Website development-branch changes: 56/56 tests passed; Vite production build passed with external lookup false.
+- Local Edge Functions: 36/36 Deno tests passed; no Edge Function or migration source changed for the UI correction.
+- These location UI changes are not part of the deployed production website/mobile acceptance. The current branch's isolated GitHub database/browser run is recorded separately once complete.
 - Earlier release record: Expo Doctor 21/21 checks passed. See [release candidate record](../release/release-candidate-2026-12-05.md).
 
 ## Physical evidence

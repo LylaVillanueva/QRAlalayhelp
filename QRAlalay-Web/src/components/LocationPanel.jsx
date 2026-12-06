@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n.jsx';
 import Icon from './Icon.jsx';
+import { formatLocationCoordinates } from '../services/locationPresentation.js';
 
 export function formatTime(value) {
   const date = value instanceof Date ? value : new Date(value);
@@ -23,7 +24,7 @@ function Row({ tone = 'plain', icon, title, detail, badge, live = false }) {
 // "Your location" on the confirmation page: the one-time initial point and the
 // separate, optional live session. Every live state is shown from
 // liveLocation.js; "ON" appears only after the server accepted an update.
-export default function LocationPanel({ initial, live, retainedLastPoint, onStart, onResume, onStop, onRetryStop }) {
+export default function LocationPanel({ initial, landmark, live, retainedLastPoint, onStart, onResume, onStop, onRetryStop }) {
   const { t } = useI18n();
   const status = live?.status || 'off';
   const last = live?.lastAcceptedAt ? formatTime(live.lastAcceptedAt) : null;
@@ -113,6 +114,8 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
         : initial?.shared
         ? <Row tone="info-plain" icon="location" title={t('initialSent')}
             detail={[initial.estimatedAddress ? t('estimatedAddressSaved', { address: initial.estimatedAddress }) : null,
+              !initial.estimatedAddress && formatLocationCoordinates(initial.latitude, initial.longitude)
+                ? t('coordinatesFallback', { coords: formatLocationCoordinates(initial.latitude, initial.longitude) }) : null,
               initial.retained ? t('initialRetained') : t('initialNoLongerRetained'),
               initial.accuracy != null ? t('capturedMeta', { m: initial.accuracy, time: formatTime(initial.capturedAt) })
                 : initial.capturedAt ? formatTime(initial.capturedAt) : null].filter(Boolean).join(' · ')} />
@@ -122,6 +125,7 @@ export default function LocationPanel({ initial, live, retainedLastPoint, onStar
       {initial?.shared && initial?.estimatedAddress && <a className="captured__meta" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
         {t('locAddressAttribution')}
       </a>}
+      {landmark?.trim() && <p className="helper-text"><strong>{t('reportedLandmark')}: </strong>{landmark.trim()}</p>}
       {typeof initial?.shared === 'boolean' && <div className="loc-divider" />}
       {row}
       {actions}

@@ -14,6 +14,7 @@ import AppModal from '../../components/modals/AppModal';
 import { createLiveLocation } from '../../services/liveLocation';
 import { LOCATION_CONSENT_NOTICE_VERSION } from '../../constants/locationConsent';
 const { canResolveInitialLocationAddress } = require('../../utils/locationAddressEligibility');
+const { mergeInitialLocationStatus } = require('../../utils/locationPresentation');
 
 const addressLookupEnabled = process.env.EXPO_PUBLIC_PHOTON_EXTERNAL_LOOKUP_ENABLED === 'true';
 const PUBLIC_STATUS = { new: 'publicStatusNew', in_progress: 'publicStatusInProgress', escalated: 'publicStatusEscalated', closed: 'publicStatusClosed' };
@@ -178,10 +179,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           } else if (active) {
             setStatus(requestStatusResult.data || request.status || null);
             if (typeof requestStatusResult.data?.initialLocationSubmitted === 'boolean') {
-              setInitial({
-                shared: requestStatusResult.data.initialLocationSubmitted,
-                retained: requestStatusResult.data.initialLocationRetained === true,
-              });
+              setInitial((current) => mergeInitialLocationStatus(current, requestStatusResult.data));
             }
             setStatusError(requestStatusResult.statusError
               ? t('savedRequestStatusUnavailable')
@@ -222,7 +220,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         const current = await api.getPublicAssistanceStatus(result.cancelToken);
         setStatus(current);
         if (typeof current?.initialLocationSubmitted === 'boolean') {
-          setInitial({ shared: current.initialLocationSubmitted, retained: current.initialLocationRetained === true });
+          setInitial((previous) => mergeInitialLocationStatus(previous, current));
         }
         setStatusError(null);
         if (current?.cancelled || current?.status === 'closed') {
@@ -440,11 +438,15 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       const locationConfirmed = typeof submittedRequest?.initialLocationSubmitted === 'boolean';
       setInitial(submittedRequest?.recovered ? null : point
         ? locationConfirmed
-          ? { shared: submittedRequest.initialLocationSubmitted,
+          ? mergeInitialLocationStatus({
+            shared: submittedRequest.initialLocationSubmitted,
             retained: submittedRequest.initialLocationRetained === true, ...point,
-            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented' }
+            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented',
+          }, submittedRequest)
           : { pending: true, ...point }
-        : { shared: false, retained: false });
+        : locationConfirmed
+          ? mergeInitialLocationStatus(null, submittedRequest)
+          : { shared: false, retained: false });
       if (point && capture.addressLookupConsented && submittedRequest?.initialLocationSubmitted === false) {
         setCapture((current) => current.captureId === capture.captureId
           ? { ...current, addressStatus: 'not-saved' } : current);
@@ -613,7 +615,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       const nextStatus = await api.getPublicAssistanceStatus(result.cancelToken);
       setStatus(nextStatus);
       if (typeof nextStatus?.initialLocationSubmitted === 'boolean') {
-        setInitial({ shared: nextStatus.initialLocationSubmitted, retained: nextStatus.initialLocationRetained === true });
+        setInitial((previous) => mergeInitialLocationStatus(previous, nextStatus));
       }
       setStatusError(null);
       if (nextStatus?.cancelled || nextStatus?.status === 'closed') {
@@ -720,11 +722,19 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           })}</Text>}
           {initial?.pending ? <Text style={styles.smallBody}>{t('initialLocationChecking')}</Text>
             : initial?.shared ? <View>
-              <Text style={styles.smallBody}>{initial.retained && (initial.accuracy != null || initial.capturedAt)
-                ? t('initialLocationSent', { meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—', time: timeText(initial.capturedAt) })
-                : t(initial.retained ? 'initialLocationRetained' : 'initialLocationNoLongerRetained')}</Text>
-              {initial.retained && (initial.accuracy != null || initial.capturedAt)
-                ? <Text style={styles.smallBody}>{t('initialLocationRetained')}</Text> : null}
+              {initial.estimatedAddress
+                ? <Text style={styles.smallBody}>{t('locEstimatedAddressLabel')}: {initial.estimatedAddress}</Text>
+                : initial.latitude != null && initial.longitude != null
+                  ? <Text style={styles.smallBody}>{t('locationCoordinates', {
+                    value: `${Number(initial.latitude).toFixed(5)}, ${Number(initial.longitude).toFixed(5)}`,
+                  })}</Text> : null}
+              {(initial.accuracy != null || initial.capturedAt)
+                ? <Text style={styles.smallBody}>{t('initialLocationSent', {
+                  meters: initial.accuracy != null ? Math.round(initial.accuracy) : '—',
+                  time: timeText(initial.capturedAt),
+                })}</Text> : null}
+              {landmark.trim() ? <Text style={styles.smallBody}>{t('locReportedLandmarkLabel')}: {landmark.trim()}</Text> : null}
+              <Text style={styles.smallBody}>{t(initial.retained ? 'initialLocationRetained' : 'initialLocationNoLongerRetained')}</Text>
             </View>
             : initial?.shared === false ? <Text style={styles.smallBody}>{t('initialLocationNotShared')}</Text> : null}
           <Text style={styles.shareStatus} accessibilityLiveRegion="polite">{liveText()}</Text>
@@ -747,9 +757,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       </View> : <View>
         {terminalNotice ? <Text style={styles.small} accessibilityRole="alert">{terminalNotice}</Text> : null}
         <Text style={styles.body}>{t('sendAssistanceIntro')}</Text>
-        <Text style={styles.smallBody}>{t('reportedAddressLabel')}</Text>
-        <TextInput style={[styles.input, styles.shortInput]} maxLength={300} value={landmark} onChangeText={setLandmark} placeholder={t('reportedAddressPlaceholder')} />
         <View style={styles.shareCard}>
+          <Text style={styles.cardLabel}>{t('location')}</Text>
           {capture.status === 'captured'
             ? <View>
               <View style={styles.capturedRow}>
@@ -778,10 +787,15 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
                       : capture.addressStatus === 'not-saved' ? 'addressLookupLocationNotSaved'
                         : 'addressLookupAfterSubmission'
                     : 'addressLookupNotChosen')}</Text>}
+              {!capture.resolvedAddress && <Text style={styles.smallBody}>{t('locationCoordinates', {
+                value: `${Number(capture.point.latitude).toFixed(5)}, ${Number(capture.point.longitude).toFixed(5)}`,
+              })}</Text>}
             </View>
             : button(capture.status === 'locating' ? t('gettingLocation') : t('useMyLocation'), captureLocation, { disabled: capture.status === 'locating' })}
           <Text style={styles.small}>{t('oneTimeLocationNote')}</Text>
         </View>
+        <Text style={styles.smallBody}>{t('reportedAddressLabel')}</Text>
+        <TextInput style={[styles.input, styles.shortInput]} maxLength={300} value={landmark} onChangeText={setLandmark} placeholder={t('reportedAddressPlaceholder')} />
         {locationPolicy?.enabled && <TouchableOpacity style={styles.consentRow}
           onPress={() => setHistoryChoice((value) => !value)}
           accessibilityRole="checkbox" accessibilityState={{ checked: historyChoice }}>

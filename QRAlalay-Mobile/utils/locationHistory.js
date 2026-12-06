@@ -16,6 +16,15 @@ const LOCATION_RPC_NAMES = new Set([
   'list_case_request_locations',
   'list_case_location_history_with_addresses',
   'list_case_location_history_status',
+  'get_case_shared_location',
+  'get_case_history',
+]);
+
+const CASE_LOCATION_EVENT_KINDS = new Map([
+  ['public_requester_withdrew', 'request_withdrawn'],
+  ['public_requesters_cancelled', 'all_requests_withdrawn'],
+  ['case_closed', 'case_closed'],
+  ['case_reopened', 'case_reopened'],
 ]);
 
 function numberOrNull(value) {
@@ -210,10 +219,30 @@ function sanitizeLocationRpcError(rpc, error) {
   return { rpc: safeRpc, code };
 }
 
+// Only present real, case-scoped lifecycle events alongside location evidence.
+// Reasons, actor IDs and other case events are deliberately omitted here.
+function normalizeCaseLocationEvents(events = []) {
+  return (Array.isArray(events) ? events : [])
+    .map((event) => {
+      const eventType = String(event?.event_type || event?.eventType || '');
+      const kind = CASE_LOCATION_EVENT_KINDS.get(eventType);
+      const createdAt = event?.created_at || event?.createdAt || null;
+      if (!kind || !createdAt || !Number.isFinite(Date.parse(createdAt))) return null;
+      return {
+        id: String(event.event_id || event.id || `${eventType}:${createdAt}`),
+        kind,
+        createdAt,
+      };
+    })
+    .filter(Boolean)
+    .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+}
+
 module.exports = {
   compareRecords,
   groupRequesterHistory,
   markerKind,
+  normalizeCaseLocationEvents,
   normalizeHistoryRow,
   normalizeCurrentLocation,
   recordKey,
