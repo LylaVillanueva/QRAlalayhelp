@@ -149,34 +149,7 @@ test('real browser request, status, live consent, stop and independent cancellat
 
   await page.unroute('**/functions/v1/public-assistance-status');
   await page.reload();
-  try {
-    await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
-  } catch (error) {
-    const reloadState = await page.evaluate(() => {
-      const savedEntries = [];
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index);
-        if (!key?.startsWith('qralalay.public-request.')) continue;
-        try {
-          const saved = JSON.parse(localStorage.getItem(key) || 'null');
-          savedEntries.push({ hasRequest: Boolean(saved?.requestToken), hasLocation: Boolean(saved?.locationToken) });
-        } catch { savedEntries.push({ unreadable: true }); }
-      }
-      return {
-        headings: [...document.querySelectorAll('h1,h2,h3')].map((element) => element.textContent?.trim()).filter(Boolean),
-        alerts: [...document.querySelectorAll('[role="alert"]')].map((element) => element.textContent?.trim()).filter(Boolean),
-        savedEntries,
-      };
-    });
-    const statusSummary = publicStatus ? {
-      status: ['new', 'in_progress', 'escalated', 'closed'].includes(publicStatus.status) ? publicStatus.status : 'other',
-      cancelled: publicStatus.cancelled === true,
-      initialSubmitted: publicStatus.initialLocationSubmitted === true,
-      initialRetained: publicStatus.initialLocationRetained === true,
-    } : null;
-    console.log(`Safe reload state: ${JSON.stringify({ qrViewResult, statusSummary, reloadState })}`);
-    throw error;
-  }
+  await expect(page.getByRole('heading', { name: 'Request received' })).toBeVisible();
   await expect(page.getByText('Initial location sent', { exact: true })).toBeVisible();
   expect(startCalls).toBe(0);
 
