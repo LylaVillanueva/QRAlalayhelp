@@ -464,18 +464,24 @@ export default function ScanPage({ token }) {
     if (cancelling || !result?.cancelToken) return;
     setCancelling(true);
     setCancelMessage(null);
+    let cancellationStage = 'request';
     try {
       const response = await api.cancelScan(result.cancelToken, {
         historyPolicyVersion: result.historyPolicyVersion || null,
       });
       setDialog(null);
       if (response?.cancelled) {
+        cancellationStage = 'update-page';
         await handleTerminalStatus({ ...(status || {}), status: status?.status || 'new', cancelled: true });
       } else {
         setResult((current) => ({ ...current, cancellableUntil: null }));
         setCancelMessage(t('cannotCancel'));
       }
     } catch (error) {
+      if (import.meta.env.DEV) console.info('Cancellation flow failed', {
+        stage: cancellationStage,
+        errorType: error instanceof Error ? error.name : 'unknown',
+      });
       setDialog(null);
       setCancelMessage(friendlyRequestError(error, t));
     } finally {
