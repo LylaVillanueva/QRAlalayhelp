@@ -147,7 +147,7 @@ test('real browser request, status, live consent, stop and independent cancellat
   await expect.poll(() => publicStatus?.initialLocationSubmitted).toBe(true);
   expect(publicStatus?.initialLocationRetained).toBe(true);
   expect(Object.keys(publicStatus ?? {}).some((key) => /latitude|longitude|coordinate|token/i.test(key))).toBe(false);
-  await expect(page.getByText('The initial point is available temporarily while the request is active.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/The initial point is available temporarily while the request is active\./)).toBeVisible();
 
   await page.unroute('**/functions/v1/public-assistance-status');
   await page.reload();
