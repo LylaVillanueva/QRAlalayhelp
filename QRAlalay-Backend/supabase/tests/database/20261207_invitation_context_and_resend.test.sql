@@ -84,9 +84,12 @@ select set_config('request.jwt.claim.sub','b1200000-0000-4000-8000-000000000001'
 select set_config('qralalay.test_guardian_resend_id',(
   select request_id::text from public.prepare_profile_invitation_resend('b3200000-0000-4000-8000-000000000002')
 ),true);
+reset role;
 select ok(exists(select 1 from qralalay.audit_logs where id=current_setting('qralalay.test_guardian_resend_id')::uuid
   and action='profile_invitation.resend_requested' and actor_id='b3200000-0000-4000-8000-000000000001'),
   'guardian resend is attributed to the requesting official');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b1200000-0000-4000-8000-000000000001',true);
 select set_config('qralalay.test_responder_resend_id',(
   select request_id::text from public.prepare_profile_invitation_resend('b3200000-0000-4000-8000-000000000003')
 ),true);
@@ -100,9 +103,11 @@ set local role service_role;
 select is(public.complete_profile_invitation_resend(current_setting('qralalay.test_guardian_resend_id')::uuid,
   'b3200000-0000-4000-8000-000000000002','b1200000-0000-4000-8000-000000000002','auth_accepted'),
   true,'Auth acceptance can be recorded by the server');
+reset role;
 select ok(exists(select 1 from qralalay.audit_logs where action='profile_invitation.resend_accepted'
   and correlation_id=current_setting('qralalay.test_guardian_resend_id')::uuid),
   'successful resend is auditable without recording delivery claims');
+set local role service_role;
 select throws_ok($test$select public.complete_profile_invitation_resend(current_setting('qralalay.test_guardian_resend_id')::uuid,
   'b3200000-0000-4000-8000-000000000002','b1200000-0000-4000-8000-000000000002','sent')$test$,
   '22023','Invalid invitation resend result','the completion result is constrained to Auth acceptance or rejection');
