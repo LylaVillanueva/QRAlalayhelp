@@ -121,6 +121,7 @@ select ok(exists(select 1 from qralalay.audit_logs where action='profile.automat
 
 -- Explicit suspension blocks automatic activation after a later confirmation.
 set local role authenticated;
+select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000001',true);
 select set_config('qralalay.account_test_suspended_id',public.create_profile_invitation(
   'suspended.account@example.test','Synthetic Suspended Responder',null,'responder','{}'::uuid[],null)::text,true);
 reset role;
