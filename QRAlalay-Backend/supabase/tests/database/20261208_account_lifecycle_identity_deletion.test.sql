@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(50);
 
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('d1200000-0000-4000-8000-000000000001','account-test-official@example.test',now(),'{}');
@@ -80,12 +80,14 @@ select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000001'
 select is(public.set_profile_active(current_setting('qralalay.account_test_phone_id')::uuid,true,'phone OTP verified'),
   'd1200000-0000-4000-8000-000000000009'::uuid,
   'an official can activate the matching phone-verified phone-only invitation');
-select ok((select s.phone_confirmed and s.activation_verification_satisfied and p.is_active and p.auto_activated_at is null
+select ok((select s.phone_confirmed and s.activation_verification_satisfied
   from public.list_barangay_account_management_status() s
-  join qralalay.profiles p on p.id=s.profile_id
-  where p.id=current_setting('qralalay.account_test_phone_id')::uuid),
-  'account status exposes verified phone eligibility and records manual rather than email auto-activation');
+  where s.profile_id=current_setting('qralalay.account_test_phone_id')::uuid),
+  'account status exposes verified phone activation eligibility');
 reset role;
+select ok((select is_active and auto_activated_at is null from qralalay.profiles
+  where id=current_setting('qralalay.account_test_phone_id')::uuid),
+  'verified phone invitations remain inactive until an official activates them');
 
 -- Insert and link the Auth invite only when the invitation metadata identifies
 -- the pending official-created profile. No session or credentials are stored.
