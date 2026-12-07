@@ -261,7 +261,11 @@ select set_config(
 
 -- Simulate official closure of Case 2 (closing clears temporary coordinates/receipts and preserves the single initial summary row).
 update qralalay.assistance_cases
-set status = 'closed', closed_by = 'd7300000-0000-4000-8000-000000000001', closed_at = now()
+set status = 'closed',
+    outcome = 'assisted_independently',
+    closed_by = 'd7300000-0000-4000-8000-000000000001',
+    closed_at = now(),
+    closure_reason = '[SYNTHETIC] two-point summary closure test'
 where id = current_setting('qralalay.summary_case_2')::uuid;
 
 select is(
