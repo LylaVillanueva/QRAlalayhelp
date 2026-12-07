@@ -29,5 +29,6 @@ Statuses describe the current source/deployment evidence: **Implemented** means 
 | FR-22 | Provide English and Filipino interface text for essential flows. | Implemented; translation/device review pending |
 | FR-23 | Provide official-maintained verified barangay contacts and native telephone links. | Implemented; Barangay 206 number verification remains open |
 | FR-24 | Keep public self-registration disabled; account provisioning is performed by authorized invitation/admin workflows. | Implemented/deployed |
+| FR-25 | Allow an authorized official to invite an eligible account or resend confirmation to the same unconfirmed Auth account without duplication; require email confirmation and profile eligibility before access. | Implemented in source commit `b404575`; 43 Edge Function tests and isolated CI passed. Migration `20261207170000` and compatible functions remain undeployed; actual email delivery and OTP acceptance are pending. |
 
 Detailed role scope is in [User Role Access Matrix](USER_ROLE_ACCESS_MATRIX.md). Exact acceptance evidence and unresolved requirements are in [Requirements Traceability Matrix](REQUIREMENTS_TRACEABILITY_MATRIX.md).

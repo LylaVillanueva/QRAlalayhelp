@@ -1,13 +1,13 @@
 # Thesis Evidence Index
 
-Use this index to cite the as-built artifact and separate source evidence from deployment and physical acceptance.
+Use this index to cite the as-built artifact and separate source evidence from deployment, recovery, and physical acceptance.
 
 ## Source baseline
 
 - Repository: `LylaVillanueva/QRAlalayhelp`
-- Branch: `backend/location-consent-retention-20261205`
-- Implementation source commit: `b279f176f795ddff58137f50a9d2f4fdf2f84387`
-- Release-candidate ancestor: `fd0d85223cf5f5f8ff19b4e6c554a0ad7b6deb2b`
+- Branch: `backend/invitation-email-resend-20261207`
+- Source commit: `b404575cb2cc33f9fac58907f8ff962076b8b70c`
+- Release status: no final tag or APK; draft PR remains unmerged
 - Backend migrations: `QRAlalay-Backend/supabase/migrations/`
 - Isolated DB tests: `QRAlalay-Backend/supabase/tests/database/`
 - Edge Function tests: `QRAlalay-Backend/supabase/functions/`
@@ -16,25 +16,22 @@ Use this index to cite the as-built artifact and separate source evidence from d
 
 ## Deployed evidence
 
-- Project B ref: `jmzpqfgbjigbxkuofaae`; 36 migrations applied through `20261206120000`.
-- Relevant functions: `submit-assistance-request` v5, `location-share` v11, `public-assistance-status` v5, `cancel-assistance-request` v5, `issue-qr-card` v4, `export-qr-card` v2.
-- The new external-address consent and initial-point RPCs are service-role-only. Historical retention remains `pending_review`; the Photon flag is absent/default-off.
-- Vercel production deployment: `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir`, READY, alias `www.qralalay.app`; domain and JS/CSS returned HTTP 200. The served bundle contains Project B and the disabled-lookup state/API contract from deployed source `e42011c`; it does not contain the current feature-branch location UI changes. Vercel metadata lacks a Git SHA.
-- The protected database backup checksum and archive index are valid; this is not a restore test or Storage object backup.
+- Project B ref: `jmzpqfgbjigbxkuofaae`; 40 migrations applied through `20261207150000_barangay_contact_normalization_and_facebook_seed`, read-only verified on 2026-12-07.
+- `20261207170000_invitation_context_and_role_resend.sql` is the only migration pending from the source snapshot. No production migration or Edge Function update was deployed. Current function versions could not be checked because the local CLI had no Management API token.
+- The designated official profile/Auth account remained active and confirmed; photo object metadata and 3 active barangay contact records were present. This was a read-only check.
+- Latest separately verified Vercel deployment: `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir`, READY on 2026-12-06, alias `www.qralalay.app`. It was not redeployed or rechecked in this snapshot.
+- Fresh protected database archive and separate private Storage object copy created on 2026-12-07. Archive checksum/TOC and Storage copy manifest validated. The isolated database restore rehearsal failed on missing local `pg_cron`; archive validation is not a successful restore test.
 
 ## Automated evidence
 
-- GitHub Actions run #126: [Isolated Supabase database tests](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47662916820).
-- Results: 36 isolated migrations, 671 database assertions, 36 Edge Function tests, one browser integration; all passed. The browser and Edge tests use synthetic/mocked address data. Run #125's browser assertion was corrected to match the combined detail row; #126 passed.
-- Local Mobile development-branch changes: 212/212 tests passed.
-- Local Website development-branch changes: 56/56 tests passed; Vite production build passed with external lookup false.
-- Local Edge Functions: 36/36 Deno tests passed; no Edge Function or migration source changed for the UI correction.
-- These location UI changes are not part of the deployed production website/mobile acceptance. Production Vercel source remains `e42011c`; run #126 verifies only the pushed feature-branch source in isolated CI.
-- Earlier release record: Expo Doctor 21/21 checks passed. See [release candidate record](../release/release-candidate-2026-12-05.md).
+- GitHub Actions run [#139](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47812240496) on source commit `b404575`: 41 isolated migrations; 774 pgTAP assertions across 23 suites; 43 Edge Function tests; one browser integration. All jobs passed.
+- Previously recorded Mobile tests: 234/234. Previously recorded Website tests: 24/24. Neither suite was rerun for this evidence update.
+- Invitation tests use isolated synthetic profiles and mocked Auth responses; no production email was sent, and CI does not prove SMTP inbox delivery.
+- No physical-device result is represented as passed.
 
 ## Physical evidence
 
-`PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md` is an unexecuted checklist. Attach tester-generated, privacy-safe screenshots/log excerpts only after testing. Never include resident identifiers, real QR codes, request capabilities, coordinates, email OTPs, tokens, private keys, or unrestricted database exports.
+`PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md` remains unexecuted. Attach tester-generated, privacy-safe screenshots/log excerpts only after testing. Never include resident identities, real QR credentials, request capabilities, coordinates, email OTPs, tokens, private keys, or unrestricted database exports.
 
 ## Policy and privacy evidence
 
@@ -44,4 +41,4 @@ Use this index to cite the as-built artifact and separate source evidence from d
 
 ## Document control
 
-These documents describe implementation source commit `b279f17`, the 36-migration production ledger, isolated CI run #126, and separately recorded post-deployment checks. Physical acceptance and real Photon processing remain unverified. The pre-existing `docs/thesis/` directory was reviewed and preserved while updating this evidence snapshot.
+These documents describe source commit `b404575`, the read-only Project B 40-migration ledger, CI run #139, and current backup/recovery evidence. The production invitation migration/functions remain undeployed; real email delivery and physical acceptance remain unverified. The private record-level deletion manifest is intentionally excluded from thesis documentation.

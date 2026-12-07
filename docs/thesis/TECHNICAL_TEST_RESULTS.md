@@ -1,65 +1,48 @@
 # Technical Test Results
 
-**Snapshot date:** 6 December 2026. These are engineering tests, not participant research results.
+**Evidence snapshot:** 7 December 2026. These are software engineering tests, not participant research results.
 
 ## Automated results
 
 | Target | Result | Evidence / limit |
 |---|---:|---|
-| Isolated PostgreSQL migration application | 36 migrations applied | GitHub Actions run #126; fresh isolated Supabase stack, not Project A/B |
-| Database assertions | 671 passed | 19 database suites in run #126 |
-| Edge Function tests | 36 passed | Run #126; local Deno suite also passed 36/36 |
-| Browser integration | 1 passed | Run #126 against isolated Supabase; synthetic response, not physical-device testing or a Photon request |
-| Mobile unit/integration tests | 212/212 passed | Local `QRAlalay-Mobile` suite after location presentation/privacy regressions were added |
-| Website tests | 56/56 passed | Local `QRAlalay-Web` suite after status-state and coordinate-fallback regressions were added |
-| Website build | Passed | Vite production build with `VITE_PHOTON_EXTERNAL_LOOKUP_ENABLED=false`; current local UI source |
-| Edge Function tests | 36/36 passed | Local `deno test --allow-env` over all Supabase Edge `*.test.ts` files; no function source changed |
-| Mobile/Web JSX syntax | Passed | Babel parser on changed JSX modules; this does not replace a device build or acceptance test |
-| Expo Doctor | 21/21 recorded passed | Recorded in 2026-12-05 release document; not re-run in this final check |
-| Production migration ledger | 36 applied through `20261206120000` | Read-only pooler query explicitly targeted Project B after deployment |
-| Production history RPC grants | Authenticated only | Read-only SQL: all three history RPCs deny anon and service_role |
-| Production address consent/point RPC grants | Service role only | Read-only SQL: both new RPCs deny anon and authenticated |
-| Production retention policy | `pending_review` | Read-only SQL; no duration/reference/approval timestamps |
-| Production location-share function | v11; `verify_jwt=false` | Supabase function listing explicitly targeted Project B |
-| Photon production gate | Disabled | Secret absent; server default is off; Vercel build flag explicitly false |
-| Production website reachability | HTTP 200 | `www.qralalay.app`; Vercel `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` READY |
-| Production website bundle | Verified | Contains Project B, not Project A; disabled-lookup state and resolver contract from the deployed `e42011c` release. It does not contain the current feature-branch location UI changes. Vercel metadata has no Git SHA. |
-| Protected database backup | Archive/checksum valid | Private 2026-12-06 custom-format dump; `pg_restore --list` parsed 950 entries. No restore rehearsal or fresh Storage object snapshot was done. |
+| Isolated Supabase migration application | 41 migrations applied | GitHub Actions run #139 on `b404575`; fresh isolated stack, not Project A or B |
+| Database assertions | 774 passed | 23 database suites in run #139 |
+| Edge Function tests | 43 passed | Run #139; invitation tests use mocked Auth responses |
+| Browser integration | 1 passed | Run #139 against isolated Supabase with fictional data |
+| Mobile tests | 234/234 previously recorded | From the current development branch before the final SQL-fixture-only corrections; not rerun for this evidence snapshot |
+| Website tests | 24/24 previously recorded | Not rerun for this evidence snapshot |
+| Production migration ledger | 40 applied through `20261207150000` | Read-only query against Project B on 2026-12-07; target migration `20261207170000` is not applied |
+| Invitation migration dry run | One migration only | The prior CLI dry run for Project B reported only `20261207170000`; a fresh CLI dry run could not run in this session because the local CLI had no Management API access token |
+| Protected database backup | Archive and checksum verified | Fresh 2026-12-07 custom-format dump; `pg_restore --list` parsed 964 TOC entries. This is not a successful restore test. |
+| Protected Storage object backup | Copy and manifest verified | Separate local protected copy of 3 private objects, 95,805 bytes total; database dump does not contain object bytes |
+| Isolated recovery rehearsal | **Failed / blocked** | Temporary PostgreSQL restore stopped because the isolated local server lacks Supabase's `pg_cron` extension. No restore success is claimed; do not delete production data. |
+| Designated official profile state | Read-only verified | Active profile, linked confirmed Auth account, profile-photo object metadata present, and 3 active barangay contact rows; no account or contact mutation occurred |
+| Production invitation function versions | Not verified | CLI session lacks an access token; no Edge Function deployment or production function listing occurred |
+| Invitation email delivery | Not tested | No authorized test inbox was provided; no email was sent. Auth `invited_at` and an accepted API response do not prove delivery. |
+| Physical-device acceptance | Not run | Checklist remains unexecuted; no phone result is claimed |
 
-## Location history test coverage
+## Invitation implementation evidence
 
-The isolated location suite executes the address-history RPC under a fictional authorized database principal, verifies permission denials, verifies stored address/coordinate pairing, checks an available-history status, checks a closed case, and checks declined/disabled/deleted/expired state behavior. Run #126 also completed the browser request/status/live-consent/stop/cancel path against isolated Supabase. These tests do not establish that a signed-in production mobile session can retrieve a production case.
+Source commit `b404575` contains the updated invitation-context migration and compatible `invite-account` / `resend-guardian-invitation` implementations. Existing unconfirmed Auth accounts are resent using Supabase Auth's confirmation resend path; the code does not issue a second invite for an already-linked Auth account. JWT verification remains enabled by default for these authenticated official operations. Email confirmation and profile eligibility remain separate activation requirements. CI run #139 passed the isolated migration and Edge Function tests, but did not exercise the production SMTP provider or prove inbox delivery.
 
-Production privilege evidence on 2026-12-06:
+The live database still has two unconfirmed, previously invited guardian accounts. Their `invited_at` metadata indicates an invitation attempt, not successful SMTP delivery. They are linked to residents whose operational status has not been classified, so neither account was resent, removed, or changed.
 
-| RPC | anon execute | authenticated execute | service_role execute |
-|---|---:|---:|---:|
-| `list_case_location_history` | No | Yes | No |
-| `list_case_location_history_with_addresses` | No | Yes | No |
-| `list_case_location_history_status` | No | Yes | No |
+## Current database inventory and cleanup boundary
 
-## Location history error diagnosis
+The read-only Project B inventory on 2026-12-07 contains 7 resident records and 46 assistance cases. Two resident records are explicitly labelled test-only; their 9 cases are closed/cancelled, their two QR cards are already revoked, and they have no guardian links, assignments, reports, observations, notifications, location coordinates, consent events, historical points, or resident photos. Their 21 case-event rows and 21 audit-log rows were counted; audit logs must be preserved.
 
-The previously missing `list_case_location_history_with_addresses(uuid)` function was added by `20261205160000` and is present in production. The status RPC was added by `20261205170000` and is present. Anonymous requests are denied, as intended. Both failures and denials cannot be reproduced as the reported authenticated app error without an authorized session, a fictional case, and sanitized response code/message.
+The other 5 residents and 37 related cases remain unclassified. One case is in progress. All 5 resident records and all related case records remain untouched. There are also unconfirmed guardian accounts and active Auth-backed test-role profiles linked to this unclassified set. No production cleanup has occurred.
 
-The deployed production mobile behavior was not reproduced in an authenticated phone session. The current development implementation reads live/current points separately, merges them with returned history by requester and point IDs, and does not let an empty history result or disabled history policy hide an eligible current point. Historical reads are deferred until the authorized viewer opens Location history. Current/history/status errors show distinct states with sanitized codes only; raw responses, credentials, and coordinates are not included in error messages. The web/mobile public status refresh also preserves captured coordinates/address only while the server confirms temporary availability, and clears them on server rejection or unavailability.
+## Location and website evidence
 
-## Address lookup release check
+The isolated database/browser coverage verifies consent, location lifecycle, authorization, request/status/cancel behavior, and address pairing with fictional data. Production historical-location retention remains disabled pending documented approval. No location was reconstructed or created in production during this work.
 
-Migration `20261206120000_optional_external_address_lookup.sql` is deployed. `location-share` v11 validates the capability/consent RPC before checking the default-off flag. The production flag is absent and the Vercel build flag was false. The production HTTP 200 asset contains the Project B URL, not Project A, and the English/Filipino disabled-lookup notice plus the address resolver contract. The lookup opt-in is not offered to real participants; GPS and landmark submission do not depend on it. Isolated browser tests return synthetic data through a mocked Edge Function route, and Edge tests stub Photon. No real Photon request or new production assistance request was made.
+The last separately recorded website verification was Vercel deployment `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir` on 6 December 2026. This session did not redeploy or recheck the public site.
 
-## Physical-device execution record
+## Reproduction and evidence links
 
-No phone test was run in this session. All items in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) remain **Not run** until a tester records device/build/date, result, and evidence. The current UI changes are not a claim of physical-device success.
-
-## Reproduction commands
-
-From the authoritative repository:
-
-```sh
-cd QRAlalay-Mobile && npm test
-cd ../QRAlalay-Web && npm test
-cd ../QRAlalay-Web && npm run build
-```
-
-The GitHub Actions run is linked from the evidence index. Do not use production credentials in CI.
+- GitHub Actions run [#139](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47812240496), commit `b404575`.
+- Source location and consent tests use fictional data; CI does not connect to Project A or Project B.
+- Physical tests must be recorded in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) with the actual build, device, date, result, and privacy-safe evidence. Do not mark unexecuted items as passed.
+- Never include resident identifiers, real QR credentials, coordinates, OTPs, tokens, private keys, or unrestricted database exports in public thesis materials.

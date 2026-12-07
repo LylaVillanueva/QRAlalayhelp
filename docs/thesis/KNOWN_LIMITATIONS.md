@@ -1,29 +1,36 @@
 # Known Limitations and Open Acceptance Items
 
-## Release-blocking acceptance gaps
+## Current deployment and cleanup blockers
 
-1. **Authenticated production location history:** The RPCs and grants are present, but this deployment did not perform an authenticated production read for a designated fictional case. Physical history display remains unverified.
-2. **Physical acceptance:** No Android device workflow was run for OTP, QR print/scan, GPS/address, multiple requesters, assignments, guardian observation, closure, push, exports, localization, network failure, or unauthorized access.
-3. **External address lookup:** Photon processing remains disabled for real participants. Its public demo has no uptime guarantee or fixed request cap and may throttle or ban extensive use. Privacy/service approval and a fit-for-purpose capacity decision are required before enabling it.
-4. **Historical retention approval:** Project B remains `pending_review` with no duration or approval evidence. The proposed 90 days is not configured; historical collection must remain disabled.
-5. **Push/email delivery:** Automated tests do not prove an actual FCM push or authentication email arrived on the target device/account.
-6. **Backups:** The protected 2026-12-06 database archive checksum and listing were verified; a restore rehearsal and fresh Storage object-byte snapshot were not completed.
-7. **Release configuration:** QR encryption-key recovery confirmation, EAS/FCM configuration, and verified Barangay 206 contact number remain acceptance items.
+1. **Invitation deployment:** The tested migration `20261207170000_invitation_context_and_role_resend.sql` and compatible `invite-account` / `resend-guardian-invitation` functions remain source-only. The local Supabase CLI session has no Management API access token. Authenticate the CLI interactively, then recheck the live ledger, dry run, and function versions before deployment.
+2. **Invitation delivery:** No authorized test inbox was provided, so no email was sent and actual SMTP delivery, confirmation, and OTP completion were not verified. `auth.users.invited_at` records an invitation attempt, not successful delivery. The two existing unconfirmed guardian accounts are linked to unclassified resident records; they were not resent or changed.
+3. **Protected recovery:** The 2026-12-07 database archive checksum/TOC and separate private Storage object copy were validated. The isolated restore attempt failed because the local PostgreSQL server does not have Supabase's `pg_cron` extension. Obtain a Docker-free isolated PostgreSQL environment with the required Supabase extensions and pass a recovery rehearsal before destructive cleanup.
+4. **Cleanup authorization and classification:** The live read-only inventory is now 7 residents and 46 cases, not the prior snapshot. Two explicitly test-labelled residents have 9 closed/cancelled cases; their two QR cards are already revoked. Five other residents with 37 cases remain unclassified, including one in-progress case. No records were deleted. The owner must confirm the exact proposed deletion manifest and classify the unlabelled records before cleanup.
+5. **Remaining Auth-backed test-role accounts:** An active test official, responder, and guardian remain in the database. The guardian/responder roles have links or assignments associated with unclassified records. Their deactivation/deletion must be explicitly included in the cleanup decision after operational dependencies are resolved. The designated official profile and confirmed Auth account remain active.
+
+## Release acceptance still open
+
+- Physical Android acceptance across authentication, registration, QR issue/print/scan/revocation, public assistance, multiple requesters, location, assignments, guardian observations, reports, closure, history, notifications, exports, localization, network failure, and authorization.
+- Actual FCM push delivery and authentication email/OTP delivery.
+- Final APK build/signing and distribution acceptance; no APK build was performed for this snapshot.
+- Successful protected database and Storage recovery test.
+- Final public-site deployment verification; the last separately recorded Vercel deployment was on 2026-12-06 and was not rechecked here.
+- Historical precise-location retention remains disabled until the genuine adviser/controller approval record is complete.
+- External Photon reverse geocoding remains disabled for real participants pending privacy and service-capacity approval.
 
 ## Other limitations
 
 - The system is a capstone prototype and not an official emergency dispatch service.
-- The responsible personal information controller and formal legal basis/retention schedule require adviser/controller confirmation; this document makes no formal legal-compliance claim.
-- The authenticated production history-loading failure has not been reproduced with an authorized session or physical-device log; its production runtime cause remains unconfirmed. In the current development implementation, a history failure is distinct from empty/declined/expired/deleted states, current authorized points remain visible, and only a sanitized code/status can accompany the user-facing error.
-- The development location UI correction is not deployed: the public status refresh now retains local capture detail only while the server confirms temporary availability; the staff card separates live reads from history, and the history disclosure uses compact initial/latest points and whitelisted case events. Re-run the physical history/withdrawal workflow against the accepted mobile build after integration.
-- Vercel deployment metadata does not expose a Git SHA. The production website was built from verified local source commit `e42011c`; the served bundle was checked for that release's UI and Project B configuration. The newer location UI changes in this feature branch are not deployed.
-- No service-level availability or performance target has been measured under an agreed workload.
-- OpenFreeMap tile availability is an external dependency. The app has a map-unavailable fallback; the underlying authorized location records are separate from map rendering.
-- No previous deleted coordinates are reconstructed.
+- The responsible personal information controller, lawful basis, and formal retention schedule require confirmation; this document makes no legal-compliance claim.
+- No service-level availability, performance, load, or field reliability target has been measured under an agreed workload.
+- OpenFreeMap availability is an external dependency; the app has a map-unavailable fallback.
+- No previously deleted coordinates are reconstructed.
 
-## Explicitly disabled or excluded
+## Explicitly disabled or unchanged
 
 - Historical precise-location retention remains disabled.
 - Public self-registration remains disabled.
 - In-App Messaging is outside this release.
-- No APK build, PR merge, Project A operation, production record change, account change, or credential rotation was performed in this deployment session.
+- Project A was not accessed or modified.
+- No account, profile, resident, case, QR card, contact, Storage object, SMTP setting, secret, migration, production function, or website was modified in this preparation snapshot.
+- Draft PR remains unmerged.
