@@ -314,13 +314,23 @@ create or replace function public.save_barangay_contact(
   p_is_primary boolean
 )
 returns uuid
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $function$
-  select public.save_barangay_contact_method(
+declare
+  v_phone text := regexp_replace(trim(coalesce(p_phone,'')),'[^+0-9]','','g');
+begin
+  if length(trim(coalesce(p_label,''))) not between 1 and 100
+     or length(coalesce(p_availability,'')) > 120
+     or v_phone !~ '^\+?[0-9]{3,15}$'
+     or regexp_replace(v_phone,'^\+','') = '911' then
+    raise exception using errcode='22023', message='Enter a valid contact label, phone number, and availability';
+  end if;
+  return public.save_barangay_contact_method(
     p_contact_id,p_label,'phone',p_phone,p_availability,p_is_primary
   );
+end;
 $function$;
 
 create or replace function public.list_public_study_area_contacts()
