@@ -1,11 +1,13 @@
 # Technical Test Results
 
-**Evidence snapshot:** 7 December 2026. These are software engineering tests, not participant research results.
+**Evidence snapshot:** 8 December 2026. These are software engineering tests, not participant research results.
 
 ## Automated results
 
 | Target | Result | Evidence / limit |
 |---|---:|---|
+| Latest isolated Supabase CI | Passed | GitHub Actions run [#144](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47842592588), commit `4c00d670b59b2e6ead4f4ff63547933cec9f087d`; migration application, 23 pgTAP suites (774 assertions), all configured Edge Function tests, and real-browser integration passed on a GitHub-hosted isolated stack. No hosted Project A or B was used. |
+| Draft release pull request | Verified open and draft | PR #1 remains open, unmerged, and draft; head is `release-candidate/20261203` at `4c00d670b59b2e6ead4f4ff63547933cec9f087d` (read from GitHub on 2026-12-08). |
 | Isolated Supabase migration application | 41 migrations applied | GitHub Actions run #142 on consolidated release-candidate commit `be3b49f`; fresh isolated stack, not Project A or B |
 | Database assertions | 774 passed | 23 database suites in run #142 |
 | Edge Function tests | 43 passed | Run #142; invitation tests use mocked Auth responses |
@@ -19,12 +21,29 @@
 | Invitation Edge Functions | `invite-account` v5; `resend-guardian-invitation` v3 | Both active on Project B with `verify_jwt=true` |
 | Protected database backup | Archive, checksum, and restore verified | Pre-deployment 2026-12-07 custom-format dump; 964-entry TOC restored in isolated Supabase-compatible PostgreSQL 17 |
 | Protected Storage object backup | Copy and manifest verified | Separate local protected copy of 3 private objects, 95,805 bytes total; database dump does not contain object bytes |
-| Isolated database recovery rehearsal | Passed with ownership/ACL caveat | 40-migration pre-deployment backup restored; extensions including `pg_cron`, schemas, constraints, functions, RLS policies, Auth references, and data were verified. The scheduler stayed off; Edge Functions and mail services were excluded. Restore used `--no-owner`; archive contained no explicit ACL TOC entries, so exact production owner/ACL recovery remains unverified. |
+| Isolated database recovery rehearsal | Passed with ownership/ACL caveat | 40-migration pre-deployment backup restored; extensions including `pg_cron`, schemas, constraints, functions, RLS policies, Auth references, and data were verified. The scheduler stayed off; Edge Functions and mail services were excluded. Restore used `--no-owner`; the full database archive had no explicit ACL TOC entries, so exact production owner/ACL recovery remains unverified. |
+| Project B ownership and ACL capture | Captured and protected | Read-only, schema-only capture on 2026-12-08 covers `qralalay`, `auth`, and `storage`: 94 ACL archive entries, 6 default-ACL archive entries, 0 table-data entries, 132 object-owner statements, 142 GRANT statements, 31 REVOKE statements, 18 default-privilege statements, and metadata for 16 roles / 22 memberships. The capture omits role password hashes. Files are mode 0600 in a mode 0700 local protected backup directory outside Git and cloud-synced folders; a SHA-256 manifest is included. |
+| Exact owner/ACL restore and comparison | Blocked / not verified | The isolated local PostgreSQL listener was reachable, but the configured local password was rejected. The installed Supabase CLI reported no managed stack for this rehearsal. No ownership, grants, default privileges, or memberships were replayed, and no production permission was changed. The protected capture is not evidence of a successful exact-privilege restore. |
 | Isolated Storage recovery | Passed | All three objects from the separate private copy were uploaded and downloaded through loopback Storage API; each matched its protected SHA-256 and size. Storage API grants were added only to the isolated restore; no RLS policy changed. |
 | Designated official profile state | Read-only verified | Active profile, linked confirmed Auth account, profile-photo object metadata present, and 3 active barangay contact rows; no account or contact mutation occurred |
 | Production invitation function versions | Verified | `invite-account` v5 and `resend-guardian-invitation` v3 are active; JWT verification is enabled |
 | Invitation email delivery | Not tested | No authorized test inbox was provided; no email was sent. Auth `invited_at` and an accepted API response do not prove delivery. |
 | Physical-device acceptance | Not run | Checklist remains unexecuted; no phone result is claimed |
+
+## Recovery ownership and permission capture
+
+The 2026-12-08 protected capture contains a schema-only archive for the application, Auth, and Storage schemas, expanded owner/ACL SQL for review, and role-attribute/membership metadata. It contains no table rows and excludes role password hashes. `MANIFEST.txt` records sizes and SHA-256 checksums. The private recovery material is intentionally not committed to this repository.
+
+Exact replay still requires an isolated Supabase-compatible database with the required platform roles provisioned by its supported setup. Restore the database backup first, then apply captured owner assignments and ACL/default-privilege statements in isolation and compare catalog ownership, effective privileges, default ACLs, and memberships with the capture. Do not create privileged stand-in roles or grant superuser/BYPASSRLS to make a comparison pass. Supabase-managed Auth/Storage owners and service roles may have privileges that ordinary local PostgreSQL cannot reproduce; for a managed recovery, use Supabase's supported restore path so the platform recreates those roles, then apply only supported application grants. Do not change Project B permissions to match a local rehearsal.
+
+The current isolated rehearsal could not reach the replay stage because its configured local credential failed and the installed CLI did not recognize a managed stack. The operating system's process command line was not used as a credential source. The next recovery attempt must use a supported isolated-stack startup and its own protected connection configuration. Until it completes, ownership/ACL fidelity and restored authorized-versus-unauthorized access remain unverified.
+
+## Acceptance evidence status
+
+- **Automated:** Run #144 passed the isolated database, Edge Function, and browser-integration steps described above.
+- **Hosted:** No new Project B or production website integration test was performed for this recovery-preparation turn.
+- **Physical device:** PHT-01 through PHT-44 remain **Not run**. The checklist now includes invitation/resend guidance and a concise execution order; those instructions are not test evidence.
+- **Cleanup:** No deletion manifest was approved or executed. Account invitations and account changes were not made.
 
 ## Invitation implementation evidence
 

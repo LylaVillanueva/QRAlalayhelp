@@ -49,6 +49,7 @@ Record each result as Pass, Fail, Blocked, or Not run. A result is not Pass with
 | PHT-41 | Use senior-friendly text scaling and TalkBack through primary assistance and official workflows. | Not run | |
 | PHT-42 | Call Barangay contact and emergency shortcut; verify displayed contact is the approved current number. | Not run | |
 | PHT-43 | With production address lookup off, verify its unavailable notice, successful request submission, and coordinate/landmark fallback without a Photon request. | Not run | |
+| PHT-44 | With explicit authorization and a designated test inbox, invite one test account; verify actual receipt. Resend the same unconfirmed account and verify the same Auth/profile account is reused, then complete email confirmation and OTP. | Not run | |
 
 ## Execution controls
 
@@ -57,3 +58,18 @@ Record each result as Pass, Fail, Blocked, or Not run. A result is not Pass with
 - For production APIs, use only test accounts and test residents explicitly authorized for this purpose.
 - Do not classify a server error as a consent decision. Record app version, screen, time, sanitized status/code, and whether the same request succeeded from an authorized alternate client.
 - Stop and report a security/privacy exposure immediately; do not capture or circulate the exposed record.
+
+## Concise run guide
+
+Record the tester, device, Android version, app build, network, and date before beginning. Run the checklist using a designated synthetic test resident and authorized test accounts. Keep every row **Not run** until its steps are executed on a device and supported by privacy-safe evidence.
+
+| Sequence | Run these checks | Expected result |
+|---|---|---|
+| 1. Invitation and sign-in | PHT-44, then PHT-01–04. The account owner must authorize the recipient test inbox before an invitation is sent. Test a resend against the same unconfirmed account. | Email receipt is observed in the authorized inbox; resend does not create a second account; confirmation, OTP, role eligibility, and inactive-account denial behave as expected. An API success alone is not proof of delivery. |
+| 2. Roles and resident records | PHT-05–12, PHT-25–30, PHT-40. Use the official, a linked guardian, an assigned responder, and an unauthorized test role. | The official can perform barangay-scoped administration; guardian and responder access follows their approved relationship/assignment; cross-scope and unauthorized actions are rejected by the server. QR replacement revokes the old credential. |
+| 3. Public request and location | PHT-13–24, PHT-31–33, PHT-43. Test both with GPS declined and with one-time GPS accepted; separately opt into live sharing only when needed. | Requests remain possible without GPS. Initial location is visible only after server acceptance; live updates stop on stop/withdrawal and do not restart automatically. Show only the history allowed by the active policy and actual consent. Production historical retention is disabled; do not activate it for this test. |
+| 4. Responder and closure | PHT-25–31. Submit a fictional case, assign and accept it, add the permitted observation/report, then close it as the authorized official. | Assignment, report review, and closure permissions are enforced; case history remains available to authorized roles. Closed/withdrawn location summaries require eligible retained points; do not expect deleted or never-retained points to appear. |
+| 5. Notifications and records | PHT-34–36. Use an authorized test device and verify actual FCM delivery; inspect Activity Log, then export PDF and CSV. | Delivery is observed on-device with approved minimal lock-screen content; records and exports stay within the viewer’s role and date scope. |
+| 6. Accessibility and resilience | PHT-37–43. Repeat essential screens in English and Filipino, increase text size/use TalkBack, interrupt connectivity, and restore it. | Labels and actions remain understandable, permissions stay enforced, and recovery does not duplicate requests or restart location collection. |
+
+Do not create or modify production accounts, send invitations, or alter historical-retention policy as part of this checklist unless separately authorized. Do not use real assistance records or contact a real response team during testing.
