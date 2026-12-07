@@ -224,8 +224,7 @@ select public.create_public_assistance_request_with_consent(
 
 reset role;
 
--- Check live-sharing renewal does NOT duplicate the initial row in list_case_location_history_with_addresses,
--- and verify assigned responder + guardian + official can all retrieve the withdrawn case's 90-day history.
+-- Check live-sharing renewal does NOT duplicate the initial row in list_case_location_history_with_addresses.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000001', true);
 select is(
@@ -234,17 +233,22 @@ select is(
   1,
   'renewing live sharing does not duplicate the initial point in list_case_location_history_with_addresses'
 );
-select public.assign_responder(
-  current_setting('qralalay.loc_fix_case_1')::uuid,
-  'c7300000-0000-4000-8000-000000000004', 1
-);
 reset role;
 
--- Withdraw Requester 1; Case 1 remains active for Requester 2, while Requester 1's consented 90-day history & addresses survive!
+-- Withdraw Requester 1 before responder assignment; Case 1 remains active for Requester 2, while Requester 1's consented 90-day history & addresses survive!
 set local role service_role;
 select ok(
   public.cancel_public_assistance_request(repeat('1', 64)),
   'requester 1 withdrawal succeeds'
+);
+reset role;
+
+-- Official assigns responder to Case 1 (still open for Requester 2) so assigned responder can also retrieve Requester 1's withdrawn 90-day history.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000001', true);
+select public.assign_responder(
+  current_setting('qralalay.loc_fix_case_1')::uuid,
+  'c7300000-0000-4000-8000-000000000004', 1
 );
 reset role;
 
