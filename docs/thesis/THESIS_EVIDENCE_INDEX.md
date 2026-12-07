@@ -7,6 +7,7 @@ Use this index to cite the as-built artifact and separate source evidence from d
 - Repository: `LylaVillanueva/QRAlalayhelp`
 - Branch: `backend/invitation-email-resend-20261207`
 - Source commit: `b404575cb2cc33f9fac58907f8ff962076b8b70c`
+- Consolidated release-candidate branch: `release-candidate/20261203`, commit `559aca7` (fast-forwarded; no force push)
 - Release status: no final tag or APK; draft PR remains unmerged
 - Backend migrations: `QRAlalay-Backend/supabase/migrations/`
 - Isolated DB tests: `QRAlalay-Backend/supabase/tests/database/`
@@ -24,8 +25,8 @@ Use this index to cite the as-built artifact and separate source evidence from d
 
 ## Automated evidence
 
-- GitHub Actions run [#139](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47812240496) on source commit `b404575`: 41 isolated migrations; 774 pgTAP assertions across 23 suites; 43 Edge Function tests; one browser integration. All jobs passed.
-- Previously recorded Mobile tests: 234/234. Previously recorded Website tests: 24/24. Neither suite was rerun for this evidence update.
+- GitHub Actions run [#140](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47833176600) on consolidated release-candidate commit `559aca7`: 41 isolated migrations; 774 pgTAP assertions across 23 suites; 43 Edge Function tests; one browser integration. All jobs passed.
+- Local regression results: Mobile 234/234, Website 59/59, Edge Functions 43/43; website production build passed.
 - Invitation tests use isolated synthetic profiles and mocked Auth responses; no production email was sent, and CI does not prove SMTP inbox delivery.
 - No physical-device result is represented as passed.
 
@@ -41,4 +42,4 @@ Use this index to cite the as-built artifact and separate source evidence from d
 
 ## Document control
 
-These documents describe source commit `b404575`, the read-only Project B 40-migration ledger, CI run #139, and current backup/recovery evidence. The production invitation migration/functions remain undeployed; real email delivery and physical acceptance remain unverified. The private record-level deletion manifest is intentionally excluded from thesis documentation.
+These documents describe implementation source commit `b404575`, consolidated release-candidate commit `559aca7`, the read-only Project B 40-migration ledger, CI run #140, and current backup/recovery evidence. The production invitation migration/functions remain undeployed; real email delivery and physical acceptance remain unverified. The private record-level deletion manifest is intentionally excluded from thesis documentation.

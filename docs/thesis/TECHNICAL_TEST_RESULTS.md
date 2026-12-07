@@ -6,12 +6,14 @@
 
 | Target | Result | Evidence / limit |
 |---|---:|---|
-| Isolated Supabase migration application | 41 migrations applied | GitHub Actions run #139 on `b404575`; fresh isolated stack, not Project A or B |
-| Database assertions | 774 passed | 23 database suites in run #139 |
-| Edge Function tests | 43 passed | Run #139; invitation tests use mocked Auth responses |
-| Browser integration | 1 passed | Run #139 against isolated Supabase with fictional data |
-| Mobile tests | 234/234 previously recorded | From the current development branch before the final SQL-fixture-only corrections; not rerun for this evidence snapshot |
-| Website tests | 24/24 previously recorded | Not rerun for this evidence snapshot |
+| Isolated Supabase migration application | 41 migrations applied | GitHub Actions run #140 on consolidated release-candidate commit `559aca7`; fresh isolated stack, not Project A or B |
+| Database assertions | 774 passed | 23 database suites in run #140 |
+| Edge Function tests | 43 passed | Run #140; invitation tests use mocked Auth responses |
+| Browser integration | 1 passed | Run #140 against isolated Supabase with fictional data |
+| Mobile tests | 234/234 passed | `npm test --prefix QRAlalay-Mobile` on the consolidated release-candidate source |
+| Website tests | 59/59 passed | `npm test --prefix QRAlalay-Web` on the consolidated release-candidate source |
+| Website build | Passed | `npm run build --prefix QRAlalay-Web`; Vite production build completed |
+| Local Edge Function tests | 43/43 passed | `deno test` over the Supabase Edge Function tree |
 | Production migration ledger | 40 applied through `20261207150000` | Read-only query against Project B on 2026-12-07; target migration `20261207170000` is not applied |
 | Invitation migration dry run | One migration only | The prior CLI dry run for Project B reported only `20261207170000`; a fresh CLI dry run could not run in this session because the local CLI had no Management API access token |
 | Protected database backup | Archive and checksum verified | Fresh 2026-12-07 custom-format dump; `pg_restore --list` parsed 964 TOC entries. This is not a successful restore test. |
@@ -24,7 +26,7 @@
 
 ## Invitation implementation evidence
 
-Source commit `b404575` contains the updated invitation-context migration and compatible `invite-account` / `resend-guardian-invitation` implementations. Existing unconfirmed Auth accounts are resent using Supabase Auth's confirmation resend path; the code does not issue a second invite for an already-linked Auth account. JWT verification remains enabled by default for these authenticated official operations. Email confirmation and profile eligibility remain separate activation requirements. CI run #139 passed the isolated migration and Edge Function tests, but did not exercise the production SMTP provider or prove inbox delivery.
+Source commit `b404575` contains the updated invitation-context migration and compatible `invite-account` / `resend-guardian-invitation` implementations. Existing unconfirmed Auth accounts are resent using Supabase Auth's confirmation resend path; the code does not issue a second invite for an already-linked Auth account. JWT verification remains enabled by default for these authenticated official operations. Email confirmation and profile eligibility remain separate activation requirements. CI run #140 passed the isolated migration and Edge Function tests, but did not exercise the production SMTP provider or prove inbox delivery.
 
 The live database still has two unconfirmed, previously invited guardian accounts. Their `invited_at` metadata indicates an invitation attempt, not successful SMTP delivery. They are linked to residents whose operational status has not been classified, so neither account was resent, removed, or changed.
 
@@ -42,7 +44,7 @@ The last separately recorded website verification was Vercel deployment `dpl_AFL
 
 ## Reproduction and evidence links
 
-- GitHub Actions run [#139](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47812240496), commit `b404575`.
+- GitHub Actions run [#140](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/47833176600), consolidated release-candidate commit `559aca7`.
 - Source location and consent tests use fictional data; CI does not connect to Project A or Project B.
 - Physical tests must be recorded in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) with the actual build, device, date, result, and privacy-safe evidence. Do not mark unexecuted items as passed.
 - Never include resident identifiers, real QR credentials, coordinates, OTPs, tokens, private keys, or unrestricted database exports in public thesis materials.

@@ -67,4 +67,4 @@ The proposed 90 days remains unapproved. Do not configure it until the controlle
 
 ## Verification boundary
 
-Automated isolated tests use fictional data to check accepted/declined consent, address pairing, history/status RPC privileges, authorization, closed-case reads, expiry/deletion labels, and disabled policy. CI run #139 passed 774 database assertions, 43 Edge Function tests, and one browser integration. Browser and Edge tests use synthetic/mocked responses; neither contacts Photon. Production historical retention remains off; previously erased history is not recoverable by this feature. No physical-device acceptance is claimed.
+Automated isolated tests use fictional data to check accepted/declined consent, address pairing, history/status RPC privileges, authorization, closed-case reads, expiry/deletion labels, and disabled policy. CI run #140 passed 774 database assertions, 43 Edge Function tests, and one browser integration. Browser and Edge tests use synthetic/mocked responses; neither contacts Photon. Production historical retention remains off; previously erased history is not recoverable by this feature. No physical-device acceptance is claimed.

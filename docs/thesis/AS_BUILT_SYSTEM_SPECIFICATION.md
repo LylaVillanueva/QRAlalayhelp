@@ -54,8 +54,8 @@ Production historical retention remains `pending_review`; the retention period a
 |---|---|
 | 40 Project B migrations are applied through `20261207150000` | Deployed and read-only ledger verified on 2026-12-07 |
 | Invitation migration and function updates | Implemented in source commit `b404575`; CI verified; production not deployed |
-| Isolated GitHub Actions run | Run #139 on `b404575`: 41 migrations, 774 database assertions, 43 Edge Function tests, and one browser integration; all passed |
-| Prior Mobile and Website suites | 234/234 and 24/24 recorded before this snapshot; not rerun here |
+| Isolated GitHub Actions run | Run #140 on release-candidate commit `559aca7`: 41 migrations, 774 database assertions, 43 Edge Function tests, and one browser integration; all passed |
+| Local Mobile, Website, and Edge suites | Mobile 234/234, Website 59/59, Edge 43/43; website production build passed |
 | Production account preservation | Designated official profile/Auth confirmation/photo metadata and active contact row count checked read-only; no mutation |
 | Production invitation delivery | Not tested; no authorized test inbox provided and no email sent |
 | Production website | Last separate verification on 2026-12-06; not redeployed or rechecked here |
