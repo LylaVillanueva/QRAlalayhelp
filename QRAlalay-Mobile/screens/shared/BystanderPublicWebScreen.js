@@ -1,6 +1,6 @@
 import { typography, spacing, colors } from '../../constants/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, View, StyleSheet, TouchableOpacity, ScrollView, Linking } from 'react-native';
+import { AppState, Platform, View, StyleSheet, TouchableOpacity, ScrollView, Linking } from 'react-native';
 import Text from "../../components/AppText";
 import TextInput from "../../components/AppTextInput";
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,9 +10,11 @@ import ScreenState from "../../components/ScreenState";
 import { activePublicRequests } from '../../services/activePublicRequests';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { AppAlert } from '../../services/dialog';
+import BarangayContactActions from '../../components/BarangayContactActions';
 import AppModal from '../../components/modals/AppModal';
 import { createLiveLocation } from '../../services/liveLocation';
 import { LOCATION_CONSENT_NOTICE_VERSION } from '../../constants/locationConsent';
+import { distanceBetweenLocations, resolveNativeAddress } from '../../utils/locationAddress';
 const { canResolveInitialLocationAddress } = require('../../utils/locationAddressEligibility');
 const { mergeInitialLocationStatus } = require('../../utils/locationPresentation');
 
@@ -96,6 +98,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
   const [liveNotice, setLiveNotice] = useState(null);
   const submissionLock = useRef(false);
   const captureSequence = useRef(0);
+  const lastGeocodedPoint = useRef(null);
+  const lastGeocodedAddress = useRef('');
   const resultRef = useRef(null);
   resultRef.current = result;
   const persistRef = useRef(null);
@@ -106,6 +110,19 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       api,
       watchPosition: watchExpoPosition,
       requestFix: async () => toPoint(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })),
+      resolveAddress: async (point) => {
+        if (Platform.OS === 'web') return null;
+        if (lastGeocodedPoint.current && distanceBetweenLocations(lastGeocodedPoint.current, point) < 25) {
+          return lastGeocodedAddress.current || null;
+        }
+        const resolved = await resolveNativeAddress(Location, Platform.OS, point);
+        if (resolved.status === 'resolved' && resolved.address) {
+          lastGeocodedPoint.current = point;
+          lastGeocodedAddress.current = resolved.address;
+          return resolved.address;
+        }
+        return null;
+      },
       onChange: (next) => { setLive(next); persistRef.current?.(next); },
       renew: async () => {
         const current = resultRef.current;
@@ -377,8 +394,17 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
       }
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const point = toPoint(location);
-      setCapture({ status: 'captured', point, captureId, addressLookupConsented,
-        addressStatus: addressLookupConsented ? 'waiting' : 'not-consented', resolvedAddress: '' });
+      const nativeResolved = await resolveNativeAddress(Location, Platform.OS, point);
+      const nativeAddress = nativeResolved.status === 'resolved' ? nativeResolved.address : '';
+      if (captureSequence.current !== captureId) return;
+      setCapture({
+        status: 'captured',
+        point,
+        captureId,
+        addressLookupConsented,
+        addressStatus: nativeAddress ? 'resolved' : addressLookupConsented ? 'waiting' : 'not-consented',
+        resolvedAddress: nativeAddress,
+      });
     } catch {
       setCapture({ status: 'idle', point: null });
       AppAlert.error(t('locationCaptureFailed'), t('locationCaptureFailedBody'), [
@@ -412,10 +438,11 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           accuracyMeters: point.accuracy,
           deviceCapturedAt: point.capturedAt,
         } : {}),
-        // Keep the reported landmark separate. A GPS estimate is resolved
-        // after server acceptance through the consent-gated Edge Function.
+        // Keep the reported landmark separate. Use the on-device native address
+        // estimate when resolved; optional Photon lookup runs only as a fallback
+        // after explicit consent and server acceptance.
         bystanderNotes: note.trim(), locationDescription: landmark.trim() || null,
-        initialEstimatedAddress: null,
+        initialEstimatedAddress: capture.resolvedAddress || null,
         ...(historyChoice && locationPolicy?.enabled ? {
           historyPolicyVersion: locationPolicy.policyVersion,
           historyRetentionDays: locationPolicy.retentionDays,
@@ -441,7 +468,8 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
           ? mergeInitialLocationStatus({
             shared: submittedRequest.initialLocationSubmitted,
             retained: submittedRequest.initialLocationRetained === true, ...point,
-            addressStatus: capture.addressLookupConsented ? 'waiting' : 'not-consented',
+            estimatedAddress: capture.resolvedAddress || null,
+            addressStatus: capture.resolvedAddress ? 'resolved' : capture.addressLookupConsented ? 'waiting' : 'not-consented',
           }, submittedRequest)
           : { pending: true, ...point }
         : locationConfirmed
@@ -451,7 +479,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         setCapture((current) => current.captureId === capture.captureId
           ? { ...current, addressStatus: 'not-saved' } : current);
       }
-      if (canResolveInitialLocationAddress({
+      if (!capture.resolvedAddress && canResolveInitialLocationAddress({
         hasCapturedPoint: Boolean(point),
         addressLookupConsented: capture.addressLookupConsented,
         initialLocationSubmitted: submittedRequest?.initialLocationSubmitted,
@@ -818,13 +846,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         <Text style={styles.small}>{t('locationOptionalNote')} <Text style={styles.link} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request')}>{t('privacyQuestionsRequests')}</Text>.</Text>
       </View>}
       <Text style={styles.subtitle}>{t('needImmediateHelp')}</Text>
-      {/* Only a barangay-confirmed number is offered; Call 911 is always available. */}
-      {(resident.contacts || []).slice(0, 1).map((contact) => (
-        <TouchableOpacity key={contact.phone} style={styles.secondaryButton} onPress={() => call(contact.phone)} accessibilityRole="button">
-          <Text style={styles.secondaryText}>{t('callBarangayLabel')} · {contact.label}</Text>
-        </TouchableOpacity>
-      ))}
-      {!(resident.contacts || []).length ? <Text style={styles.small}>{t('noVerifiedBarangayPhone')}</Text> : null}
+      <BarangayContactActions contacts={resident.contacts || []} heading compact />
       <TouchableOpacity style={styles.secondaryButton} onPress={() => call('911')} accessibilityRole="button"><Text style={styles.secondaryText}>{t('call911')}</Text></TouchableOpacity>
     </ScrollView>
     <AppModal visible={locationConsentVisible} title={t('oneTimeLocationConsentTitle')} tone="info"
@@ -844,7 +866,9 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         <Text style={styles.link}>{locationPrivacyExpanded ? t('hideLocationPrivacy') : t('showLocationPrivacy')}</Text>
       </TouchableOpacity>
       {locationPrivacyExpanded && <View style={styles.privacyDetails}>
-        <Text style={styles.small}>{t('locationPrivacyDetails')}</Text>
+        <Text style={styles.small}>{locationPolicy?.enabled
+          ? t('locationPrivacyDetailsEnabled', { days: locationPolicy.retentionDays })
+          : t('locationPrivacyDetails')}</Text>
         {addressLookupEnabled && <Text style={styles.small}>{t('addressLookupPrivacyDetails')}</Text>}
       </View>}
     </AppModal>

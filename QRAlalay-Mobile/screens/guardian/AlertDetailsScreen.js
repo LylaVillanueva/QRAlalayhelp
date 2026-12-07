@@ -15,19 +15,21 @@ import CaseLocationCard from "../../components/CaseLocationCard";
 import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone, stageTone } from "../../components/CaseParts";
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAppData } from "../../contexts/AppDataContext";
+import useAlertDetails from "../../hooks/useAlertDetails";
 
 export default function AlertDetails({ route, navigation }) {
   const { t } = useAccessibilitySettings();
-  const { alerts, account, auditLogs = [] } = useAppData();
-  const alert = alerts.find((item) => item.id === (route.params?.alertId || route.params?.incidentId));
+  const { account, auditLogs = [] } = useAppData();
+  const alertId = route.params?.alertId || route.params?.incidentId;
+  const { alert, loading: alertLoading } = useAlertDetails(alertId);
 
-  if (!alert) return <ScreenState error={t('requestNotFound')} onBack={() => navigation.goBack()} />;
+  if (alertLoading || !alert) return <ScreenState loading={alertLoading} error={alertLoading ? null : t('requestNotFound')} onBack={() => navigation.goBack()} />;
 
   const statusLabel = stageLabel(alert.status, t);
   const timeline = buildCaseTimeline(alert, auditLogs, t);
   const headline = alert.status === 'escalated' ? { tone: 'danger', icon: 'exclamation-triangle', title: t('stageEscalated'), body: alert.escalationReason || t('noteEscalated') }
     : alert.hasDiscrepancy ? { tone: 'danger', icon: 'exclamation-triangle', title: t('disagreeTitle'), body: t('disagreeGuardianBody') }
-    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: t('timelineClosed'), body: alert.cancelledReason || alert.backendStatus === 'cancelled' ? t('noteCancelled') : null }
+    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: t('timelineClosed'), body: alert.outcome === 'cancelled' || alert.cancelledReason || alert.backendStatus === 'cancelled' ? t('noteCancelled') : null }
     : null;
 
   return (

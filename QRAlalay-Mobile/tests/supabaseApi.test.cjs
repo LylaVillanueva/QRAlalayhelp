@@ -107,14 +107,34 @@ test('case location is retrieved only through the authorized case RPC', async ()
   const mock = fixture();
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
-    return { data: [{ share_state: 'stale', latitude: 14.6, longitude: 120.97, accuracy_meters: 18, last_shared_at: '2026-11-30T02:00:00Z', expires_at: '2026-11-30T02:30:00Z' }], error: null };
+    return { data: [{
+      share_state: 'stale', latitude: 14.6, longitude: 120.97, accuracy_meters: 18,
+      last_shared_at: '2026-11-30T02:00:00Z', expires_at: '2026-11-30T02:30:00Z',
+      estimated_address: 'Juan Luna Street, Barangay 206, Tondo, Manila',
+      location_description: 'Near Barangay Hall',
+    }], error: null };
   };
   const { supabaseApi } = await loadSupabaseApi(mock);
   assert.deepEqual(await supabaseApi.getCaseLiveLocation('case-1'), {
     state: 'stale', latitude: 14.6, longitude: 120.97, accuracyMeters: 18,
     lastSharedAt: '2026-11-30T02:00:00Z', expiresAt: '2026-11-30T02:30:00Z',
+    estimatedAddress: 'Juan Luna Street, Barangay 206, Tondo, Manila',
+    locationDescription: 'Near Barangay Hall',
   });
-  assert.deepEqual(mock.calls[0], { rpc: 'get_case_live_location', args: { p_case_id: 'case-1' } });
+  assert.deepEqual(mock.calls[0], { rpc: 'get_case_live_location_with_address', args: { p_case_id: 'case-1' } });
+
+  // Older backends without the additive address RPC fall back cleanly.
+  const fallbackMock = fixture();
+  fallbackMock.supabase.rpc = async (name, args) => {
+    fallbackMock.calls.push({ rpc: name, args });
+    if (name === 'get_case_live_location_with_address') return { data: null, error: { code: 'PGRST202', message: 'not found' } };
+    return { data: [{ share_state: 'live', latitude: 14.61, longitude: 120.97, accuracy_meters: 10, last_shared_at: '2026-12-07T02:00:00Z', expires_at: '2026-12-07T02:30:00Z' }], error: null };
+  };
+  const { supabaseApi: fallbackApi } = await loadSupabaseApi(fallbackMock);
+  const fallback = await fallbackApi.getCaseLiveLocation('case-2');
+  assert.equal(fallback.state, 'live');
+  assert.equal(fallback.estimatedAddress, null);
+  assert.equal(fallbackMock.calls[1].rpc, 'get_case_live_location');
 });
 
 test('submitted case reports load every persisted submission with attribution and review status', async () => {
@@ -314,27 +334,35 @@ test('revokeQr calls the protected QR revocation RPC with card ID and reason', a
   await assert.rejects(() => supabaseApi.revokeQr({ token: 'opaque-token' }), /QR card ID is not available/);
 });
 
-test('barangay contact adapter uses scoped list, save, and official confirmation RPCs', async () => {
+test('barangay contact adapter uses typed scoped list/save and official confirmation RPCs', async () => {
   const mock = fixture();
   const { supabaseApi } = await loadSupabaseApi(mock);
   mock.supabase.rpc = async (name, args) => {
     mock.calls.push({ rpc: name, args });
-    if (name === 'list_my_barangay_contacts') return { data: [{
-      contact_id: 'contact-1', label: 'Barangay Hotline', phone: '+639171234567', availability: '24 hours',
-      is_primary: true, is_active: true, verified_at: '2026-11-25T00:00:00Z',
+    if (name === 'list_my_barangay_contact_methods') return { data: [{
+      contact_id: 'contact-1', label: 'Barangay 206', contact_type: 'phone', contact_value: '+639284166000',
+      availability: null, is_primary: false, is_active: true, verified_at: '2026-12-07T00:00:00Z',
+    }, {
+      contact_id: 'contact-2', label: 'Barangay 206', contact_type: 'email', contact_value: 'oskee75@gmail.com',
+      availability: null, is_primary: false, is_active: false, verified_at: null,
     }], error: null };
-    return { data: name === 'save_barangay_contact' ? 'contact-1' : true, error: null };
+    return { data: name === 'save_barangay_contact_method' ? 'contact-2' : true, error: null };
   };
 
   assert.deepEqual(await supabaseApi.listBarangayContacts(), [{
-    id: 'contact-1', label: 'Barangay Hotline', phone: '+639171234567', availability: '24 hours',
-    isPrimary: true, isActive: true, verifiedAt: '2026-11-25T00:00:00Z',
+    id: 'contact-1', label: 'Barangay 206', contactType: 'phone', value: '+639284166000', phone: '+639284166000',
+    availability: '', isPrimary: false, isActive: true, verifiedAt: '2026-12-07T00:00:00Z',
+    zoneNumber: null, districtNumber: null, locality: null,
+  }, {
+    id: 'contact-2', label: 'Barangay 206', contactType: 'email', value: 'oskee75@gmail.com', phone: null,
+    availability: '', isPrimary: false, isActive: false, verifiedAt: null,
+    zoneNumber: null, districtNumber: null, locality: null,
   }]);
-  assert.equal(await supabaseApi.saveBarangayContact({ id: null, label: 'Barangay Hotline', phone: '+639171234567', isPrimary: true }), 'contact-1');
+  assert.equal(await supabaseApi.saveBarangayContactMethod({ id: 'contact-2', label: 'Barangay 206', contactType: 'email', value: 'oskee75@gmail.com' }), 'contact-2');
   assert.equal(await supabaseApi.verifyBarangayContact('contact-1', true), true);
   assert.deepEqual(mock.calls.filter((call) => call.rpc).map(({ rpc, args }) => [rpc, args]), [
-    ['list_my_barangay_contacts', {}],
-    ['save_barangay_contact', { p_contact_id: null, p_label: 'Barangay Hotline', p_phone: '+639171234567', p_availability: null, p_is_primary: true }],
+    ['list_my_barangay_contact_methods', {}],
+    ['save_barangay_contact_method', { p_contact_id: 'contact-2', p_label: 'Barangay 206', p_contact_type: 'email', p_contact_value: 'oskee75@gmail.com', p_availability: null, p_is_primary: false }],
     ['verify_barangay_contact', { p_contact_id: 'contact-1', p_confirmed: true }],
   ]);
 });

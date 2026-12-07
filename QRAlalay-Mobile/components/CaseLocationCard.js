@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
+import * as Location from 'expo-location';
 import Text from './AppText';
 import { colors, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 import { AppAlert } from '../services/dialog';
+import { locationAddressKey, resolveNativeAddress } from '../utils/locationAddress';
 const {
   OPENFREEMAP_ATTRIBUTION,
   boundsForLocations,
@@ -60,7 +62,7 @@ function requesterState(group) {
       return state;
     }
   }
-  if (group.latest) return group.latest.recordState === 'initial' ? 'unavailable' : group.latest.recordState;
+  if (group.latest) return group.latest.recordState || 'unavailable';
   if (group.initial) return 'initial';
   return 'unavailable';
 }
@@ -122,10 +124,12 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [caseEvents, setCaseEvents] = useState([]);
   const [caseEventsUnavailable, setCaseEventsUnavailable] = useState(false);
   const [caseEventsLoading, setCaseEventsLoading] = useState(false);
+  const isClosedOrWithdrawn = alert.status === 'closed' || alert.outcome === 'cancelled';
   const [selectedRequester, setSelectedRequester] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(isClosedOrWithdrawn);
   const [allPointsOpen, setAllPointsOpen] = useState(false);
+  const [localAddresses, setLocalAddresses] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const [refreshErrorCode, setRefreshErrorCode] = useState('');
@@ -137,6 +141,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const lastFitSignature = useRef('');
   const historyRequest = useRef(0);
   const caseEventsRequest = useRef(0);
+  const attemptedAddressKeys = useRef(new Set());
 
   function clearMapLoadTimer() {
     if (mapLoadTimer.current) clearTimeout(mapLoadTimer.current);
@@ -173,8 +178,10 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     setCaseEventsLoading(false);
     setSelectedRequester(null);
     setSelectedPoint(null);
-    setDetailsOpen(false);
+    setDetailsOpen(alert.status === 'closed' || alert.outcome === 'cancelled');
     setAllPointsOpen(false);
+    setLocalAddresses({});
+    attemptedAddressKeys.current = new Set();
     historyRequest.current += 1;
     caseEventsRequest.current += 1;
     setMapReady(false);
@@ -223,10 +230,11 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     return () => { active = false; clearInterval(timer); };
   }, [alert.id, allowRequesterLocations]);
 
-  // Historical rows and their state are audited reads, so load once when the
-  // viewer opens the history and refresh only when they reopen or request it.
+  // Load authorized history, stored estimated addresses, and status once on
+  // mount (and on manual Refresh) so both live addresses and withdrawn/closed
+  // historical locations appear immediately without extra taps.
   useEffect(() => {
-    if (!allowRequesterLocations || !detailsOpen) return undefined;
+    if (!allowRequesterLocations) return undefined;
     let active = true;
     const requestId = ++historyRequest.current;
     const load = async () => {
@@ -265,10 +273,10 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     };
     void load();
     return () => { active = false; };
-  }, [alert.id, allowRequesterLocations, detailsOpen, historyRefreshCount]);
+  }, [alert.id, allowRequesterLocations, historyRefreshCount]);
 
   useEffect(() => {
-    if (!detailsOpen || !allowRequesterLocations) return undefined;
+    if (!allowRequesterLocations) return undefined;
     let active = true;
     const requestId = ++caseEventsRequest.current;
     const load = async () => {
@@ -286,7 +294,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     };
     void load();
     return () => { active = false; };
-  }, [alert.id, allowRequesterLocations, detailsOpen]);
+  }, [alert.id, allowRequesterLocations, historyRefreshCount]);
 
   // Current eligible points and authorized history are always merged. History
   // retention status does not decide whether an unexpired active point can be
@@ -328,11 +336,46 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     });
   }, [group]);
   const additionalPoints = points.filter((item) => !summaryPoints.some((summary) => recordKey(summary) === recordKey(item)));
-  const locationSummary = buildLocationSummary(point);
+  const resolvedAddressFor = (item) => {
+    if (!item) return '';
+    if (typeof item.estimatedAddress === 'string' && item.estimatedAddress.trim()) return item.estimatedAddress.trim();
+    const key = locationAddressKey(item);
+    return key && localAddresses[key] ? localAddresses[key] : '';
+  };
+  const pointWithResolvedAddress = point ? { ...point, estimatedAddress: resolvedAddressFor(point) || null } : null;
+  const pointHasServerAddress = Boolean(typeof point?.estimatedAddress === 'string' && point.estimatedAddress.trim());
+  const locationSummary = buildLocationSummary(pointWithResolvedAddress);
   const activeRequestCount = allowRequesterLocations
     ? Number(currentRows[0]?.activeRequestCount || historyRows[0]?.active_request_count || 0)
     : null;
   const markerSignature = `${group ? groupKey(group) : ''}:${mapPoints.map(recordKey).join('|')}`;
+
+  // On Android/iOS, resolve any displayed coordinate that does not yet have a
+  // server-stored estimated address via the device's own OS geocoder (cached by
+  // coordinate key; never requests GPS permission or calls external Photon).
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const targets = [point, ...summaryPoints].filter((item) => {
+      if (!item || (typeof item.estimatedAddress === 'string' && item.estimatedAddress.trim())) return false;
+      const key = locationAddressKey(item);
+      return Boolean(key && !attemptedAddressKeys.current.has(key));
+    });
+    if (!targets.length) return undefined;
+    let active = true;
+    (async () => {
+      for (const target of targets) {
+        const key = locationAddressKey(target);
+        if (!key || attemptedAddressKeys.current.has(key)) continue;
+        attemptedAddressKeys.current.add(key);
+        const resolved = await resolveNativeAddress(Location, Platform.OS, target);
+        if (!active) return;
+        if (resolved.status === 'resolved' && resolved.address) {
+          setLocalAddresses((current) => (current[key] === resolved.address ? current : { ...current, [key]: resolved.address }));
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [alert.id, point?.latitude, point?.longitude, point?.estimatedAddress, summaryPoints]);
 
   useEffect(() => {
     if (!NativeMap || !NativeCamera || !NativeMarker || !mapPoints.length || mapUnavailable) {
@@ -435,7 +478,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         ? <>
           <Text style={styles.summaryLabel}>{t('locEstimatedAddressLabel')}</Text>
           <Text style={styles.address}>{locationSummary.estimatedAddress}</Text>
-          <Text style={styles.meta}>{t('locAddressAttribution')}</Text>
+          <Text style={styles.meta}>{pointHasServerAddress ? t('locAddressAttribution') : t('locEstimatedAddress')}</Text>
         </>
         : <>
           <Text style={styles.summaryLabel}>{t('locCoordinatesFallbackLabel')}</Text>
@@ -449,6 +492,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
         {locationSummary.updatedAt && <Text style={styles.meta}>{t('locLastUpdated', { time: when(locationSummary.updatedAt) })}</Text>}
         {locationSummary.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(locationSummary.accuracyMeters) })}</Text>}
+        {point.retentionExpiresAt && point.policyVersion
+          ? <Text style={styles.meta}>{t('locExpiresAt', { date: new Date(point.retentionExpiresAt).toLocaleDateString() })}</Text> : null}
       </View>
     </View>}
 
@@ -537,8 +582,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
               </View>
               <View style={styles.timelineCopy}>
                 <Text style={styles.timelineTitle}>{pointTitle(item, kind, t)}</Text>
-                {item.estimatedAddress
-                  ? <Text style={styles.historyAddress}>{item.estimatedAddress}</Text>
+                {resolvedAddressFor(item)
+                  ? <Text style={styles.historyAddress}>{resolvedAddressFor(item)}</Text>
                   : <Text style={styles.meta}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>}
                 {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locLastUpdated', { time: when(item.serverReceivedAt) })}</Text>}
                 {item.retentionExpiresAt && item.policyVersion
@@ -563,8 +608,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
                 <View style={styles.timelineMarker}><View style={styles.dotSmall} /></View>
                 <View style={styles.timelineCopy}>
                   <Text style={styles.timelineTitle}>{pointTitle(item, kind, t)}</Text>
-                  {item.estimatedAddress
-                    ? <Text style={styles.historyAddress}>{item.estimatedAddress}</Text>
+                  {resolvedAddressFor(item)
+                    ? <Text style={styles.historyAddress}>{resolvedAddressFor(item)}</Text>
                     : <Text style={styles.meta}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>}
                   {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locLastUpdated', { time: when(item.serverReceivedAt) })}</Text>}
                   {item.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(item.accuracyMeters) })}</Text>}

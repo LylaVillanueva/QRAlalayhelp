@@ -96,7 +96,7 @@ function normalizeCurrentLocation(row, nowMs = Date.now()) {
     locationSessionId: row.locationSessionId || row.location_session_id || null,
     requesterNumber,
     activeRequestCount: numberOrNull(row.activeRequestCount ?? row.active_request_count) ?? 0,
-    recordType: String(row.recordType || row.record_type || 'latest'),
+    recordType: String(row.recordType || row.record_type || (state === 'initial' ? 'initial' : 'latest')),
     sequence: numberOrNull(row.sequence),
     latitude,
     longitude,
@@ -150,7 +150,12 @@ function pickLatest(records) {
   const latestRows = records.filter((record) => record.recordType === 'latest');
   if (latestRows.length) return latestRows[latestRows.length - 1];
   const current = records.filter((record) => record.recordType !== 'initial' && CURRENT_STATES.has(record.recordState));
-  return current.length ? current[current.length - 1] : null;
+  if (current.length) return current[current.length - 1];
+  // Withdrawn and closed requests mark retained points as `historical`. Pick
+  // the newest non-initial retained point so the last shared location remains
+  // visible in summary views and on the map.
+  const retained = records.filter((record) => record.recordType !== 'initial' && record.recordState === 'historical');
+  return retained.length ? retained[retained.length - 1] : null;
 }
 
 function samePoint(left, right) {

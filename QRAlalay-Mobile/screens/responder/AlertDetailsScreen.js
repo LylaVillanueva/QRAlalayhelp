@@ -11,6 +11,7 @@ import ObservationActions from "../../components/ObservationActions";
 import BrandHeader from "../../components/BrandHeader";
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useAppData } from "../../contexts/AppDataContext";
+import useAlertDetails from "../../hooks/useAlertDetails";
 import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone, stageTone } from "../../components/CaseParts";
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
@@ -20,8 +21,9 @@ import { AppAlert } from '../../services/dialog';
 
 export default function AlertDetails({ route, navigation }) {
   const { t } = useAccessibilitySettings();
-  const { alerts, account, auditLogs = [], markGuardianUnreachable, markResponderUnreachable, respondToAssignment } = useAppData();
-  const alert = alerts.find((item) => item.id === (route.params?.alertId || route.params?.incidentId));
+  const { account, auditLogs = [], markGuardianUnreachable, markResponderUnreachable, respondToAssignment } = useAppData();
+  const alertId = route.params?.alertId || route.params?.incidentId;
+  const { alert, loading: alertLoading } = useAlertDetails(alertId);
   const [guardianModalVisible, setGuardianModalVisible] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [submittingGuardian, setSubmittingGuardian] = useState(false);
@@ -29,7 +31,7 @@ export default function AlertDetails({ route, navigation }) {
   const [declineVisible, setDeclineVisible] = useState(false);
   const [responding, setResponding] = useState(false);
 
-  if (!alert) return <ScreenState error={t('requestNotFound')} onBack={() => navigation.goBack()} />;
+  if (alertLoading || !alert) return <ScreenState loading={alertLoading} error={alertLoading ? null : t('requestNotFound')} onBack={() => navigation.goBack()} />;
 
   const isAssignedResponder = Boolean(alert.responderId && account?.id === alert.responderId);
   const reportSubmitted = Boolean(alert.report_submitted_at || alert.incidentReport);
@@ -82,7 +84,7 @@ export default function AlertDetails({ route, navigation }) {
   const openReport = () => navigation.navigate(reportSubmitted ? 'SubmittedIncidentReportScreen' : 'IncidentReportScreen', { alertId: alert.id, resident: { photoUrl: alert.residentPhotoUrl, name: alert.residentName, id: alert.residentId } });
   const headline = alert.status === 'escalated' ? { tone: 'danger', icon: 'exclamation-triangle', title: t('stageEscalated'), body: alert.escalationReason || t('noteEscalated') }
     : alert.hasDiscrepancy ? { tone: 'danger', icon: 'exclamation-triangle', title: t('disagreeTitle'), body: t('disagreeResponderBody') }
-    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: t('timelineClosed'), body: alert.cancelledReason || alert.backendStatus === 'cancelled' ? t('noteCancelled') : null }
+    : alert.status === 'closed' ? { tone: 'success', icon: 'check-circle', title: t('timelineClosed'), body: alert.outcome === 'cancelled' || alert.cancelledReason || alert.backendStatus === 'cancelled' ? t('noteCancelled') : null }
     : awaitingAcceptance ? { tone: 'pending', icon: 'clock', title: t('waitingForYouToAccept'), body: null }
     : null;
 

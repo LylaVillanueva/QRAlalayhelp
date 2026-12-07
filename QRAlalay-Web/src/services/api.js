@@ -127,13 +127,18 @@ async function clearPublicRequestByCapability(requestToken) {
 export const api = {
   getPublicQrView: (token) => invoke('public-qr-view', { token }),
   async getPublicBarangayContacts() {
-    return publicRpc('list_public_study_area_contacts').then((rows) => rows.map((row) => ({
+    return publicRpc('list_public_study_area_contact_methods').then((rows) => rows.map((row) => ({
       id: row.contact_id,
       label: row.label,
+      contactType: row.contact_type,
+      value: row.contact_value,
       phone: row.phone,
       availability: row.availability || '',
       verifiedAt: row.verified_at,
       barangayName: row.barangay_name,
+      zoneNumber: row.zone_number ?? null,
+      districtNumber: row.district_number ?? null,
+      locality: row.locality || null,
     })));
   },
 
@@ -211,6 +216,13 @@ export const api = {
       locationDescription: body.locationDescription,
       initialEstimatedAddress: body.initialEstimatedAddress,
     });
+    try {
+      const storageKey = await storageKeyFor(token);
+      const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (stored?.requestToken === capabilities.requestToken) {
+        localStorage.setItem(storageKey, JSON.stringify({ ...stored, submitted: true }));
+      }
+    } catch { /* Non-fatal: the server remains authoritative. */ }
     if (data.historyRetentionConsented === true && body.historyPolicyVersion
       && Number.isInteger(body.historyRetentionDays) && body.historyRetentionDays > 0) {
       rememberLocationHistoryConsent(
@@ -235,7 +247,26 @@ export const api = {
   },
 
   async recordLocationConsentDecision(token, consentType, granted, policyVersion = LOCATION_CONSENT_NOTICE_VERSION) {
-    const capability = await capabilitiesFor(token);
+    let capability = await capabilitiesFor(token);
+    // If a stored capability belongs to an already-cancelled or closed request,
+    // rotate to a fresh capability BEFORE recording pre-request consent so the
+    // subsequent submit-assistance-request matches the recorded consent event.
+    if (capability.submitted === true) {
+      let existing = null;
+      try {
+        existing = requirePublicRequestStatus(await invoke('public-assistance-status', { requestToken: capability.requestToken }));
+      } catch (error) {
+        if (error?.status !== 404 || error?.code !== 'REQUEST_NOT_FOUND') throw error;
+      }
+      if (existing && (existing.cancelled || existing.status === 'closed')) {
+        const fresh = newCapabilities();
+        if (capability.storageKey) {
+          localStorage.setItem(capability.storageKey, JSON.stringify(fresh));
+          sessionStorage.removeItem(legacyStorageKey(token));
+        }
+        capability = { ...fresh, storageKey: capability.storageKey };
+      }
+    }
     return invoke('location-share', {
       action: 'consent', token, idempotencyKey: capability.idempotencyKey,
       requestToken: capability.requestToken, locationToken: capability.locationToken,
@@ -300,6 +331,13 @@ export const api = {
     longitude: point.longitude,
     accuracyMeters: Number.isFinite(point.accuracy) && point.accuracy >= 0 ? point.accuracy : null,
     ...(point.capturedAt ? { deviceCapturedAt: point.capturedAt } : {}),
+    ...(point.estimatedAddress ? { estimatedAddress: point.estimatedAddress } : {}),
+  }),
+  saveLocationAddress: (locationToken, updateId, estimatedAddress) => invoke('location-share', {
+    action: 'address',
+    locationToken,
+    updateId: updateId || null,
+    estimatedAddress,
   }),
   newLocationUpdateId: () => crypto.randomUUID(),
   stopLocationShare: (locationToken) => invoke('location-share', { action: 'stop', locationToken }),

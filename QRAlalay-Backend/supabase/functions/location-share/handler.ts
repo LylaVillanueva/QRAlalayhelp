@@ -333,7 +333,19 @@ export async function handleLocationShare(request: Request) {
         const accepted = result?.accepted === true;
         sharing = result?.sharing === true;
         let addressSaved = false;
-        const estimatedAddress = optionalText(body.estimatedAddress, "estimated address", 500);
+        let estimatedAddress = optionalText(body.estimatedAddress, "estimated address", 500);
+        if (accepted && !estimatedAddress && Deno.env.get("PHOTON_EXTERNAL_LOOKUP_ENABLED") === "true") {
+          try {
+            const lookupConsented = await serviceRpc("has_public_external_address_lookup_consent", {
+              p_location_token_hash: tokenHash,
+            }) === true;
+            if (lookupConsented) {
+              estimatedAddress = await reverseGeocodePhoton(latitude, longitude);
+            }
+          } catch {
+            // Optional server lookup must never fail an accepted live location update.
+          }
+        }
         if (accepted && estimatedAddress) {
           try {
             addressSaved = await serviceRpc("record_public_location_address", {
@@ -354,6 +366,7 @@ export async function handleLocationShare(request: Request) {
               sharing,
               accepted,
               addressSaved,
+              ...(addressSaved && estimatedAddress ? { estimatedAddress } : {}),
               duplicate: result?.duplicate === true,
               updateId: result?.updateId ?? updateId,
               sequence: result?.sequence ?? null,

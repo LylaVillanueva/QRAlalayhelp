@@ -76,12 +76,19 @@ test('public QR lookup calls the public Edge Function with the publishable key',
   });
 });
 
-test('public home can retrieve only the backend-approved study-area contact list without a QR token', async () => {
-  await withApi([responseBody([{ contact_id: 'contact-1', barangay_name: 'Barangay 206', label: 'Barangay Office',
-    phone: '+639171234567', availability: 'Office hours', verified_at: '2026-12-03T00:00:00Z' }])], async (api, calls) => {
-    assert.deepEqual(await api.getPublicBarangayContacts(), [{ id: 'contact-1', barangayName: 'Barangay 206',
-      label: 'Barangay Office', phone: '+639171234567', availability: 'Office hours', verifiedAt: '2026-12-03T00:00:00Z' }]);
-    assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/rpc/list_public_study_area_contacts');
+test('public home retrieves only active verified typed contact methods without a QR token', async () => {
+  await withApi([responseBody([{ contact_id: 'contact-1', barangay_name: 'Barangay 206', label: 'Barangay 206',
+    contact_type: 'phone', contact_value: '+639284166000', phone: '+639284166000', availability: null, is_primary: false,
+    verified_at: '2026-12-07T00:00:00Z' }, { contact_id: 'contact-2', barangay_name: 'Barangay 206', label: 'Barangay 206',
+    contact_type: 'email', contact_value: 'oskee75@gmail.com', phone: null, availability: null, is_primary: false,
+    verified_at: '2026-12-07T00:00:00Z' }])], async (api, calls) => {
+    assert.deepEqual(await api.getPublicBarangayContacts(), [{ id: 'contact-1', barangayName: 'Barangay 206', label: 'Barangay 206',
+      contactType: 'phone', value: '+639284166000', phone: '+639284166000', availability: '', verifiedAt: '2026-12-07T00:00:00Z',
+      zoneNumber: null, districtNumber: null, locality: null },
+    { id: 'contact-2', barangayName: 'Barangay 206', label: 'Barangay 206', contactType: 'email', value: 'oskee75@gmail.com',
+      phone: null, availability: '', verifiedAt: '2026-12-07T00:00:00Z',
+      zoneNumber: null, districtNumber: null, locality: null }]);
+    assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/rpc/list_public_study_area_contact_methods');
     assert.equal(calls[0].options.method, 'POST');
     assert.deepEqual(JSON.parse(calls[0].options.body), {});
     assert.equal(calls[0].options.headers.apikey, 'placeholder-public-key');

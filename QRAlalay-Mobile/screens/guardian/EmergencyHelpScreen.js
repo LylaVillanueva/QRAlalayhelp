@@ -10,6 +10,7 @@ import BrandHeader from "../../components/BrandHeader";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { translate } from '../../constants/translations';
 import { AppAlert } from '../../services/dialog';
+import BarangayContactActions from '../../components/BarangayContactActions';
 
 const EMERGENCY_PHONE = '911';
 
@@ -37,8 +38,9 @@ export default function EmergencyHelpScreen({ navigation, route }) {
   const { t } = useAccessibilitySettings();
   const { account, barangayContacts = [] } = useAppData();
   const barangay = account.barangayName || t('yourBarangay');
-  const barangayContact = barangayContacts.find((contact) => contact.isActive && contact.verifiedAt && contact.isPrimary)
-    || barangayContacts.find((contact) => contact.isActive && contact.verifiedAt)
+  const verifiedContacts = barangayContacts.filter((contact) => contact.isActive && contact.verifiedAt);
+  const barangayContact = verifiedContacts.find((contact) => contact.contactType === 'phone' && contact.isPrimary)
+    || verifiedContacts.find((contact) => contact.contactType === 'phone' || contact.phone)
     || null;
   const confirmCall = (type) => {
     const is911 = type === '911';
@@ -66,8 +68,9 @@ export default function EmergencyHelpScreen({ navigation, route }) {
     }
   }, [requestedCall]);
 
-  const savedOn = barangayContact?.isCached
-    ? (barangayContact.cachedAt ? new Date(barangayContact.cachedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : t('anEarlierSync'))
+  const cachedContact = verifiedContacts.find((contact) => contact.isCached);
+  const savedOn = cachedContact?.isCached
+    ? (cachedContact.cachedAt ? new Date(cachedContact.cachedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : t('anEarlierSync'))
     : null;
 
   return (
@@ -75,14 +78,8 @@ export default function EmergencyHelpScreen({ navigation, route }) {
       <BrandHeader title={t('getHelpNow')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.tile}>
-          <View style={styles.tileTop}>
-            <View style={styles.iconCircle}><FontAwesome5 name="phone-alt" size={20} color={colors.alertInk} /></View>
-            <View style={styles.cardText}>
-              <Text style={styles.cardTitle}>{barangay}</Text>
-              <Text style={styles.cardSubtitle}>{barangayContact ? `${barangayContact.label}${barangayContact.isCached ? '' : ` · ${t('verified')}`}` : t('noVerifiedNumberYet')}</Text>
-            </View>
-            {barangayContact?.phone ? <Text style={styles.number} selectable>{barangayContact.phone}</Text> : null}
-          </View>
+          <Text style={styles.cardTitle}>{barangay}</Text>
+          <BarangayContactActions contacts={verifiedContacts} barangayInfo={verifiedContacts[0]} heading />
           {savedOn ? (
             <View style={styles.cachedRow} accessible accessibilityLabel={`${t('savedOn', { date: savedOn })}. ${t('offlineCopy')}.`}>
               <View style={styles.cachedChip}>
@@ -92,15 +89,7 @@ export default function EmergencyHelpScreen({ navigation, route }) {
               <Text style={styles.cachedText}>{t('offlineCopy')}</Text>
             </View>
           ) : null}
-          {barangayContact ? (
-            <TouchableOpacity style={[styles.callButton, styles.callPrimary]} onPress={() => confirmCall('barangay')} activeOpacity={0.85}
-              accessibilityRole="button" accessibilityLabel={`${t('callName', { name: barangay })}${barangayContact.phone ? `, ${barangayContact.phone}` : ''}`}>
-              <FontAwesome5 name="phone-alt" size={16} color={colors.onPrimary} />
-              <Text style={styles.callPrimaryText}>{t('callBarangay')}</Text>
-            </TouchableOpacity>
-          ) : (
-            <Text style={styles.missing}>{t('askBarangayAddNumber')}</Text>
-          )}
+          {!barangayContact ? <Text style={styles.missing}>{t('askBarangayAddNumber')}</Text> : null}
         </View>
 
         <View style={styles.tile}>

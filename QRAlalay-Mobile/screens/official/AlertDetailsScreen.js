@@ -14,18 +14,20 @@ import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import { ActionButton, Card, Chip, Collapsible, TONES, Timeline, observationTone, stageTone } from "../../components/CaseParts";
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAppData } from "../../contexts/AppDataContext";
+import useAlertDetails from "../../hooks/useAlertDetails";
 import CaseLocationCard from "../../components/CaseLocationCard";
 import { AppAlert } from '../../services/dialog';
 
 export default function AlertDetails({ route, navigation }) {
   const { t } = useAccessibilitySettings();
-  const { alerts, account, auditLogs = [], closeIncident, markGuardianUnreachable } = useAppData();
+  const { account, auditLogs = [], closeIncident, markGuardianUnreachable } = useAppData();
   const [closing, setClosing] = useState(false);
   const [showCloseReason, setShowCloseReason] = useState(false);
   const [showUnreachableModal, setShowUnreachableModal] = useState(false);
   const [markingUnreachable, setMarkingUnreachable] = useState(false);
-  const alert = alerts.find((item) => item.id === (route.params?.alertId || route.params?.incidentId));
-  if (!alert) return <ScreenState error={t('requestNotFound')} onBack={() => navigation.goBack()} />;
+  const alertId = route.params?.alertId || route.params?.incidentId;
+  const { alert, loading: alertLoading } = useAlertDetails(alertId);
+  if (alertLoading || !alert) return <ScreenState loading={alertLoading} error={alertLoading ? null : t('requestNotFound')} onBack={() => navigation.goBack()} />;
 
   const guardianPending = alert.status !== 'closed' && !alert.officialReviewRequired && alert.guardianStatus === 'Waiting';
 

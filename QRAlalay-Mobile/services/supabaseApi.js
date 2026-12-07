@@ -366,14 +366,17 @@ export const supabaseApi = {
     });
     await functionFailure(error);
     const result = data?.data;
-    if (result?.historyRetentionConsented === true && body.historyPolicyVersion
-      && Number.isInteger(body.historyRetentionDays) && body.historyRetentionDays > 0) {
+    try {
       await sessionStorage.setItem(requestKey(token), JSON.stringify({
         ...capability,
-        historyPolicyVersion: body.historyPolicyVersion,
-        historyRetentionDays: body.historyRetentionDays,
+        submitted: true,
+        ...(result?.historyRetentionConsented === true && body.historyPolicyVersion
+          && Number.isInteger(body.historyRetentionDays) && body.historyRetentionDays > 0 ? {
+            historyPolicyVersion: body.historyPolicyVersion,
+            historyRetentionDays: body.historyRetentionDays,
+          } : {}),
       }));
-    }
+    } catch { /* Non-fatal: the server remains authoritative. */ }
     return {
       status: result?.status,
       joined: result?.joinedExisting,
@@ -389,7 +392,20 @@ export const supabaseApi = {
   },
 
   async recordLocationConsentDecision(qrToken, consentType, granted, policyVersion = LOCATION_CONSENT_NOTICE_VERSION) {
-    const capability = await publicCapabilities(qrToken);
+    let capability = await publicCapabilities(qrToken);
+    if (capability.submitted === true) {
+      let existing = null;
+      try {
+        existing = await this.getPublicAssistanceStatus(capability.requestToken);
+      } catch (error) {
+        if (error?.status !== 404 || error?.code !== 'REQUEST_NOT_FOUND') throw error;
+      }
+      if (existing && (existing.cancelled || existing.status === 'closed')) {
+        await sessionStorage.removeItem(requestKey(qrToken)).catch(() => {});
+        await sessionStorage.removeItem(requestOwnerKey(capability.requestToken)).catch(() => {});
+        capability = await publicCapabilities(qrToken, true);
+      }
+    }
     const { data, error } = await supabase.functions.invoke('location-share', { body: {
       action: 'consent', token: qrToken, idempotencyKey: capability.idempotencyKey,
       requestToken: capability.requestToken, locationToken: capability.locationToken,
@@ -469,6 +485,7 @@ export const supabaseApi = {
       latitude: position.latitude, longitude: position.longitude,
       accuracyMeters: typeof position.accuracy === 'number' && Number.isFinite(position.accuracy) && position.accuracy >= 0 ? position.accuracy : null,
       ...(position.capturedAt ? { deviceCapturedAt: position.capturedAt } : {}),
+      ...(position.estimatedAddress ? { estimatedAddress: position.estimatedAddress } : {}),
     } });
     await functionFailure(error);
     return data?.data;
@@ -594,14 +611,19 @@ export const supabaseApi = {
   getMyProfile,
 
   async listBarangayContacts() {
-    return rows(await rpc('list_my_barangay_contacts')).map((row) => ({
+    return rows(await rpc('list_my_barangay_contact_methods')).map((row) => ({
       id: row.contact_id,
       label: row.label,
-      phone: row.phone,
+      contactType: row.contact_type,
+      value: row.contact_value,
+      phone: row.phone || (row.contact_type === 'phone' ? row.contact_value : null),
       availability: row.availability || '',
       isPrimary: row.is_primary,
       isActive: row.is_active,
       verifiedAt: row.verified_at || null,
+      zoneNumber: row.zone_number ?? null,
+      districtNumber: row.district_number ?? null,
+      locality: row.locality || null,
     }));
   },
 
@@ -610,6 +632,17 @@ export const supabaseApi = {
       p_contact_id: contact.id || null,
       p_label: contact.label,
       p_phone: contact.phone,
+      p_availability: contact.availability || null,
+      p_is_primary: Boolean(contact.isPrimary),
+    });
+  },
+
+  async saveBarangayContactMethod(contact) {
+    return rpc('save_barangay_contact_method', {
+      p_contact_id: contact.id || null,
+      p_label: contact.label,
+      p_contact_type: contact.contactType,
+      p_contact_value: contact.value,
       p_availability: contact.availability || null,
       p_is_primary: Boolean(contact.isPrimary),
     });
@@ -716,7 +749,10 @@ export const supabaseApi = {
   },
 
   async getCaseLiveLocation(caseId) {
-    const result = await rpc('get_case_live_location', { p_case_id: caseId });
+    const withAddress = await optionalRpc('get_case_live_location_with_address', { p_case_id: caseId });
+    const result = withAddress.unavailable
+      ? await rpc('get_case_live_location', { p_case_id: caseId })
+      : withAddress.data;
     const row = rows(result)[0];
     if (!row) return null;
     return {
@@ -726,6 +762,8 @@ export const supabaseApi = {
       accuracyMeters: row.accuracy_meters,
       lastSharedAt: row.last_shared_at,
       expiresAt: row.expires_at,
+      estimatedAddress: row.estimated_address || null,
+      locationDescription: row.location_description || null,
     };
   },
 
@@ -746,6 +784,7 @@ export const supabaseApi = {
         accuracyMeters: row.accuracy_meters,
         lastSharedAt: row.last_shared_at,
         expiresAt: row.expires_at,
+        ...(row.estimated_address ? { estimatedAddress: row.estimated_address } : {}),
         locationDescription: row.location_description || null,
       };
     });

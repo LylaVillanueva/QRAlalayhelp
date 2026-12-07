@@ -213,3 +213,36 @@ test('location history includes only real withdrawal and case lifecycle events w
     { id: 'closed', kind: 'case_closed', createdAt: '2026-12-06T03:20:00Z' },
   ]);
 });
+
+test('withdrawn requests keep both initial and last shared historical points in summary and map', () => {
+  const now = Date.parse('2026-12-07T00:00:00Z');
+  const [group] = groupRequesterHistory(
+    [{ requesterNumber: 1, locationStatus: 'stopped' }],
+    [
+      row({
+        record_id: 'h-init', record_type: 'initial', record_state: 'historical', update_id: 'u-init', sequence: 0,
+        latitude: 14.6115, longitude: 120.9685, server_received_at: '2026-12-06T01:00:00Z',
+        estimated_address: 'Juan Luna Street, Barangay 206, Tondo, Manila',
+        policy_version: 'policy-90d-v1', retention_expires_at: '2027-03-06T01:00:00Z',
+      }),
+      row({
+        record_id: 'h-mid', record_type: 'live_update', record_state: 'historical', update_id: 'u-mid', sequence: 1,
+        latitude: 14.6118, longitude: 120.9688, server_received_at: '2026-12-06T01:01:00Z',
+        estimated_address: 'Dagupan Street, Barangay 206, Tondo, Manila',
+        policy_version: 'policy-90d-v1', retention_expires_at: '2027-03-06T01:01:00Z',
+      }),
+      row({
+        record_id: 'h-last', record_type: 'live_update', record_state: 'historical', update_id: 'u-last', sequence: 2,
+        latitude: 14.6122, longitude: 120.9691, server_received_at: '2026-12-06T01:02:00Z',
+        estimated_address: 'Rizal Avenue, Barangay 206, Tondo, Manila',
+        policy_version: 'policy-90d-v1', retention_expires_at: '2027-03-06T01:02:00Z',
+      }),
+    ],
+    now,
+  );
+  assert.equal(group.initial.updateId, 'u-init');
+  assert.equal(group.initial.estimatedAddress, 'Juan Luna Street, Barangay 206, Tondo, Manila');
+  assert.equal(group.latest.updateId, 'u-last');
+  assert.equal(group.latest.estimatedAddress, 'Rizal Avenue, Barangay 206, Tondo, Manila');
+  assert.deepEqual(group.intermediate.map((item) => item.updateId), ['u-mid']);
+});

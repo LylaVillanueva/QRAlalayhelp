@@ -104,6 +104,7 @@ export const AUDIT_ACTION_TITLE_KEYS = {
   'assistance_case.location_preservation_hold_set': 'actLocationHoldSet',
   'assistance_case.location_preservation_hold_cleared': 'actLocationHoldCleared',
   'barangay.configuration_renamed': 'actBarangayRenamed',
+  'barangay.configuration_updated': 'actBarangayUpdated',
   'barangay_contact.created': 'actContactAdded',
   'barangay_contact.updated': 'actContactUpdated',
   'barangay_contact.verification_changed': 'actContactVerification',

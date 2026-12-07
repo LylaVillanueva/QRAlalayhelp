@@ -2,6 +2,13 @@ function clean(value) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
 
+function extractBarangayFromFormatted(formatted) {
+  const text = clean(formatted);
+  if (!text) return '';
+  const segments = text.split(',').map(clean).filter(Boolean);
+  return segments.find((segment) => /^(?:barangay|brgy\.?)\s+\S+/i.test(segment)) || '';
+}
+
 export function formatNativeAddress(result) {
   if (!result || typeof result !== 'object') return '';
   const parts = [];
@@ -11,15 +18,30 @@ export function formatNativeAddress(result) {
     if (!parts.some((existing) => existing.toLocaleLowerCase() === part.toLocaleLowerCase())) parts.push(part);
   };
 
-  add(result.name);
-  add([result.streetNumber, result.street].map(clean).filter(Boolean).join(' '));
+  const streetNumber = clean(result.streetNumber);
+  const street = clean(result.street);
+  const streetLine = [streetNumber, street].filter(Boolean).join(' ');
+  const name = clean(result.name);
+  // Android often puts just the street number into `name`, duplicating `streetLine`.
+  if (name && name.toLocaleLowerCase() !== streetNumber.toLocaleLowerCase()
+      && name.toLocaleLowerCase() !== streetLine.toLocaleLowerCase()) {
+    add(name);
+  }
+  add(streetLine);
+
+  const formattedBarangay = extractBarangayFromFormatted(result.formattedAddress);
+  const structuredBarangay = [result.district, result.subregion, result.city]
+    .map(clean)
+    .some((value) => /^(?:barangay|brgy\.?)\b/i.test(value));
+  if (formattedBarangay && !structuredBarangay) add(formattedBarangay);
+
   add(result.district);
   add(result.subregion);
   add(result.city);
   add(result.region);
   add(result.country);
 
-  // formattedAddress is available on Android only. Use it only when the
+  // formattedAddress is available on Android only. Use it as fallback when the
   // platform did not return any structured components; never invent fields.
   return parts.length ? parts.join(', ') : clean(result.formattedAddress);
 }

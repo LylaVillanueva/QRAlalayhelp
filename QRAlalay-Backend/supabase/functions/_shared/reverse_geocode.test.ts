@@ -33,3 +33,24 @@ Deno.test("invalid coordinates and unavailable or malformed Photon responses ret
   assert(await reverseGeocodePhoton(14.6, 120.97, async () => { throw new Error("network failure"); }) === null,
     "network failures produce the coordinate fallback");
 });
+
+Deno.test("Philippine street, barangay, district, and city components are preserved without fabricating missing fields", () => {
+  assert(
+    formatPhotonAddress({ features: [{ properties: {
+      housenumber: "123", street: "Juan Luna Street", locality: "Barangay 206", suburb: "Tondo", city: "Manila",
+    } }] }) === "123 Juan Luna Street, Barangay 206, Tondo, Manila",
+    "house number precedes street and both barangay and district are retained",
+  );
+  assert(
+    formatPhotonAddress({ features: [{ properties: {
+      locality: "Barangay 206", district: "Tondo", city: "Manila",
+    } }] }) === "Barangay 206, Tondo, Manila",
+    "missing street is omitted without fabrication while preserving barangay, district, and city",
+  );
+  assert(
+    formatPhotonAddress({ features: [{ properties: {
+      locality: "Tondo", suburb: "Tondo", city: "Manila",
+    } }] }) === "Tondo, Manila",
+    "duplicate locality and suburb values are deduplicated",
+  );
+});

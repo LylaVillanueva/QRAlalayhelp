@@ -27,7 +27,9 @@ function locationState(location, now = Date.now()) {
   const pointState = String(location?.locationStatus || '').toLowerCase();
   if (pointState === 'historical') return 'historical';
   if (pointState === 'last_known') return 'last_known';
+  if (pointState === 'initial') return hasCoordinates(location) ? 'initial' : 'unavailable';
   const value = String(location?.state || '').toLowerCase();
+  if (value === 'initial') return hasCoordinates(location) ? 'initial' : 'unavailable';
   if (value === 'stopped' || value === 'expired' || value === 'closed') return 'stopped';
   if (value === 'stale' || value === 'active' || value === 'live') {
     if (!hasCoordinates(location)) return 'unavailable';
@@ -43,7 +45,7 @@ function locationState(location, now = Date.now()) {
 
 function hasUsableCoordinates(location, now = Date.now()) {
   return hasCoordinates(location) && (location?.source === 'scan'
-    || ['live', 'stale', 'last_known', 'historical'].includes(locationState(location, now)));
+    || ['live', 'stale', 'last_known', 'historical', 'initial'].includes(locationState(location, now)));
 }
 
 function coordinatesForMap(location) {

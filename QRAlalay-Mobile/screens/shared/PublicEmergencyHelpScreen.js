@@ -10,6 +10,7 @@ import BrandHeader from '../../components/BrandHeader';
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { translate } from '../../constants/translations';
 import { AppAlert } from '../../services/dialog';
+import BarangayContactActions from '../../components/BarangayContactActions';
 
 async function callNumber(phone, label, t = (key, params) => translate('en', key, params)) {
   try {
@@ -37,26 +38,14 @@ export default function PublicEmergencyHelpScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.subheading}>{t('publicHelpIntro')}</Text>
 
-        {saved.contacts.map((contact) => <TouchableOpacity
-          key={contact.id}
-          style={styles.barangayCard}
-          onPress={() => askToCall(contact.phone, `${contact.label}${saved.barangayName ? ` · ${saved.barangayName}` : ''}`)}
-          accessibilityRole="button"
-          accessibilityLabel={t('callSavedContact', { label: contact.label, phone: contact.phone })}
-        >
-          <FontAwesome5 name="phone-alt" size={20} color={colors.primary} />
-          <View style={styles.cardBody}>
-            <Text style={styles.cardTitle}>{t('callBarangay')}</Text>
-            <Text style={styles.cardSubtitle}>{contact.label} · {contact.phone}</Text>
-            {saved.barangayName ? <Text style={styles.cardSubtitle}>{saved.barangayName}</Text> : null}
-          </View>
-          <FontAwesome5 name="chevron-right" size={13} color={colors.primary} />
-        </TouchableOpacity>)}
+        <View style={styles.contactPanel}>
+          <Text style={styles.cardTitle}>{saved.barangayName || t('barangay')}</Text>
+          <BarangayContactActions contacts={saved.contacts} heading />
+        </View>
 
         {saved.contacts.length > 0 && <Text style={styles.note}>{saved.cachedAt
-          ? t('lastSavedNumberOn', { date: new Date(saved.cachedAt).toLocaleDateString() })
-          : t('lastSavedNumber')}</Text>}
-        {saved.contacts.length === 0 && <Text style={styles.note}>{t('noSavedNumber')}</Text>}
+          ? t('lastSavedContactInfoOn', { date: new Date(saved.cachedAt).toLocaleDateString() })
+          : t('lastSavedContactInfo')}</Text>}
 
         <TouchableOpacity style={styles.nationalCard} onPress={() => askToCall('911', '911')} accessibilityRole="button" accessibilityLabel={t('call911')}>
           <FontAwesome5 name="ambulance" size={20} color={colors.primary} />
@@ -79,6 +68,7 @@ const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: typography.title, fontFamily: font.semibold, marginTop: 6 },
   subheading: { color: colors.textSecondary, fontSize: typography.detail, lineHeight: Math.ceil(typography.detail * 1.5), marginTop: 6, marginBottom: 22 },
   barangayCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 0, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
+  contactPanel: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, gap: 10 },
   nationalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 0, borderRadius: radius.md, padding: spacing.card, marginBottom: 12, minHeight: 82 },
   cardBody: { flex: 1, marginHorizontal: 12 },
   cardTitle: { color: colors.text, fontSize: typography.body, fontFamily: font.semibold },

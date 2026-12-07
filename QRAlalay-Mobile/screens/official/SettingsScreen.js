@@ -18,21 +18,29 @@ import { AppAlert } from '../../services/dialog';
 
 export default function SettingsScreen({ navigation, setSession }) {
   const { t } = useAccessibilitySettings();
-  const { account, myPhotoUrl, setAccountPhoto, barangayContacts = [], saveBarangayContact, verifyBarangayContact } = useAppData();
+  const { account, myPhotoUrl, setAccountPhoto, barangayContacts = [], saveBarangayContactMethod, verifyBarangayContact } = useAppData();
   const [contactModal, setContactModal] = useState(false);
   const [editingContact, setEditingContact] = useState(null);
   const [contactLabel, setContactLabel] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [contactType, setContactType] = useState('phone');
+  const [contactValue, setContactValue] = useState('');
   const [contactAvailability, setContactAvailability] = useState('');
   const [contactPrimary, setContactPrimary] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const changeMyPhoto = () => changePhoto({ t, title: t('yourPhoto'), hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
   const { prefs, setPushEnabled, pushSupported } = useNotificationPrefs();
+  const barangayLocation = barangayContacts.find((contact) => contact.locality) || {};
+  const locationSummary = [
+    barangayLocation.zoneNumber != null ? `${t('zone')} ${barangayLocation.zoneNumber}` : null,
+    barangayLocation.districtNumber != null ? `${t('district')} ${barangayLocation.districtNumber}` : null,
+    barangayLocation.locality,
+  ].filter(Boolean).join(' · ');
 
   const editContact = (contact = null) => {
     setEditingContact(contact);
     setContactLabel(contact?.label || t('barangayHotline'));
-    setContactPhone(contact?.phone || '');
+    setContactType(contact?.contactType || 'phone');
+    setContactValue(contact?.value || contact?.phone || '');
     setContactAvailability(contact?.availability || '');
     setContactPrimary(Boolean(contact?.isPrimary));
     setContactModal(true);
@@ -40,18 +48,35 @@ export default function SettingsScreen({ navigation, setSession }) {
   const saveContact = async () => {
     if (savingContact) return;
     const label = contactLabel.trim();
-    const cleanPhone = contactPhone.replace(/[^+\d]/g, '');
+    let value = contactValue.trim();
     if (!label) {
       AppAlert.warning(t('missingLabel'), t('missingLabelBody'));
       return;
     }
-    if (!/^[+]?[0-9]{3,15}$/.test(cleanPhone)) {
-      AppAlert.warning(t('invalidPhone'), t('invalidPhoneBody'));
+    if (contactType === 'phone') {
+      value = value.replace(/[^+\d]/g, '');
+      if (/^09\d{9}$/.test(value)) value = `+63${value.slice(1)}`;
+      else if (/^9\d{9}$/.test(value)) value = `+63${value}`;
+      else if (/^639\d{9}$/.test(value)) value = `+${value}`;
+    }
+    const valid = contactType === 'phone'
+      ? /^[+]?[0-9]{3,15}$/.test(value) && value.replace(/^\+/, '') !== '911'
+      : contactType === 'email'
+        ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)
+        : contactType === 'facebook'
+          ? /^https:\/\/(www\.)?(facebook\.com|fb\.com)\/\S+$/i.test(value)
+          : contactType === 'messenger' && /^https:\/\/(www\.)?(m\.me|messenger\.com)\/\S+$/i.test(value);
+    if (!valid) {
+      AppAlert.warning(t('invalidContactValue'), t(contactType === 'phone' ? 'invalidPhoneBody' : 'invalidContactValueBody'));
       return;
     }
     setSavingContact(true);
     try {
-      await saveBarangayContact({ id: editingContact?.id || null, label, phone: cleanPhone, availability: contactAvailability.trim() || null, isPrimary: contactPrimary });
+      await saveBarangayContactMethod({
+        id: editingContact?.id || null, label, contactType, value,
+        availability: contactAvailability.trim() || null,
+        isPrimary: contactType === 'phone' && contactPrimary,
+      });
       setContactModal(false);
     } catch (error) { AppAlert.error(t('couldNotSaveContact'), error.message || t('checkDetailsTryAgain')); }
     finally { setSavingContact(false); }
@@ -60,7 +85,7 @@ export default function SettingsScreen({ navigation, setSession }) {
     contact.isActive ? t('pauseContactTitle') : t('confirmContactTitle'),
     contact.isActive
       ? t('pauseContactBody', { label: contact.label })
-      : t('confirmContactBody', { phone: contact.phone, barangay: account.barangayName || t('barangay') }),
+      : t('confirmContactBody', { value: contact.value || contact.phone, barangay: account.barangayName || t('barangay') }),
     [
       { text: t('cancel'), style: 'cancel' },
       { text: contact.isActive ? t('pause') : t('confirmAndActivate'), style: contact.isActive ? 'destructive' : 'default', onPress: async () => {
@@ -97,16 +122,17 @@ export default function SettingsScreen({ navigation, setSession }) {
           <LinkRow compact icon="clipboard-list" label={t('auditLog')} onPress={() => navigation.navigate('AuditLogScreen')} />
         </Section>
 
-        {account.role === 'barangay_official' && <Section compact title={t('barangayContactNumbers')}>
+        {account.role === 'barangay_official' && <Section compact title={t('contactInformation')}>
           <Text style={styles.contactHint}>{t('contactNumbersHint')}</Text>
+          {locationSummary ? <Text style={styles.contactLocation}>{locationSummary}</Text> : null}
           {barangayContacts.map((contact, index) => <View key={contact.id}>
             {index > 0 && <Divider />}
             <View style={styles.contactRow}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.contactName}>{contact.label}</Text>
-                <Text style={styles.contactDetail}>{contact.phone}{contact.availability ? ` · ${contact.availability}` : ''}</Text>
+                <Text style={styles.contactDetail}>{t(`contactType_${contact.contactType || 'phone'}`)} · {contact.value || contact.phone}{contact.availability ? ` · ${contact.availability}` : ''}</Text>
                 <View style={styles.chipRow}>
-                  <Chip label={contact.isActive ? t('activeConfirmed') : t('notActive')} tone={contact.isActive ? 'success' : 'neutral'} />
+                  <Chip label={contact.isActive && contact.verifiedAt ? t('activeConfirmed') : t('awaitingContactConfirmation')} tone={contact.isActive && contact.verifiedAt ? 'success' : 'neutral'} />
                   {contact.isPrimary ? <Chip label={t('primary')} tone="info" /> : null}
                 </View>
               </View>
@@ -134,14 +160,27 @@ export default function SettingsScreen({ navigation, setSession }) {
               <Text style={styles.modalTitle} accessibilityRole="header">{editingContact ? t('editContactTitle') : t('addContactTitle')}</Text>
               <Text style={styles.inputLabel}>{t('contactLabel')}</Text>
               <TextInput value={contactLabel} onChangeText={setContactLabel} maxLength={100} style={styles.input} accessibilityLabel={t('contactLabel')} />
-              <Text style={styles.inputLabel}>{t('phoneNumber')}</Text>
-              <TextInput value={contactPhone} onChangeText={setContactPhone} keyboardType="phone-pad" maxLength={16} style={styles.input} accessibilityLabel={t('phoneNumber')} />
+              <Text style={styles.inputLabel}>{t('contactType')}</Text>
+              <View style={styles.typeChoices} accessibilityRole="radiogroup" accessibilityLabel={t('contactType')}>
+                {['phone', 'email', 'facebook', 'messenger'].map((type) => (
+                  <TouchableOpacity key={type} style={[styles.typeChoice, contactType === type && styles.typeChoiceSelected]}
+                    onPress={() => { setContactType(type); if (type !== 'phone') setContactPrimary(false); }}
+                    accessibilityRole="radio" accessibilityState={{ selected: contactType === type }}>
+                    <Text style={[styles.typeChoiceText, contactType === type && styles.typeChoiceTextSelected]}>{t(`contactType_${type}`)}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.inputLabel}>{t(contactType === 'phone' ? 'phoneNumber' : 'contactValue')}</Text>
+              <TextInput value={contactValue} onChangeText={setContactValue}
+                keyboardType={contactType === 'phone' ? 'phone-pad' : contactType === 'email' ? 'email-address' : 'url'}
+                autoCapitalize="none" autoCorrect={false} maxLength={contactType === 'phone' ? 24 : 500} style={styles.input}
+                accessibilityLabel={t(contactType === 'phone' ? 'phoneNumber' : 'contactValue')} />
               <Text style={styles.inputLabel}>{t('availabilityOptional')}</Text>
               <TextInput value={contactAvailability} onChangeText={setContactAvailability} maxLength={120} placeholder={t('availabilityPlaceholder')} style={styles.input} accessibilityLabel={t('availabilityOptional')} />
-              <TouchableOpacity style={styles.primaryToggle} onPress={() => setContactPrimary((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: contactPrimary }}>
+              {contactType === 'phone' && <TouchableOpacity style={styles.primaryToggle} onPress={() => setContactPrimary((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: contactPrimary }}>
                 <FontAwesome5 name={contactPrimary ? 'check-square' : 'square'} size={18} color={colors.primary} />
                 <Text style={styles.toggleText}>{t('setAsPrimary')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity>}
               <Text style={styles.contactHint}>{t('contactNeedsConfirmation')}</Text>
               <View style={styles.modalActions}>
                 <ActionButton variant="secondary" label={t('cancel')} onPress={() => setContactModal(false)} disabled={savingContact} style={{ flex: 1 }} />
@@ -161,10 +200,16 @@ const styles = StyleSheet.create({
   scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   contactHint: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: 20, fontFamily: font.regular, marginVertical: 8, paddingHorizontal: 8 },
+  contactLocation: { color: colors.textPrimary, fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.medium, marginHorizontal: 8, marginBottom: 4 },
   contactRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8, gap: 10, flexWrap: 'wrap' },
   contactName: { fontSize: typography.detail, fontFamily: font.semibold, color: colors.textPrimary },
   contactDetail: { fontSize: typography.caption, fontFamily: font.regular, color: colors.textSecondary },
   contactActions: { gap: 6 },
+  typeChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  typeChoice: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
+  typeChoiceSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  typeChoiceText: { color: colors.textSecondary, fontSize: typography.caption, fontFamily: font.medium },
+  typeChoiceTextSelected: { color: colors.primary, fontFamily: font.semibold },
   addContact: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 8 },
   addContactText: { fontSize: typography.caption + 1, color: colors.primary, fontFamily: font.semibold },
   modalBackdrop: { flex: 1, backgroundColor: colors.overlay },

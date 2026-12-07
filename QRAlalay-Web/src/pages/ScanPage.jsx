@@ -547,7 +547,9 @@ export default function ScanPage({ token }) {
         </label> : <p className="dialog__choice-note">{t('externalAddressLookupUnavailable')}</p>}
         <details className="disclosure">
           <summary>{t('showLocationPrivacy')}</summary>
-          <p>{t('locationPrivacyDetails', { days: locationPolicy?.retentionDays || 30 })}</p>
+          <p>{locationPolicy?.enabled
+            ? t('locationPrivacyDetailsEnabled', { days: locationPolicy.retentionDays })
+            : t('locationPrivacyDetails')}</p>
           {addressLookupEnabled && <p>{t('addressLookupPrivacyDetails')}</p>}
         </details>
       </Dialog>
@@ -785,7 +787,9 @@ export default function ScanPage({ token }) {
               <li>{t('locDetailWho')}</li>
               <li>{t('locDetailWhat')}</li>
               <li>{t('locDetailLive')}</li>
-              <li>{t('locDetailHistory')}</li>
+              <li>{locationPolicy?.enabled
+                ? t('locDetailHistoryEnabled', { days: locationPolicy.retentionDays })
+                : t('locDetailHistory')}</li>
             </ul>
             <a href="/privacy" target="_blank" rel="noopener noreferrer">{t('privacyPolicy')}</a>
           </details>

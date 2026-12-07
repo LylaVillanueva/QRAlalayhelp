@@ -490,3 +490,68 @@ Deno.test("unapproved website origins are rejected before database access", asyn
     );
   });
 });
+
+Deno.test("live update resolves and saves Photon address only when enabled and separately consented", async () => {
+  await withRpcResponses([
+    true,
+    {
+      accepted: true,
+      sharing: true,
+      duplicate: false,
+      reason: "accepted",
+      updateId: "f7700000-0000-4000-8000-000000000099",
+      sequence: 3,
+      serverReceivedAt: "2026-12-07T01:00:00.000Z",
+    },
+    true,
+    true,
+  ], async (calls, providerCalls) => {
+    Deno.env.set("PHOTON_EXTERNAL_LOOKUP_ENABLED", "true");
+    const response = await handleLocationShare(request("update", {
+      locationToken: "L".repeat(43),
+      updateId: "f7700000-0000-4000-8000-000000000099",
+      latitude: 14.6115,
+      longitude: 120.9685,
+      accuracyMeters: 10,
+      deviceCapturedAt: "2026-12-07T01:00:00.000Z",
+    }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.accepted === true && body.data.addressSaved === true,
+      "live update saves the resolved Photon address when enabled and consented");
+    assert(typeof body.data.estimatedAddress === "string" && body.data.estimatedAddress.includes("Juan Luna Street"),
+      "live update response returns the saved estimated address");
+    assert(providerCalls.length === 1
+      && calls[2].name === "has_public_external_address_lookup_consent"
+      && calls[3].name === "record_public_location_address",
+    "consent check, Photon lookup, and paired address persistence execute in order");
+  });
+});
+
+Deno.test("live update skips Photon lookup when feature flag is disabled", async () => {
+  await withRpcResponses([
+    true,
+    {
+      accepted: true,
+      sharing: true,
+      duplicate: false,
+      reason: "accepted",
+      updateId: "f7700000-0000-4000-8000-000000000098",
+      sequence: 4,
+      serverReceivedAt: "2026-12-07T01:01:00.000Z",
+    },
+  ], async (calls, providerCalls) => {
+    const response = await handleLocationShare(request("update", {
+      locationToken: "L".repeat(43),
+      updateId: "f7700000-0000-4000-8000-000000000098",
+      latitude: 14.6115,
+      longitude: 120.9685,
+      accuracyMeters: 10,
+      deviceCapturedAt: "2026-12-07T01:01:00.000Z",
+    }));
+    const body = await response.json();
+    assert(response.status === 200 && body.data.accepted === true && body.data.addressSaved === false,
+      "disabled Photon flag leaves coordinate update accepted without saving an address");
+    assert(providerCalls.length === 0 && !calls.some((call) => call.name === "has_public_external_address_lookup_consent"),
+      "disabled Photon flag makes no provider request");
+  });
+});

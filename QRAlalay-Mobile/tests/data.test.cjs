@@ -85,10 +85,10 @@ test('verified barangay contact cache stores only public confirmed values and su
     { id: 'contact-2', label: 'Unconfirmed', phone: '+639171111111', isActive: false, verifiedAt: null },
   ], '2026-11-26T00:00:00Z', 'Test Barangay');
   const cached = await readVerifiedContacts(storage, 'barangay-1');
-  assert.deepEqual(cached, [{ id: 'contact-1', label: 'Hotline', phone: '+639171234567', availability: '24 hours', isPrimary: true,
-    isActive: true, verifiedAt: '2026-11-25T00:00:00Z', cachedAt: '2026-11-26T00:00:00Z', isCached: true }]);
+  assert.deepEqual(cached, [{ id: 'contact-1', label: 'Hotline', contactType: 'phone', value: '+639171234567', phone: '+639171234567', availability: '24 hours', isPrimary: true,
+    isActive: true, verifiedAt: '2026-11-25T00:00:00Z', zoneNumber: null, districtNumber: null, locality: null, cachedAt: '2026-11-26T00:00:00Z', isCached: true }]);
   assert.deepEqual(await readLastVerifiedContacts(storage), {
-    contacts: [{ id: 'contact-1', label: 'Hotline', phone: '+639171234567', availability: '24 hours', isPrimary: true, isActive: true, verifiedAt: '2026-11-25T00:00:00Z', isCached: true }],
+    contacts: [{ id: 'contact-1', label: 'Hotline', contactType: 'phone', value: '+639171234567', phone: '+639171234567', availability: '24 hours', isPrimary: true, isActive: true, verifiedAt: '2026-11-25T00:00:00Z', zoneNumber: null, districtNumber: null, locality: null, isCached: true }],
     barangayName: 'Test Barangay', cachedAt: '2026-11-26T00:00:00Z',
   });
 });

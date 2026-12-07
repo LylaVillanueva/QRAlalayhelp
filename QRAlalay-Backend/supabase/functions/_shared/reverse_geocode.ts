@@ -22,12 +22,12 @@ export function formatPhotonAddress(payload: unknown): string | null {
   const text = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   const street = text(properties.street);
   const house = text(properties.housenumber);
-  const streetLine = [street, house].filter(Boolean).join(" ");
-  const locality = [
-    text(properties.suburb) || text(properties.district) || text(properties.locality),
-    text(properties.city) || text(properties.county),
-    text(properties.state),
-  ];
+  const streetLine = [house, street].filter(Boolean).join(" ");
+  const barangay = text(properties.locality) || text(properties.quarter) || text(properties.neighbourhood);
+  const district = text(properties.suburb) || text(properties.district);
+  const city = text(properties.city) || text(properties.county);
+  const state = text(properties.state);
+  const locality = [barangay, district, city, state];
   const parts = [streetLine || text(properties.name), ...locality].filter(Boolean);
   const unique = parts.filter((part, index) => parts.findIndex((other) => other.toLowerCase() === part.toLowerCase()) === index);
   const address = unique.join(", ");

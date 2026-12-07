@@ -62,7 +62,7 @@ export const LEGAL_PAGES = {
       },
       {
         heading: 'What a scanned card shows',
-        body: 'Scanning a card shows whether the card is active and which barangay issued it. A resident’s display name or assistance instructions appear only if the barangay has approved showing them. The site does not show a resident’s home address, medical information, or a guardian’s phone number. It shows only barangay contact numbers that have been confirmed for display.',
+        body: 'Scanning a card shows whether the card is active and which barangay issued it. A resident’s display name or assistance instructions appear only if the barangay has approved showing them. The site does not show a resident’s home address, medical information, or a guardian’s phone number. It shows only public barangay contact information that has been confirmed for display.',
       },
       {
         heading: 'What we collect when you request assistance',

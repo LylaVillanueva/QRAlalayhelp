@@ -145,6 +145,7 @@ export function AppDataProvider({ children, session }) {
       setResidentPhoto: (id, image, consent) => mutate(() => api.setResidentPhoto(id, image, consent)),
       setAccountPhoto: (id, image) => mutate(() => (id === account?.id ? api.setMyPhoto(image) : api.setAccountPhoto(id, image))),
       saveBarangayContact: (contact) => mutate(() => api.saveBarangayContact(contact)),
+      saveBarangayContactMethod: (contact) => mutate(() => api.saveBarangayContactMethod(contact)),
       verifyBarangayContact: (id, confirmed) => mutate(() => api.verifyBarangayContact(id, confirmed)),
     }}>
       {children}

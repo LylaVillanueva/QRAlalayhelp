@@ -92,7 +92,8 @@ test('branded dialog is accessible: modal semantics, focus management, Escape, d
 
 test('Call Barangay appears only for a configured contact; Call 911 is always rendered', () => {
   const actions = read('components/CallActions.jsx');
-  assert.match(actions, /contact\s*&&/);
+  assert.match(actions, /showBarangay\s*&&\s*methods\.map/);
+  assert.match(actions, /validContact\(type,\s*value\)/);
   assert.equal([...actions.matchAll(/href="tel:911"/g)].length, 2);
   const scan = read('pages/ScanPage.jsx');
   assert.match(scan, /<CallActions/);
@@ -129,4 +130,17 @@ test('GPS and external address lookup remain separate optional choices with a sa
   assert.match(STRINGS.en.addressLookupPrivacyDetails, /no uptime guarantee or published usage cap/);
   assert.match(STRINGS.fil.addressLookupPrivacyDetails, /walang garantisadong uptime o inilathalang usage cap/i);
   assert.match(STRINGS.en.locAddressAttribution, /OpenStreetMap contributors.*Geocoding by Photon/);
+});
+
+test('public website historical retention copy accurately distinguishes enabled policy from disabled state', () => {
+  const scan = read('pages/ScanPage.jsx');
+  assert.match(scan, /locationPolicy\?\.enabled\s*\?\s*t\('locDetailHistoryEnabled'/);
+  assert.match(scan, /locationPolicy\?\.enabled\s*\?\s*t\('locationPrivacyDetailsEnabled'/);
+  assert.match(STRINGS.en.locDetailHistoryEnabled, /With your consent, authorized personnel may review your shared location for up to \{days\} days for assistance documentation/);
+  assert.match(STRINGS.en.locDetailHistoryEnabled, /optional and separate from live location sharing/i);
+  assert.match(STRINGS.en.dlgHistoryLabel, /With your consent, authorized personnel may review your shared location for up to \{days\} days for assistance documentation/);
+  assert.match(STRINGS.en.locDetailHistory, /off while its privacy policy is under review/i);
+  assert.doesNotMatch(STRINGS.en.locDetailHistory, /90 days/);
+  assert.doesNotMatch(STRINGS.en.locationPrivacyDetails, /90 days/);
+  assert.match(STRINGS.fil.locDetailHistoryEnabled, /hanggang \{days\} araw/);
 });

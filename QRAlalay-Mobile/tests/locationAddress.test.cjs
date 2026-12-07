@@ -14,6 +14,11 @@ test('native address formatting uses only supplied components and removes duplic
     region: 'Metro Manila', country: 'Philippines',
   }), 'Community Center, 12 Rizal Street, Barangay 206, Tondo, Manila, Metro Manila, Philippines');
   assert.equal(formatNativeAddress({ name: 'Rizal Street', street: 'Rizal Street' }), 'Rizal Street');
+  assert.equal(formatNativeAddress({
+    name: '123', streetNumber: '123', street: 'Juan Luna Street',
+    district: 'Tondo', city: 'Manila',
+    formattedAddress: '123 Juan Luna Street, Barangay 206, Tondo, Manila, Metro Manila',
+  }), '123 Juan Luna Street, Barangay 206, Tondo, Manila');
   assert.equal(formatNativeAddress({ formattedAddress: '12 Rizal Street, Manila' }), '12 Rizal Street, Manila');
   assert.equal(formatNativeAddress({}), '');
 });
