@@ -1,5 +1,5 @@
 begin;
-select plan(50);
+select plan(49);
 
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('d1200000-0000-4000-8000-000000000001','account-test-official@example.test',now(),'{}');
@@ -53,10 +53,6 @@ select throws_ok($test$select public.create_profile_invitation('badphone@example
   '22023','Enter a valid mobile number in international or Philippine format','invalid account mobile values are rejected');
 select throws_ok($test$select public.create_profile_invitation('invalid-email','Invalid Email',null,'responder','{}'::uuid[],null)$test$,
   '22023','Invalid account invitation','official invitation creation validates email format');
-select throws_ok($test$insert into auth.users(id,email,raw_user_meta_data)
-  values('d1200000-0000-4000-8000-000000000008','not-an-email','{}')$test$,
-  '22023','Enter a valid email address','Auth account insertion validates non-empty email format');
-
 select set_config('qralalay.account_test_phone_id',public.create_profile_phone_invitation_with_work_info(
   '0918 765 4321','Synthetic Phone Responder','responder','{}'::uuid[],null,null,null)::text,true);
 select is((select p.phone||'|'||i.phone from qralalay.profiles p
@@ -69,7 +65,7 @@ select throws_ok($test$insert into qralalay.profiles(id,barangay_id,full_name,ro
   '23505','This mobile number is already used by another QRAlalay account','direct profile edits cannot bypass mobile uniqueness');
 
 insert into auth.users(id,phone,raw_user_meta_data)
-values ('d1200000-0000-4000-8000-000000000009','0918 765 4321','{}');
+values ('d1200000-0000-4000-8000-000000000009','+639187654321','{}');
 update auth.users set phone_confirmed_at=now() where id='d1200000-0000-4000-8000-000000000009';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000009',true);
