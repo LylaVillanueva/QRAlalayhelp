@@ -1,5 +1,5 @@
 begin;
-select plan(50);
+select plan(51);
 
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('d1200000-0000-4000-8000-000000000001','account-test-official@example.test',now(),'{}');

@@ -47,19 +47,19 @@
       <ol style="padding-left:22px;margin:10px 0 18px;font-size:15px;">
         <li style="padding:0 0 8px;">Open the download link on your Android phone and download the APK.</li>
         <li style="padding:0 0 8px;">Open the downloaded file and tap <strong>Install</strong>. If Android asks, allow your browser to install this file. You may turn that permission off again afterward.</li>
-        <li style="padding:0 0 8px;">After confirming your email, wait for a barangay official to activate your account.</li>
+        <li style="padding:0 0 8px;">Confirm your email. Eligible invitations authorized by an official activate automatically; older or ineligible accounts may need official review.</li>
         <li>After email confirmation, open QRAlalay and sign in with the one-time code sent to this inbox. You do not need to create a password.</li>
       </ol>
 
       {{ if eq .Data.qralalay_role "guardian" }}
-      <p style="margin:0 0 16px;padding:13px 15px;background:#FFF5D9;border-radius:12px;font-size:14px;">Guardian access to resident information is available only after the relationship is approved, your email is confirmed, and an official activates your account.</p>
+      <p style="margin:0 0 16px;padding:13px 15px;background:#FFF5D9;border-radius:12px;font-size:14px;">Guardian access to resident information is available only after your email is confirmed, your eligible account is active, and an official has approved the guardian relationship.</p>
       {{ else }}
-      <p style="margin:0 0 16px;padding:13px 15px;background:#FFF5D9;border-radius:12px;font-size:14px;">Your account stays inactive until your email is confirmed and a barangay official activates it.</p>
+      <p style="margin:0 0 16px;padding:13px 15px;background:#FFF5D9;border-radius:12px;font-size:14px;">This official invitation is authorized for activation. After you confirm your email, your account activates automatically. Older or ineligible accounts may need official review.</p>
       {{ end }}
 
       <p style="margin:18px 0 0;font-size:14px;color:#53616A;">If you did not expect this invitation, ignore this message. Never share your confirmation link or one-time sign-in code.</p>
       <p lang="fil" style="margin:22px 0 0;padding-top:16px;border-top:1px solid #E3E7E9;font-size:14px;color:#53616A;">
-        <strong>Maligayang pagdating sa QRAlalay.</strong> Kumpirmahin muna ang email gamit ang ligtas na link sa itaas. I-install ang app mula sa opisyal na download button, hintaying i-activate ng opisyal ng barangay ang account, at mag-sign in gamit ang one-time code. Hindi kailangan ng password. Huwag ibahagi ang link o code.
+        <strong>Maligayang pagdating sa QRAlalay.</strong> Kumpirmahin muna ang email gamit ang ligtas na link sa itaas. Awtomatikong maa-activate ang kwalipikadong imbitasyong paunang pinahintulutan ng opisyal; maaaring kailanganin ng lumang account ang pagsusuri ng opisyal. I-install ang app mula sa opisyal na download button at mag-sign in gamit ang one-time code. Hindi kailangan ng password. Huwag ibahagi ang link o code.
       </p>
       <p lang="fil" style="margin:12px 0 0;font-size:14px;color:#53616A;">Tungkulin: {{ .Data.qralalay_role_label_fil }}<br>Barangay: {{ .Data.qralalay_barangay_name }}</p>
     </td></tr>

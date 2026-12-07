@@ -53,7 +53,7 @@ jobs:
           PY
           )
           echo "Verified $migration_count migrations, $database_suite_count database suites, and $assertion_count planned assertions."
-          test "$assertion_count" -eq 824
+          test "$assertion_count" -eq 825
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_resident_patch_qr_export.test.sql | head -1)" -eq 46
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261126_responder_history_scope.test.sql | head -1)" -eq 15
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261125_workflow_security.test.sql | head -1)" -eq 52
@@ -70,7 +70,7 @@ jobs:
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261207_barangay_contact_information.test.sql | head -1)" -eq 36
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261207_two_point_location_summary.test.sql | head -1)" -eq 18
           test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261207_invitation_context_and_resend.test.sql | head -1)" -eq 24
-          test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261208_account_lifecycle_identity_deletion.test.sql | head -1)" -eq 50
+          test "$(sed -n 's/^select plan(\([0-9][0-9]*\));$/\1/p' supabase/tests/database/20261208_account_lifecycle_identity_deletion.test.sql | head -1)" -eq 51
           cmp supabase/templates/invite.html ../docs/design/email-templates/invite.html
           cmp supabase/templates/magic_link.html ../docs/design/email-templates/sign-in-code.html
           cmp supabase/templates/confirmation.html ../docs/design/email-templates/confirmation.html
@@ -126,7 +126,7 @@ jobs:
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
           test "$migration_count" -eq 42
           test "$applied" -eq "$migration_count"
-      - name: Run all 24 database suites (824 pgTAP assertions)
+      - name: Run all 24 database suites (825 pgTAP assertions)
         shell: bash
         run: |
           set -euo pipefail
