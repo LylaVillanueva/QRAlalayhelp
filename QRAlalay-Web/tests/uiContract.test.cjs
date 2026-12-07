@@ -132,15 +132,16 @@ test('GPS and external address lookup remain separate optional choices with a sa
   assert.match(STRINGS.en.locAddressAttribution, /OpenStreetMap contributors.*Geocoding by Photon/);
 });
 
-test('public website historical retention copy accurately distinguishes enabled policy from disabled state', () => {
+test('public website Location Summary retention copy accurately distinguishes enabled policy from disabled state', () => {
   const scan = read('pages/ScanPage.jsx');
   assert.match(scan, /locationPolicy\?\.enabled\s*\?\s*t\('locDetailHistoryEnabled'/);
   assert.match(scan, /locationPolicy\?\.enabled\s*\?\s*t\('locationPrivacyDetailsEnabled'/);
-  assert.match(STRINGS.en.locDetailHistoryEnabled, /With your consent, authorized personnel may review your shared location for up to \{days\} days for assistance documentation/);
+  assert.match(STRINGS.en.locDetailHistoryEnabled, /With your consent, only your initial and last shared locations may be retained for up to \{days\} days for assistance documentation\. Your movement history will not be stored\./);
   assert.match(STRINGS.en.locDetailHistoryEnabled, /optional and separate from live location sharing/i);
-  assert.match(STRINGS.en.dlgHistoryLabel, /With your consent, authorized personnel may review your shared location for up to \{days\} days for assistance documentation/);
+  assert.match(STRINGS.en.dlgHistoryLabel, /With your consent, only your initial and last shared locations may be retained for up to \{days\} days for assistance documentation\. Your movement history will not be stored\./);
   assert.match(STRINGS.en.locDetailHistory, /off while its privacy policy is under review/i);
   assert.doesNotMatch(STRINGS.en.locDetailHistory, /90 days/);
   assert.doesNotMatch(STRINGS.en.locationPrivacyDetails, /90 days/);
-  assert.match(STRINGS.fil.locDetailHistoryEnabled, /hanggang \{days\} araw/);
+  assert.match(STRINGS.fil.locDetailHistoryEnabled, /ang una at huling lokasyong ibinahagi mo lamang ang maaaring itago nang hanggang \{days\} araw para sa dokumentasyon ng pag-alalay\. Hindi itatago ang kasaysayan ng iyong paggalaw\./);
+  assert.match(STRINGS.fil.dlgHistoryLabel, /ang una at huling lokasyong ibinahagi mo lamang ang maaaring itago nang hanggang \{days\} araw para sa dokumentasyon ng pag-alalay\. Hindi itatago ang kasaysayan ng iyong paggalaw\./);
 });

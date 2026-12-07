@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
+import { FontAwesome5 } from '@expo/vector-icons';
 import Text from './AppText';
-import { colors, spacing, typography } from '../constants/theme';
+import { colors, font, radius, shadow, spacing, typography } from '../constants/theme';
 import { api } from '../services/api';
 import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 import { AppAlert } from '../services/dialog';
-import { locationAddressKey, resolveNativeAddress } from '../utils/locationAddress';
+import {
+  locationAddressKey,
+  requestNativeGeocoderPermission,
+  resolveNativeAddress,
+} from '../utils/locationAddress';
 const {
   OPENFREEMAP_ATTRIBUTION,
   boundsForLocations,
@@ -95,9 +100,7 @@ function historyStatusLabel(status, t) {
 function pointTitle(point, kind, t) {
   if (point.source === 'scan') return t('locInitialScan');
   if (kind === 'initial') return t('locPointInitial');
-  if (kind === 'latest') return t('locPointLatest');
-  if (point.recordState === 'historical' && point.recordType === 'legacy_snapshot') return t('locPointRetained');
-  return point.sequence != null ? t('locPointUpdate', { number: point.sequence }) : t('locPointRetained');
+  return t('locPointLastShared');
 }
 
 function requesterLabel(group, t) {
@@ -108,11 +111,20 @@ function requesterLabel(group, t) {
 function stateColor(state) {
   if (state === 'live') return colors.successInk;
   if (state === 'stale') return colors.warningInk;
+  if (state === 'initial' || state === 'last_known' || state === 'historical') return colors.primary;
   return colors.textSecondary;
+}
+
+function stateBackground(state) {
+  if (state === 'live') return colors.successSoft;
+  if (state === 'stale') return colors.warningSoft;
+  if (state === 'initial' || state === 'last_known' || state === 'historical') return colors.primarySoft;
+  return '#EEF2F4';
 }
 
 export default function CaseLocationCard({ alert, allowRequesterLocations = false }) {
   const { t } = useAccessibilitySettings();
+  const isClosedOrWithdrawn = alert.status === 'closed' || alert.outcome === 'cancelled' || alert.backendStatus === 'cancelled';
   const [currentRows, setCurrentRows] = useState([]);
   const [historyRows, setHistoryRows] = useState([]);
   const [historyStatusRows, setHistoryStatusRows] = useState([]);
@@ -124,12 +136,19 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [caseEvents, setCaseEvents] = useState([]);
   const [caseEventsUnavailable, setCaseEventsUnavailable] = useState(false);
   const [caseEventsLoading, setCaseEventsLoading] = useState(false);
-  const isClosedOrWithdrawn = alert.status === 'closed' || alert.outcome === 'cancelled';
   const [selectedRequester, setSelectedRequester] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(isClosedOrWithdrawn);
-  const [allPointsOpen, setAllPointsOpen] = useState(false);
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false);
   const [localAddresses, setLocalAddresses] = useState({});
+  const [addressLookupState, setAddressLookupState] = useState({
+    status: 'idle',
+    permissionStatus: Platform.OS === 'ios' ? 'not-required' : 'unknown',
+    canAskAgain: true,
+    errorCode: 'NONE',
+  });
+  const [addressRetryCount, setAddressRetryCount] = useState(0);
+  const [enablingAddressLookup, setEnablingAddressLookup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const [refreshErrorCode, setRefreshErrorCode] = useState('');
@@ -178,9 +197,16 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     setCaseEventsLoading(false);
     setSelectedRequester(null);
     setSelectedPoint(null);
-    setDetailsOpen(alert.status === 'closed' || alert.outcome === 'cancelled');
-    setAllPointsOpen(false);
+    setDetailsOpen(alert.status === 'closed' || alert.outcome === 'cancelled' || alert.backendStatus === 'cancelled');
+    setTechDetailsOpen(false);
     setLocalAddresses({});
+    setAddressLookupState({
+      status: 'idle',
+      permissionStatus: Platform.OS === 'ios' ? 'not-required' : 'unknown',
+      canAskAgain: true,
+      errorCode: 'NONE',
+    });
+    setAddressRetryCount(0);
     attemptedAddressKeys.current = new Set();
     historyRequest.current += 1;
     caseEventsRequest.current += 1;
@@ -230,9 +256,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     return () => { active = false; clearInterval(timer); };
   }, [alert.id, allowRequesterLocations]);
 
-  // Load authorized history, stored estimated addresses, and status once on
-  // mount (and on manual Refresh) so both live addresses and withdrawn/closed
-  // historical locations appear immediately without extra taps.
+  // Load authorized two-point Location Summary, stored estimated addresses, and
+  // status on mount (and on manual Refresh) so active addresses and closed or
+  // withdrawn summaries appear immediately without extra taps.
   useEffect(() => {
     if (!allowRequesterLocations) return undefined;
     let active = true;
@@ -296,9 +322,9 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     return () => { active = false; };
   }, [alert.id, allowRequesterLocations, historyRefreshCount]);
 
-  // Current eligible points and authorized history are always merged. History
-  // retention status does not decide whether an unexpired active point can be
-  // shown, and current rows are never relabeled as initial points.
+  // Current eligible points and authorized two-point summaries are merged.
+  // Retention status never blocks an unexpired active point, and current rows
+  // are never relabeled as initial points.
   const groups = useMemo(() => {
     const requesterRows = [...currentRows];
     for (const status of historyStatusRows) {
@@ -315,17 +341,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     || groups[0] || null;
   const points = group?.records || [];
   const point = points.find((item) => recordKey(item) === selectedPoint) || group?.latest || group?.initial || points[points.length - 1] || null;
-  const mapPoints = useMemo(() => {
-    const candidates = [group?.initial, group?.latest, point].filter(Boolean);
-    const seen = new Set();
-    return candidates.filter((item) => {
-      const key = recordKey(item);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [group, point]);
   const summaryPoints = useMemo(() => {
+    if (group?.sameLocation && group.initial) return [group.latest || group.initial];
     const candidates = [group?.initial, group?.latest].filter(Boolean);
     const seen = new Set();
     return candidates.filter((item) => {
@@ -335,7 +352,17 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       return true;
     });
   }, [group]);
-  const additionalPoints = points.filter((item) => !summaryPoints.some((summary) => recordKey(summary) === recordKey(item)));
+  const mapPoints = useMemo(() => {
+    if (group?.sameLocation && (group.latest || group.initial)) return [group.latest || group.initial];
+    const candidates = [group?.initial, group?.latest, point].filter(Boolean);
+    const seen = new Set();
+    return candidates.filter((item) => {
+      const key = recordKey(item);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [group, point]);
   const resolvedAddressFor = (item) => {
     if (!item) return '';
     if (typeof item.estimatedAddress === 'string' && item.estimatedAddress.trim()) return item.estimatedAddress.trim();
@@ -352,30 +379,94 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
 
   // On Android/iOS, resolve any displayed coordinate that does not yet have a
   // server-stored estimated address via the device's own OS geocoder (cached by
-  // coordinate key; never requests GPS permission or calls external Photon).
+  // coordinate key; never reads viewer GPS or calls external Photon). Keys that
+  // fail due to missing Android permission or transient geocoder errors are not
+  // permanently blacklisted so explicit retry or Settings permission changes work.
   useEffect(() => {
     if (Platform.OS === 'web') return undefined;
     const targets = [point, ...summaryPoints].filter((item) => {
       if (!item || (typeof item.estimatedAddress === 'string' && item.estimatedAddress.trim())) return false;
       const key = locationAddressKey(item);
-      return Boolean(key && !attemptedAddressKeys.current.has(key));
+      return Boolean(key && !localAddresses[key] && !attemptedAddressKeys.current.has(key));
     });
     if (!targets.length) return undefined;
     let active = true;
+    setAddressLookupState((current) => ({ ...current, status: 'resolving' }));
     (async () => {
+      let lastOutcome = null;
       for (const target of targets) {
         const key = locationAddressKey(target);
-        if (!key || attemptedAddressKeys.current.has(key)) continue;
+        if (!key || localAddresses[key] || attemptedAddressKeys.current.has(key)) continue;
         attemptedAddressKeys.current.add(key);
         const resolved = await resolveNativeAddress(Location, Platform.OS, target);
         if (!active) return;
+        lastOutcome = resolved;
         if (resolved.status === 'resolved' && resolved.address) {
           setLocalAddresses((current) => (current[key] === resolved.address ? current : { ...current, [key]: resolved.address }));
+        } else if (resolved.status === 'permission-required') {
+          attemptedAddressKeys.current.delete(key);
+          break;
         }
+      }
+      if (active && lastOutcome) {
+        setAddressLookupState({
+          status: lastOutcome.status,
+          permissionStatus: lastOutcome.diagnostic?.permissionStatus || 'unknown',
+          canAskAgain: lastOutcome.diagnostic?.canAskAgain !== false,
+          errorCode: lastOutcome.diagnostic?.errorCode || 'NONE',
+        });
       }
     })();
     return () => { active = false; };
-  }, [alert.id, point?.latitude, point?.longitude, point?.estimatedAddress, summaryPoints]);
+  }, [alert.id, point?.latitude, point?.longitude, point?.estimatedAddress, summaryPoints, addressRetryCount]);
+
+  // If the viewer enabled Android location permission in OS Settings and
+  // returned to QRAlalay, retry native reverse geocoding automatically.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || addressLookupState.status !== 'permission-required') return undefined;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        attemptedAddressKeys.current = new Set();
+        setAddressRetryCount((value) => value + 1);
+      }
+    });
+    return () => sub.remove();
+  }, [addressLookupState.status]);
+
+  async function enableNativeAddressLookup() {
+    if (enablingAddressLookup) return;
+    setEnablingAddressLookup(true);
+    try {
+      const result = await requestNativeGeocoderPermission(Location, Platform.OS);
+      if (result.granted) {
+        attemptedAddressKeys.current = new Set();
+        setAddressLookupState({
+          status: 'resolving',
+          permissionStatus: result.status || 'granted',
+          canAskAgain: true,
+          errorCode: 'NONE',
+        });
+        setAddressRetryCount((value) => value + 1);
+      } else {
+        setAddressLookupState({
+          status: 'permission-required',
+          permissionStatus: result.status || 'denied',
+          canAskAgain: result.canAskAgain !== false,
+          errorCode: 'PERMISSION_REQUIRED',
+        });
+        if (result.canAskAgain === false && typeof Linking.openSettings === 'function') {
+          await Linking.openSettings().catch(() => {});
+        }
+      }
+    } finally {
+      setEnablingAddressLookup(false);
+    }
+  }
+
+  function retryNativeAddressLookup() {
+    attemptedAddressKeys.current = new Set();
+    setAddressRetryCount((value) => value + 1);
+  }
 
   useEffect(() => {
     if (!NativeMap || !NativeCamera || !NativeMarker || !mapPoints.length || mapUnavailable) {
@@ -404,11 +495,19 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     if (center) cameraRef.current.easeTo({ center, zoom: 16, duration: 350 });
   }, [selectedPoint, mapReady, point?.latitude, point?.longitude]);
 
-  async function directions() {
-    const url = directionsUrlForLocation(point);
+  async function directionsFor(targetPoint) {
+    const url = directionsUrlForLocation(targetPoint);
     if (!url) return;
     try { await Linking.openURL(url); }
     catch { AppAlert.error(t('locDirectionsFailed'), t('locDirectionsFailedBody')); }
+  }
+
+  function viewOnMap(targetPoint) {
+    if (!targetPoint) return;
+    setSelectedPoint(recordKey(targetPoint));
+    if (!hasNativeMap || mapUnavailable) {
+      void directionsFor(targetPoint);
+    }
   }
 
   const hasNativeMap = NativeMap && NativeCamera && NativeMarker;
@@ -428,15 +527,31 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     ? historyStatusLabel(groupHistoryStatus.historyStatus, t)
     : historyStatusUnavailable ? t('locHistoryStatusUnavailable')
       : detailsOpen ? t('locStatusHistoryUnclear') : t('locOpenHistoryToCheck');
+  const retainedExpiryDate = useMemo(() => {
+    const dates = [group?.initial, group?.latest]
+      .filter((item) => item?.retentionExpiresAt && item?.policyVersion)
+      .map((item) => Date.parse(item.retentionExpiresAt))
+      .filter((value) => Number.isFinite(value));
+    if (!dates.length) return null;
+    return new Date(Math.min(...dates)).toLocaleDateString();
+  }, [group]);
+  const summaryToggleMeta = summaryPoints.length > 0
+    ? t(summaryPoints.length === 1 ? 'locSummaryOnePoint' : 'locSummaryTwoPoints')
+    : null;
 
   return <View style={styles.card}>
     <View style={styles.headingRow}>
-      <Text style={styles.title}>{t('location')}</Text>
-      {allowRequesterLocations && <Text style={styles.requestCount}>
-        {t(activeRequestCount === 1 ? 'locActiveRequestOne' : 'locActiveRequests', { count: activeRequestCount })}
-      </Text>}
+      <View style={styles.headingTitleWrap}>
+        <FontAwesome5 name="map-marker-alt" size={14} color={colors.primary} solid />
+        <Text style={styles.title} accessibilityRole="header">{t('location')}</Text>
+      </View>
+      {!loading && (group || point) ? (
+        <View style={[styles.statusBadge, { backgroundColor: stateBackground(groupState) }]}>
+          <View style={[styles.statusDot, { backgroundColor: stateColor(groupState) }]} />
+          <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
+        </View>
+      ) : null}
     </View>
-    <Text style={styles.disclaimer}>{t('locDisclaimer')}</Text>
 
     {groups.length > 1 && <View style={styles.tabs} accessibilityRole="tablist">
       {groups.map((item) => {
@@ -445,65 +560,37 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         return <TouchableOpacity key={groupKey(item)} style={[styles.tab, selected && styles.tabSelected]}
           accessibilityRole="tab" accessibilityState={{ selected }}
           accessibilityLabel={`${requesterLabel(item, t)}, ${item.scan ? t('locScanNotLive') : requesterStateLabel(state, t)}`}
-          onPress={() => { setSelectedRequester(groupKey(item)); setSelectedPoint(null); setAllPointsOpen(false); }}>
+          onPress={() => { setSelectedRequester(groupKey(item)); setSelectedPoint(null); }}>
           <View style={[styles.tabDot, { backgroundColor: stateColor(state) }]} />
           <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{requesterLabel(item, t)}</Text>
         </TouchableOpacity>;
       })}
     </View>}
 
-    {refreshUnavailable && <Text style={styles.error}>
-      {t('locRefreshFailed')}{refreshErrorCode ? ` (${refreshErrorCode})` : ''}
-    </Text>}
+    {refreshUnavailable && <View style={styles.noticeBanner} accessibilityRole="alert">
+      <FontAwesome5 name="exclamation-circle" size={14} color={colors.warningInk} />
+      <Text style={styles.error}>
+        {t('locRefreshFailed')}{refreshErrorCode ? ` (${refreshErrorCode})` : ''}
+      </Text>
+    </View>}
+
     {loading && !currentRows.length && !historyRows.length ? <View style={styles.loading}>
       <ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text>
     </View> : null}
 
-    {!loading && group && !point ? <View style={styles.summary}>
-      <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
-      {group.current?.locationDescription ? <Text style={styles.address}>{group.current.locationDescription}</Text> : null}
-      <Text style={styles.meta}>{historyStatusCopy}</Text>
-    </View> : null}
-    {!loading && !group ? <View style={styles.summary}>
-      {alert.scan_address || alert.location
-        ? <>
-          <Text style={styles.address}>{alert.scan_address || alert.location}</Text>
-          <Text style={styles.meta}>{t('locReportedAddress')}</Text>
-        </>
-        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
-    </View> : null}
-
-    {point && <View style={styles.summary}>
-      {locationSummary.estimatedAddress
-        ? <>
-          <Text style={styles.summaryLabel}>{t('locEstimatedAddressLabel')}</Text>
-          <Text style={styles.address}>{locationSummary.estimatedAddress}</Text>
-          <Text style={styles.meta}>{pointHasServerAddress ? t('locAddressAttribution') : t('locEstimatedAddress')}</Text>
-        </>
-        : <>
-          <Text style={styles.summaryLabel}>{t('locCoordinatesFallbackLabel')}</Text>
-          <Text style={styles.coordinates}>{t('locCoordinates', { value: locationSummary.coordinates || coordinatesText(point.latitude, point.longitude) })}</Text>
-        </>}
-      {locationSummary.landmark ? <>
-        <Text style={styles.summaryLabel}>{t('locReportedLandmarkLabel')}</Text>
-        <Text style={styles.address}>{locationSummary.landmark}</Text>
-      </> : null}
-      <View style={styles.primaryMeta}>
-        <Text style={[styles.status, { color: stateColor(groupState) }]}>{requesterStateLabel(groupState, t)}</Text>
-        {locationSummary.updatedAt && <Text style={styles.meta}>{t('locLastUpdated', { time: when(locationSummary.updatedAt) })}</Text>}
-        {locationSummary.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(locationSummary.accuracyMeters) })}</Text>}
-        {point.retentionExpiresAt && point.policyVersion
-          ? <Text style={styles.meta}>{t('locExpiresAt', { date: new Date(point.retentionExpiresAt).toLocaleDateString() })}</Text> : null}
-      </View>
-    </View>}
-
     {mapPoints.length > 0 && !hasNativeMap ? <View style={styles.mapFallback}>
-      <Text style={styles.mapFallbackTitle}>{t('locMapPreviewUnavailable')}</Text>
-      <Text style={styles.meta}>{t('locMapPreviewUnavailableBody')}</Text>
+      <FontAwesome5 name="map" size={16} color={colors.primary} />
+      <View style={styles.mapFallbackCopy}>
+        <Text style={styles.mapFallbackTitle}>{t('locMapPreviewUnavailable')}</Text>
+        <Text style={styles.meta}>{t('locMapPreviewUnavailableBody')}</Text>
+      </View>
     </View> : null}
     {mapPoints.length > 0 && hasNativeMap && mapUnavailable ? <View style={styles.mapFallback}>
-      <Text style={styles.mapFallbackTitle}>{t('locTilesUnavailable')}</Text>
-      <Text style={styles.meta}>{t('locTilesUnavailableBody')}</Text>
+      <FontAwesome5 name="map-marked-alt" size={16} color={colors.warningInk} />
+      <View style={styles.mapFallbackCopy}>
+        <Text style={styles.mapFallbackTitle}>{t('locTilesUnavailable')}</Text>
+        <Text style={styles.meta}>{t('locTilesUnavailableBody')}</Text>
+      </View>
       <TouchableOpacity style={styles.retryButton} accessibilityRole="button" onPress={retryMap}>
         <Text style={styles.buttonText}>{t('locRetryMap')}</Text>
       </TouchableOpacity>
@@ -519,7 +606,7 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
       onDidFinishRenderingMapFully={finishMapLoad}
       onDidFailLoadingMap={failMapLoad}>
       <NativeCamera ref={cameraRef} initialViewState={{ center: coordinatesForMap(point || mapPoints[0]), zoom: 14 }} />
-      {/* The selected requester is isolated; only its initial/latest and selected point appear. */}
+      {/* The selected requester is isolated; at most its initial and last shared pins appear. */}
       {mapPoints.map((item) => {
         const kind = kindOf(item);
         const selected = point && recordKey(item) === recordKey(point);
@@ -529,169 +616,302 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
           accessibilityRole="button" accessibilityLabel={`${pointTitle(item, kind, t)}, ${pointStateLabel(item, t)}`}>
           {kind === 'initial'
             ? <View style={[styles.ring, { borderColor: color }, selected && styles.markerSelected]} />
-            : kind === 'intermediate'
-              ? <View style={[styles.dot, { backgroundColor: color }, selected && styles.markerSelected]} />
-              : <View style={[styles.pin, { backgroundColor: color }, selected && styles.markerSelected]}>
-                <Text style={styles.pinText}>{group?.requesterNumber ?? '•'}</Text>
-              </View>}
+            : <View style={[styles.pin, { backgroundColor: color }, selected && styles.markerSelected]}>
+              <Text style={styles.pinText}>{group?.requesterNumber ?? '•'}</Text>
+            </View>}
         </NativeMarker>;
       })}
     </NativeMap> : null}
-    {mapPoints.length > 0 && <Text style={styles.mapAttribution}>{OPENFREEMAP_ATTRIBUTION}</Text>}
-    {point && <TouchableOpacity style={styles.button} accessibilityRole="button" onPress={directions}>
-      <Text style={styles.buttonText}>{t('locDirections')}</Text>
+
+    {!loading && group && !point ? <View style={styles.summary}>
+      {group.current?.locationDescription ? <Text style={styles.address}>{group.current.locationDescription}</Text> : null}
+      <Text style={styles.meta}>{historyStatusCopy}</Text>
+    </View> : null}
+    {!loading && !group ? <View style={styles.summary}>
+      {alert.scan_address || alert.location
+        ? <>
+          <Text style={styles.address}>{alert.scan_address || alert.location}</Text>
+          <Text style={styles.meta}>{t('locReportedAddress')}</Text>
+        </>
+        : <Text style={styles.meta}>{historyStatusUnavailable ? t('locHistoryStatusUnavailable') : t('locClosedNoHistory')}</Text>}
+    </View> : null}
+
+    {point && <View style={styles.summary}>
+      {locationSummary.estimatedAddress
+        ? <Text style={styles.address}>{locationSummary.estimatedAddress}</Text>
+        : <>
+          <Text style={styles.summaryLabel}>{t('locCoordinatesFallbackLabel')}</Text>
+          <Text style={styles.address}>{t('locCoordinates', { value: locationSummary.coordinates || coordinatesText(point.latitude, point.longitude) })}</Text>
+          {Platform.OS !== 'web' && addressLookupState.status === 'resolving' ? (
+            <Text style={styles.meta}>{t('locFindingAddress')}</Text>
+          ) : null}
+          {Platform.OS === 'android' && addressLookupState.status === 'permission-required' ? (
+            <View style={styles.addressPrompt}>
+              <Text style={styles.meta}>{t('locAddressPermissionNote')}</Text>
+              <TouchableOpacity
+                style={styles.addressPromptButton}
+                accessibilityRole="button"
+                disabled={enablingAddressLookup}
+                onPress={() => void enableNativeAddressLookup()}>
+                <FontAwesome5 name="map-marked-alt" size={13} color={colors.primary} />
+                <Text style={styles.buttonText}>
+                  {addressLookupState.canAskAgain === false ? t('openSettings') : t('locEnableAddressLookup')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {Platform.OS !== 'web' && addressLookupState.status === 'unavailable' ? (
+            <TouchableOpacity
+              style={styles.addressRetryLink}
+              accessibilityRole="button"
+              onPress={retryNativeAddressLookup}>
+              <FontAwesome5 name="sync-alt" size={11} color={colors.primary} />
+              <Text style={styles.historyRefresh}>{t('retryAddressLookup')}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </>}
+      {locationSummary.landmark ? <View style={styles.landmarkRow}>
+        <FontAwesome5 name="compass" size={12} color={colors.primary} />
+        <Text style={styles.landmarkText}>{t('locLandmark', { landmark: locationSummary.landmark })}</Text>
+      </View> : null}
+      {locationSummary.updatedAt ? <Text style={styles.meta}>{t('locLastUpdated', { time: when(locationSummary.updatedAt) })}</Text> : null}
+    </View>}
+
+    {point && <TouchableOpacity style={styles.directionsButton} accessibilityRole="button" onPress={() => void directionsFor(point)} activeOpacity={0.85}>
+      <FontAwesome5 name="directions" size={15} color={colors.primary} solid />
+      <Text style={styles.directionsText}>{t('locDirections')}</Text>
     </TouchableOpacity>}
 
-    {allowRequesterLocations && <>
-      <TouchableOpacity style={styles.detailsToggle} accessibilityRole="button"
-        accessibilityState={{ expanded: detailsOpen }} onPress={() => {
-          const open = !detailsOpen;
-          setDetailsOpen(open);
-          if (open) setAllPointsOpen(false);
-        }}>
-        <Text style={styles.buttonText}>{detailsOpen ? t('locHideHistory') : t('locHistorySection')}</Text>
-      </TouchableOpacity>
-      {detailsOpen && <View style={styles.historyPanel}>
-        <View style={styles.historyHeading}>
-          <Text style={styles.historyTitle}>{t('locHistorySection')}</Text>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setHistoryRefreshCount((value) => value + 1)}>
-            <Text style={styles.historyRefresh}>{t('refresh')}</Text>
-          </TouchableOpacity>
-        </View>
-        {historyLoading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View>}
-        {historyUnavailable && <Text style={styles.error}>
-          {historyErrorCode === '42501' || historyErrorCode === 'HTTP_403'
-            ? t('locHistoryNotAuthorized') : `${t('locHistoryUnavailable')}${historyErrorCode ? ` (${historyErrorCode})` : ''}`}
-        </Text>}
-        {historyStatusUnavailable && !historyUnavailable && <Text style={styles.error}>
-          {historyErrorCode === '42501' || historyErrorCode === 'HTTP_403'
-            ? t('locHistoryNotAuthorized') : `${t('locHistoryStatusUnavailable')}${historyErrorCode ? ` (${historyErrorCode})` : ''}`}
-        </Text>}
-        {!historyUnavailable && !historyStatusUnavailable && <Text style={styles.meta}>{historyStatusCopy}</Text>}
-        {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
-          ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
+    <View style={styles.disclosureGroup}>
+      {allowRequesterLocations && <>
+        <TouchableOpacity
+          style={styles.disclosureRow}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: detailsOpen }}
+          onPress={() => setDetailsOpen((open) => !open)}>
+          <View style={styles.disclosureLabelWrap}>
+            <FontAwesome5 name="map-pin" size={13} color={colors.primary} />
+            <Text style={styles.disclosureTitle}>{detailsOpen ? t('locHideSummary') : t('locViewSummary')}</Text>
+          </View>
+          {summaryToggleMeta ? <Text style={styles.disclosureMeta}>{summaryToggleMeta}</Text> : null}
+          <FontAwesome5 name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={12} color={colors.textSecondary} />
+        </TouchableOpacity>
+        {detailsOpen && <View style={styles.historyPanel}>
+          <View style={styles.historyHeading}>
+            <Text style={styles.historyTitle}>{t('locSummarySection')}</Text>
+            <TouchableOpacity style={styles.refreshBtn} accessibilityRole="button" onPress={() => setHistoryRefreshCount((value) => value + 1)}>
+              <FontAwesome5 name="sync-alt" size={11} color={colors.primary} />
+              <Text style={styles.historyRefresh}>{t('refresh')}</Text>
+            </TouchableOpacity>
+          </View>
+          {historyLoading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View>}
+          {historyUnavailable && !refreshUnavailable && <Text style={styles.error}>
+            {historyErrorCode === '42501' || historyErrorCode === 'HTTP_403'
+              ? t('locHistoryNotAuthorized') : `${t('locHistoryUnavailable')}${historyErrorCode ? ` (${historyErrorCode})` : ''}`}
+          </Text>}
+          {historyStatusUnavailable && !historyUnavailable && !refreshUnavailable && <Text style={styles.error}>
+            {historyErrorCode === '42501' || historyErrorCode === 'HTTP_403'
+              ? t('locHistoryNotAuthorized') : `${t('locHistoryStatusUnavailable')}${historyErrorCode ? ` (${historyErrorCode})` : ''}`}
+          </Text>}
+          {!historyUnavailable && !historyStatusUnavailable && <Text style={styles.meta}>{historyStatusCopy}</Text>}
+          {groupHistoryStatus?.locationSubmissionStatus === 'unknown'
+            ? <Text style={styles.meta}>{t('locSubmissionUnknown')}</Text> : null}
 
-        {summaryPoints.length > 0 && <View style={styles.historySection}>
-          {summaryPoints.map((item) => {
-            const kind = kindOf(item);
-            const selected = point && recordKey(item) === recordKey(point);
-            return <TouchableOpacity key={recordKey(item)} style={[styles.historyRow, selected && styles.historyRowSelected]}
-              accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSelectedPoint(recordKey(item))}>
-              <View style={styles.timelineMarker}>
-                {kind === 'initial' ? <View style={styles.ringSmall} /> : <View style={styles.pinSmall} />}
+          {group?.sameLocation && group.initial && group.latest ? (
+            <View style={styles.historySection}>
+              <View style={[styles.historyRow, styles.historyRowSelected]}>
+                <View style={styles.timelineMarker}><View style={styles.pinSmall} /></View>
+                <View style={styles.timelineCopy}>
+                  <Text style={styles.timelineTitle}>{t('locPointSameInitialAndLast')}</Text>
+                  {resolvedAddressFor(group.latest) || resolvedAddressFor(group.initial)
+                    ? <Text style={styles.historyAddress}>{resolvedAddressFor(group.latest) || resolvedAddressFor(group.initial)}</Text>
+                    : <Text style={styles.meta}>{t('locCoordinates', { value: coordinatesText(group.latest.latitude, group.latest.longitude) })}</Text>}
+                  {when(group.initial.serverReceivedAt) ? <Text style={styles.meta}>{t('locInitialTime', { time: when(group.initial.serverReceivedAt) })}</Text> : null}
+                  {when(group.latest.serverReceivedAt) ? <Text style={styles.meta}>{t('locLastSharedTime', { time: when(group.latest.serverReceivedAt) })}</Text> : null}
+                  <TouchableOpacity style={styles.mapActionLink} accessibilityRole="button" onPress={() => viewOnMap(group.latest)}>
+                    <FontAwesome5 name="map" size={11} color={colors.primary} />
+                    <Text style={styles.historyRefresh}>{t('locViewOnMap')}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.timelineCopy}>
-                <Text style={styles.timelineTitle}>{pointTitle(item, kind, t)}</Text>
-                {resolvedAddressFor(item)
-                  ? <Text style={styles.historyAddress}>{resolvedAddressFor(item)}</Text>
-                  : <Text style={styles.meta}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>}
-                {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locLastUpdated', { time: when(item.serverReceivedAt) })}</Text>}
-                {item.retentionExpiresAt && item.policyVersion
-                  ? <Text style={styles.meta}>{t('locExpiresAt', { date: new Date(item.retentionExpiresAt).toLocaleDateString() })}</Text> : null}
-              </View>
-            </TouchableOpacity>;
-          })}
-        </View>}
-
-        {additionalPoints.length > 0 && <>
-          <TouchableOpacity style={styles.historyMore} accessibilityRole="button"
-            accessibilityState={{ expanded: allPointsOpen }} onPress={() => setAllPointsOpen((value) => !value)}>
-            <Text style={styles.historyRefresh}>{allPointsOpen
-              ? t('locHideExtraPoints') : t('locShowExtraPoints', { count: additionalPoints.length })}</Text>
-          </TouchableOpacity>
-          {allPointsOpen && <View style={styles.historySection}>
-            {additionalPoints.map((item) => {
+            </View>
+          ) : summaryPoints.length > 0 && <View style={styles.historySection}>
+            {summaryPoints.map((item) => {
               const kind = kindOf(item);
               const selected = point && recordKey(item) === recordKey(point);
-              return <TouchableOpacity key={recordKey(item)} style={[styles.historyRow, selected && styles.historyRowSelected]}
-                accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSelectedPoint(recordKey(item))}>
-                <View style={styles.timelineMarker}><View style={styles.dotSmall} /></View>
+              return <View key={recordKey(item)} style={[styles.historyRow, selected && styles.historyRowSelected]}>
+                <View style={styles.timelineMarker}>
+                  {kind === 'initial' ? <View style={styles.ringSmall} /> : <View style={styles.pinSmall} />}
+                </View>
                 <View style={styles.timelineCopy}>
                   <Text style={styles.timelineTitle}>{pointTitle(item, kind, t)}</Text>
                   {resolvedAddressFor(item)
                     ? <Text style={styles.historyAddress}>{resolvedAddressFor(item)}</Text>
                     : <Text style={styles.meta}>{t('locCoordinates', { value: coordinatesText(item.latitude, item.longitude) })}</Text>}
                   {when(item.serverReceivedAt) && <Text style={styles.meta}>{t('locLastUpdated', { time: when(item.serverReceivedAt) })}</Text>}
-                  {item.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(item.accuracyMeters) })}</Text>}
-                  {item.retentionExpiresAt && item.policyVersion
-                    ? <Text style={styles.meta}>{t('locExpiresAt', { date: new Date(item.retentionExpiresAt).toLocaleDateString() })}</Text> : null}
+                  <TouchableOpacity style={styles.mapActionLink} accessibilityRole="button" onPress={() => viewOnMap(item)}>
+                    <FontAwesome5 name="map" size={11} color={colors.primary} />
+                    <Text style={styles.historyRefresh}>{t('locViewOnMap')}</Text>
+                  </TouchableOpacity>
                 </View>
-              </TouchableOpacity>;
+              </View>;
             })}
           </View>}
-        </>}
 
-        {(caseEventsLoading || caseEventsUnavailable || caseEvents.length > 0) && <View style={styles.historySection}>
-          <Text style={styles.historyTitle}>{t('locCaseActivity')}</Text>
-          {caseEventsLoading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View>}
-          {caseEventsUnavailable && <Text style={styles.meta}>{t('locCaseActivityUnavailable')}</Text>}
-          {caseEvents.map((event) => <View key={event.id} style={styles.eventRow}>
-            <View style={styles.eventFlag} />
-            <View style={styles.timelineCopy}>
-              <Text style={styles.timelineTitle}>{t(eventTitleKey[event.kind])}</Text>
-              <Text style={styles.meta}>{when(event.createdAt)}</Text>
-              {event.kind !== 'case_reopened' && <Text style={styles.meta}>{t('locEventCollectionEnded')}</Text>}
+          {retainedExpiryDate ? (
+            <View style={styles.retentionFooter}>
+              <FontAwesome5 name="shield-alt" size={12} color={colors.textSecondary} />
+              <Text style={styles.meta}>{t('locExpiresAt', { date: retainedExpiryDate })}</Text>
             </View>
-          </View>)}
+          ) : null}
+
+          {(caseEventsLoading || caseEventsUnavailable || caseEvents.length > 0) && <View style={styles.historySection}>
+            <Text style={styles.historyTitle}>{t('locCaseActivity')}</Text>
+            {caseEventsLoading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.meta}>{t('locLoading')}</Text></View>}
+            {caseEventsUnavailable && <Text style={styles.meta}>{t('locCaseActivityUnavailable')}</Text>}
+            {caseEvents.map((event) => <View key={event.id} style={styles.eventRow}>
+              <View style={styles.eventFlag} />
+              <View style={styles.timelineCopy}>
+                <Text style={styles.timelineTitle}>{t(eventTitleKey[event.kind])}</Text>
+                <Text style={styles.meta}>{when(event.createdAt)}</Text>
+                {event.kind !== 'case_reopened' && <Text style={styles.meta}>{t('locEventCollectionEnded')}</Text>}
+              </View>
+            </View>)}
+          </View>}
         </View>}
+      </>}
+
+      <TouchableOpacity
+        style={[styles.disclosureRow, allowRequesterLocations && styles.disclosureDivider]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: techDetailsOpen }}
+        onPress={() => setTechDetailsOpen((value) => !value)}>
+        <View style={styles.disclosureLabelWrap}>
+          <FontAwesome5 name="info-circle" size={13} color={colors.textSecondary} />
+          <Text style={styles.disclosureTitleSecondary}>{techDetailsOpen ? t('locHideDetails') : t('locTechnicalDetails')}</Text>
+        </View>
+        <FontAwesome5 name={techDetailsOpen ? 'chevron-up' : 'chevron-down'} size={12} color={colors.textSecondary} />
+      </TouchableOpacity>
+      {techDetailsOpen && <View style={styles.techPanel}>
+        <Text style={styles.disclaimer}>{t('locDisclaimer')}</Text>
+        {point && <>
+          <Text style={styles.meta}>{t('locCoordinates', { value: locationSummary.coordinates || coordinatesText(point.latitude, point.longitude) })}</Text>
+          {locationSummary.accuracyMeters != null && <Text style={styles.meta}>{t('locAccuracy', { meters: Math.round(locationSummary.accuracyMeters) })}</Text>}
+          {point.serverReceivedAt && <Text style={styles.meta}>{t('locServerTime', { time: when(point.serverReceivedAt) })}</Text>}
+          {point.deviceCapturedAt && <Text style={styles.meta}>{t('locDeviceTime', { time: when(point.deviceCapturedAt) })}</Text>}
+          {locationSummary.estimatedAddress
+            ? <Text style={styles.meta}>{pointHasServerAddress ? t('locAddressAttribution') : t('locEstimatedAddress')}</Text>
+            : null}
+          {point.retentionExpiresAt && point.policyVersion
+            ? <Text style={styles.meta}>{t('locExpiresAt', { date: new Date(point.retentionExpiresAt).toLocaleDateString() })}</Text> : null}
+        </>}
+        {allowRequesterLocations && activeRequestCount != null ? (
+          <Text style={styles.meta}>
+            {t(activeRequestCount === 1 ? 'locActiveRequestOne' : 'locActiveRequests', { count: activeRequestCount })}
+          </Text>
+        ) : null}
+        {mapPoints.length > 0 && <Text style={styles.mapAttribution}>{OPENFREEMAP_ATTRIBUTION}</Text>}
+        {typeof __DEV__ !== 'undefined' && __DEV__ ? (
+          <View style={styles.devDiag}>
+            <Text style={styles.devDiagText}>
+              {`DEV geocoder: ${Platform.OS} (${Constants.appOwnership === 'expo' ? 'expo-go' : 'native'}) · status=${pointHasServerAddress ? 'server' : addressLookupState.status} · perm=${addressLookupState.permissionStatus} · code=${addressLookupState.errorCode}`}
+            </Text>
+          </View>
+        ) : null}
       </View>}
-    </>}
+    </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 0, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface, padding: spacing.card, gap: 8 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  title: { fontSize: typography.detail, color: colors.text, fontFamily: 'Poppins_600SemiBold' },
-  requestCount: { fontSize: typography.caption, color: colors.primary, fontFamily: 'Poppins_600SemiBold' },
-  status: { fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold' },
-  disclaimer: { fontSize: typography.caption, color: colors.textSecondary, lineHeight: Math.ceil(typography.caption * 1.5) },
+  card: { borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, gap: 10, ...shadow.card },
+  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  headingTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  title: { fontSize: typography.detail, color: colors.textPrimary, fontFamily: font.semibold },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  status: { fontSize: typography.caption - 1, fontFamily: font.semibold },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tab: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 22,
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   tabSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  tabDot: { width: 10, height: 10, borderRadius: 5 },
-  tabText: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_500Medium' },
-  tabTextSelected: { color: colors.primary, fontFamily: 'Poppins_600SemiBold' },
-  map: { height: 160, borderRadius: 12, overflow: 'hidden' },
-  mapFallback: { minHeight: 110, justifyContent: 'center', alignItems: 'center', gap: 6, padding: 12,
-    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
-  mapFallbackTitle: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
-  retryButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10,
-    backgroundColor: colors.primarySoft, paddingHorizontal: 14, marginTop: 4 },
-  mapAttribution: { fontSize: 10, lineHeight: 14, color: colors.textSecondary, textAlign: 'right' },
+  tabDot: { width: 8, height: 8, borderRadius: 4 },
+  tabText: { fontSize: typography.caption, color: colors.textPrimary, fontFamily: font.medium },
+  tabTextSelected: { color: colors.primary, fontFamily: font.semibold },
+  noticeBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: colors.warningSoft, borderRadius: radius.md, padding: 10 },
+  map: { height: 156, borderRadius: radius.md, overflow: 'hidden' },
+  mapFallback: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12,
+    borderWidth: 1, borderColor: colors.borderSoft, borderRadius: radius.md, backgroundColor: colors.surfaceSunken, flexWrap: 'wrap' },
+  mapFallbackCopy: { flex: 1, minWidth: 180, gap: 2 },
+  mapFallbackTitle: { fontSize: typography.caption, color: colors.textPrimary, fontFamily: font.semibold },
+  retryButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: radius.sm,
+    backgroundColor: colors.primarySoft, paddingHorizontal: 14 },
   ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 4, backgroundColor: colors.surface },
-  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.surface },
   pin: { minWidth: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.surface,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
-  pinText: { color: colors.surface, fontSize: 12, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
+  pinText: { color: colors.surface, fontSize: 12, fontFamily: font.semibold, textAlign: 'center' },
   markerSelected: { transform: [{ scale: 1.25 }] },
   summary: { gap: 4 },
-  summaryLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium', marginTop: 2 },
-  address: { fontSize: typography.body, color: colors.text, fontFamily: 'Poppins_500Medium' },
-  meta: { fontSize: typography.caption, color: colors.textSecondary },
-  coordinates: { fontSize: typography.caption, color: colors.textSecondary },
-  primaryMeta: { gap: 3, marginTop: 2 },
-  error: { color: colors.warningInk, fontSize: typography.caption },
+  summaryLabel: { fontSize: typography.caption - 1, color: colors.textSecondary, fontFamily: font.medium },
+  address: { fontSize: typography.body - 1, lineHeight: 24, color: colors.textPrimary, fontFamily: font.medium },
+  landmarkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 },
+  landmarkText: { flex: 1, fontSize: typography.caption, lineHeight: 20, color: colors.textPrimary, fontFamily: font.regular },
+  meta: { fontSize: typography.caption, lineHeight: 20, color: colors.textSecondary, fontFamily: font.regular },
+  error: { flex: 1, color: colors.warningInk, fontSize: typography.caption, lineHeight: 19, fontFamily: font.regular },
   loading: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: colors.primarySoft, paddingHorizontal: 12, marginTop: 4 },
-  buttonText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
-  detailsToggle: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderTopWidth: 1, borderColor: colors.border, marginTop: 2 },
-  historyPanel: { gap: 10, paddingTop: 2 },
-  historyHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 42 },
-  historyTitle: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_600SemiBold' },
-  historyRefresh: { fontSize: typography.caption, color: colors.primary, fontFamily: 'Poppins_600SemiBold' },
-  historySection: { gap: 8, paddingTop: 4 },
-  historyRow: { minHeight: 58, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 },
-  historyRowSelected: { backgroundColor: colors.primarySoft, borderRadius: 10, paddingHorizontal: 8 },
-  historyAddress: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_500Medium' },
-  historyMore: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' },
+  directionsButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 14,
+  },
+  directionsText: { color: colors.primary, fontSize: typography.caption + 1, fontFamily: font.semibold, textAlign: 'center' },
+  buttonText: { color: colors.primary, fontSize: typography.caption, fontFamily: font.semibold, textAlign: 'center' },
+  disclosureGroup: { borderTopWidth: 1, borderTopColor: colors.borderSoft, marginTop: 2 },
+  disclosureRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
+  disclosureDivider: { borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  disclosureLabelWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  disclosureTitle: { fontSize: typography.caption + 1, fontFamily: font.semibold, color: colors.primary },
+  disclosureTitleSecondary: { fontSize: typography.caption, fontFamily: font.medium, color: colors.textSecondary },
+  disclosureMeta: { fontSize: typography.caption - 1, fontFamily: font.regular, color: colors.textSecondary },
+  historyPanel: { gap: 10, paddingBottom: 10 },
+  historyHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+  historyTitle: { fontSize: typography.caption, color: colors.textPrimary, fontFamily: font.semibold },
+  refreshBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingLeft: 10 },
+  historyRefresh: { fontSize: typography.caption, color: colors.primary, fontFamily: font.semibold },
+  historySection: { gap: 8, paddingTop: 2 },
+  historyRow: { minHeight: 54, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8, paddingHorizontal: 6 },
+  historyRowSelected: { backgroundColor: colors.primarySoft, borderRadius: radius.sm, paddingHorizontal: 8 },
+  historyAddress: { fontSize: typography.caption, lineHeight: 20, color: colors.textPrimary, fontFamily: font.medium },
+  mapActionLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start', paddingRight: 10 },
+  retentionFooter: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 4 },
   eventRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 6 },
   eventFlag: { width: 10, height: 18, borderLeftWidth: 2, borderTopWidth: 2, borderColor: colors.warningInk, marginLeft: 4, marginTop: 3 },
   timelineMarker: { width: 20, alignItems: 'center', paddingTop: 4 },
   ringSmall: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: colors.primary, backgroundColor: colors.surface },
-  dotSmall: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, marginTop: 3 },
   pinSmall: { width: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary },
   timelineCopy: { flex: 1, gap: 2 },
-  timelineTitle: { fontSize: typography.caption, color: colors.text, fontFamily: 'Poppins_600SemiBold' },
+  timelineTitle: { fontSize: typography.caption, color: colors.textPrimary, fontFamily: font.semibold },
+  techPanel: { gap: 6, paddingBottom: 8 },
+  addressPrompt: { gap: 8, backgroundColor: colors.surfaceSunken, borderRadius: radius.md, padding: 10, marginTop: 4 },
+  addressPromptButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: radius.sm,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 12,
+    alignSelf: 'flex-start',
+  },
+  addressRetryLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' },
+  devDiag: { backgroundColor: colors.surfaceSunken, borderRadius: radius.sm, padding: 8, marginTop: 4 },
+  devDiagText: { fontSize: 11, lineHeight: 15, color: colors.textSecondary, fontFamily: font.regular },
+  disclaimer: { fontSize: typography.caption - 1, color: colors.textSecondary, lineHeight: 19, fontFamily: font.regular },
+  mapAttribution: { fontSize: 11, lineHeight: 15, color: colors.textSecondary, fontFamily: font.regular },
 });

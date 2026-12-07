@@ -1,6 +1,7 @@
-# QRAlalay — 90-Day Historical Assistance Location Retention Approval Proposal
+# QRAlalay — Assistance Location Summary Retention Policy Proposal (90-Day Proposed Maximum)
 
 **Document Status:** `DRAFT — READY FOR REVIEW — NOT APPROVED — NOT AUTHORITY TO ACTIVATE PRODUCTION`  
+**Policy Scope:** Two-Point **Location Summary** only (Initial Reported Location + Last Shared Location; intermediate GPS updates and movement history are **not** stored)  
 **Target System:** QRAlalay (Barangay 206, Tondo, Manila Community Assistance Prototype — Supabase Project B `jmzpqfgbjigbxkuofaae`)  
 **Companion Compliance Record:** [controlled-location-retention-approval-record.md](controlled-location-retention-approval-record.md)  
 **Activation & Physical-Device Runbook:** [LOCATION_ACTIVATION_AND_DEVICE_TEST_GUIDE.md](LOCATION_ACTIVATION_AND_DEVICE_TEST_GUIDE.md)
@@ -9,46 +10,45 @@
 
 ---
 
-## 1. Purpose of Historical Location Retention
+## 1. Purpose of Assistance Location Summary Retention
 
 QRAlalay enables public bystanders to scan a vulnerable resident's QRAlalay card to request assistance from Barangay 206 officials, assigned responders, and verified linked guardians.
 
 By default, temporary GPS coordinates expire within 30 minutes and are immediately erased when a bystander withdraws a request or when a barangay official closes a case. While temporary deletion minimizes data exposure during active coordination, it removes location context from the assistance record after withdrawal or closure.
 
-Retaining separately consented historical assistance locations for a bounded period serves the following documented operational and capstone-evaluation purposes:
+Retaining a strictly minimized, separately consented **two-point Location Summary** (at most **one initial reported location** and **one last shared location** per requester) for a bounded period serves the following documented operational and capstone-evaluation purposes:
 
-1. **Post-incident documentation and review:** Allows authorized barangay officials, assigned responders, and verified guardians to review where an assistance request originated and where the requester last reported being during response coordination, even after a case is closed or a request is withdrawn.
+1. **Post-incident documentation and review:** Allows authorized barangay officials, assigned responders, and verified guardians to review where an assistance request originated and the last location voluntarily shared before sharing stopped or the request ended, even after a case is closed or a request is withdrawn.
 2. **Repeat-incident continuity and welfare follow-up:** Helps authorized barangay personnel and verified guardians identify recurring locations where a senior citizen or person with disability has previously needed assistance via **Recipient Assistance History** and **Request Details**.
-3. **Accountability and auditability:** Preserves verifiable location context alongside the existing non-coordinate case timeline and incident report for a bounded review window rather than relying on informal off-system notes.
+3. **Accountability and auditability:** Preserves verifiable two-point location context alongside the existing non-coordinate case timeline and incident report for a bounded review window without storing a person's movement trail.
 
-Historical location retention is **not** used for continuous tracking of a Recipient, marketing, profiling, or automated enforcement. Coordinates always represent the **bystander's reporting phone location**, not a confirmed GPS location of the Recipient.
+**Explicit Non-Tracking Guarantee:** QRAlalay is a community assistance and coordination application, **not** a movement-tracking application. Intermediate live GPS updates, movement routes, and continuous tracking trails are **never** retained as historical records. Coordinates always represent the **bystander's reporting phone location**, not an independently confirmed GPS location of the Recipient.
 
 ---
 
 ## 2. Proposed 90-Day Retention Duration
 
-- **Proposed maximum duration:** **90 calendar days** per eligible accepted location point (`retention_days = 90`).
-- **Retention clock:** Measured independently from each accepted point's server-side receipt timestamp (`server_received_at + interval '90 days'`). The clock does **not** restart when live sharing stops, when the request is withdrawn, or when the case is closed.
-- **Forward-only applicability:** Activation applies only to new requests where the requester gives explicit, separate historical-retention consent after activation. Previously deleted coordinates from earlier requests cannot and will not be reconstructed.
-- **Review discretion:** The Capstone Adviser and Confirmed Responsible Personal Information Controller may approve **90 days**, approve a **shorter** bounded duration (e.g., 30 or 60 days), or **reject** historical location retention altogether. Under Republic Act No. 10173 (Data Privacy Act of 2012) and NPC Advisory Opinion No. 2017-024, retention must be justified by necessity, legitimate purpose, proportionality, and defined disposal.
+- **Proposed maximum duration:** **90 calendar days** per retained summary point (`retention_days = 90`), with a strict database-enforced maximum of **2 geographic points per requester per assistance case** (1 initial reported location + at most 1 last shared location; only 1 point if live sharing was never started).
+- **Retention clock:** Measured independently from each retained point's own server-side receipt timestamp (`initial_received_at + interval '90 days'` for the initial point; `server_received_at + interval '90 days'` for the last shared point). The clock does **not** restart when live sharing stops, when the request is withdrawn, or when the case is closed, ensuring neither point is ever retained beyond the approved schedule.
+- **Forward-only applicability:** Activation applies only to new requests where the requester gives explicit, separate Location Summary retention consent after activation. Previously deleted coordinates from earlier requests cannot and will not be reconstructed.
+- **Governance and review discretion:** Data minimization reduces privacy risk, but it does **not** remove the requirement for lawful processing, documented authorization, and a justified bounded retention period. The Capstone Adviser and Confirmed Responsible Personal Information Controller may approve **90 days**, approve a **shorter** bounded duration (e.g., 30 or 60 days), or **reject** Location Summary retention altogether. Under Republic Act No. 10173 (Data Privacy Act of 2012) and NPC Advisory Opinion No. 2017-024, retention must be justified by necessity, legitimate purpose, proportionality, and defined disposal.
 
 ---
 
 ## 3. Information Collected and In-Scope vs. Out-of-Scope Data
 
-### In-scope historical location data (`qralalay.case_location_history_points`)
-Collected **only** when (a) `qralalay.location_retention_policy.status = 'enabled'`, (b) the requester explicitly opts into the matching `policy_version`, and (c) the requester has not withdrawn historical consent:
-- Initial reported GPS point (`latitude`, `longitude`, `accuracy_meters`) submitted with the assistance request (even if live sharing is never started).
-- Accepted subsequent live location updates (`latitude`, `longitude`, `accuracy_meters`) while the requester has active live sharing enabled (rate-limited, capped at 120 updates per 30-minute session).
-- Paired readable estimated address (`estimated_address`), when resolved via on-device OS geocoding or separately consented external address lookup.
-- Requester-entered text landmark (`location_description`, optional).
-- Server receipt timestamp (`server_received_at`), device capture timestamp (`device_captured_at`), record type (`initial`, `live_update`, `consent_baseline`), sequence number, `policy_version`, and `retention_expires_at`.
+### In-scope Location Summary data (`qralalay.case_location_history_points`)
+Collected **only** when (a) `qralalay.location_retention_policy.status = 'enabled'`, (b) the requester explicitly opts into the matching `policy_version`, and (c) the requester has not withdrawn Location Summary consent. Database partial unique indexes (`case_location_history_one_initial_per_requester_idx` and `case_location_history_one_final_per_requester_idx`) strictly cap storage to **at most 2 rows per requester**:
+- **Point 1 — Initial reported location (`record_type = 'initial'`):** Initial reported GPS coordinates (`latitude`, `longitude`, `accuracy_meters`), paired readable `estimated_address` when available, optional text landmark (`location_description`), server receipt timestamp (`server_received_at`), policy version, and `retention_expires_at`. Never overwritten by subsequent live updates.
+- **Point 2 — Last shared location (`record_type = 'live_update'` or `'consent_baseline'`, only when live sharing occurred):** The single final successfully received GPS point before sharing stopped or the request ended, with its paired readable `estimated_address` when available, server receipt timestamp (`server_received_at`), policy version, and `retention_expires_at`. Each newly accepted live update (including across renewed live sessions) **replaces** this single row in place; intermediate coordinates are never accumulated. If live sharing was never started, no second point is created.
 
-### Explicitly excluded from historical location storage
+### Explicitly excluded from Location Summary storage
+- **Intermediate GPS updates, movement routes, route playback data, and continuous tracking history.**
 - Raw QR tokens, request capability tokens, location share tokens, and browser/device identifiers.
 - Rejected, out-of-order, or throttled GPS readings.
-- Any location from a requester who declined or omitted historical-retention consent.
+- Any location from a requester who declined or omitted Location Summary retention consent.
 - Any personal identifying information of the public bystander (the bystander remains anonymous).
+- Precise coordinates in ordinary application logs or general Activity Log CSV/PDF exports.
 
 ### Separate non-coordinate records
 - Case status, case events (`case_events`), consent decisions (`case_location_consent_events`), and access audit logs (`audit_logs`) contain **no coordinates** and are governed separately from coordinate expiration.
@@ -79,10 +79,13 @@ QRAlalay enforces **separate, unbundled, affirmative opt-in consent** recorded i
 5. **External address lookup consent (`external_address_lookup`):** Separate opt-in, disabled unless external lookup is separately approved and enabled.
 
 **Notice wording when enabled (English):**
-> *"With your consent, authorized personnel may review your shared location for up to 90 days for assistance documentation (optional; separate from live location sharing)."*
+> *"With your consent, only your initial and last shared locations may be retained for up to 90 days for assistance documentation. Your movement history will not be stored."*
+
+**Notice wording when enabled (Filipino):**
+> *"Sa iyong pahintulot, ang una at huling lokasyong ibinahagi mo lamang ang maaaring itago nang hanggang 90 araw para sa dokumentasyon ng pag-alalay. Hindi itatago ang kasaysayan ng iyong paggalaw."*
 
 **Notice wording when disabled (`pending_review` / `disabled`):**
-> *"Location history after a request ends is off while its privacy policy is under review."* (No 90-day promise is ever displayed while disabled.)
+> *"Location Summary retention after a request ends is off while its privacy policy is under review."* (No 90-day promise is ever displayed while disabled.)
 
 ---
 

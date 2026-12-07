@@ -226,8 +226,8 @@ reset role;
 select is((select count(distinct estimated_address)::integer
   from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000051'
-    and estimated_address is not null),3,
-  'initial, intermediate, and latest estimates remain paired with separate history points');
+    and estimated_address is not null),2,
+  'initial and latest estimates remain paired while intermediate update is replaced, not accumulated');
 select ok((select location_submitted_at is not null from qralalay.case_request_credentials
     where idempotency_key='f6600000-0000-4000-8000-000000000051'),
   'an accepted live update leaves only a coordinate-free submission timestamp');
@@ -237,12 +237,11 @@ select set_config('qralalay.test_case_id',(select case_id::text from qralalay.ca
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 select ok((select bool_or(record_type='initial' and estimated_address='[SYNTHETIC] Photon address estimate')
-    and bool_or(update_id='f8800000-0000-4000-8000-000000000051'
-      and estimated_address='[SYNTHETIC] Live estimated address')
+    and not bool_or(update_id='f8800000-0000-4000-8000-000000000051')
     and bool_or(update_id='f8800000-0000-4000-8000-000000000052'
       and estimated_address='[SYNTHETIC] Latest live estimated address')
   from public.list_case_location_history_with_addresses(current_setting('qralalay.test_case_id')::uuid)),
-  'authorized case history returns stored addresses directly with their coordinates');
+  'authorized case summary returns initial and latest stored addresses without intermediate points');
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000052',true);
 select throws_ok($test$select * from public.list_case_location_history_with_addresses(
     current_setting('qralalay.test_case_id')::uuid)$test$,
@@ -271,14 +270,14 @@ select is((select status from qralalay.assistance_cases
   'closed','final requester withdrawal closes assistance while remaining a separate history choice');
 select is((select count(*)::integer from qralalay.case_location_history_points
     where request_session_id='f6600000-0000-4000-8000-000000000051'
-      and estimated_address is not null),3,
-  'explicitly consented addresses remain available after assistance withdrawal');
+      and estimated_address is not null),2,
+  'explicitly consented initial and latest addresses remain available after assistance withdrawal');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 select is((select count(*)::integer from public.list_case_location_history_with_addresses(
     current_setting('qralalay.test_case_id')::uuid)
-    where active_request_count=0 and estimated_address is not null),3,
-  'authorized history remains readable after final withdrawal when active request count is zero');
+    where active_request_count=0 and estimated_address is not null),2,
+  'authorized two-point summary remains readable after final withdrawal when active request count is zero');
 select is((select history_status||'|'||location_submission_status
     from public.list_case_location_history_status(current_setting('qralalay.test_case_id')::uuid)
     where requester_number=1),'history_available|submitted',
@@ -293,19 +292,17 @@ select throws_ok($test$select * from public.list_case_location_history_status(
   '42501','Not authorized for this case','the history status RPC rejects an official from another barangay');
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 reset role;
-select ok((select count(*)=3
+select ok((select count(*)=2
       and bool_and(retention_expires_at>clock_timestamp()+interval '89 days')
       and bool_or(record_type='initial' and latitude=14.6101 and longitude=120.9801
         and estimated_address='[SYNTHETIC] Photon address estimate')
-      and bool_or(update_id='f8800000-0000-4000-8000-000000000051'
-        and latitude=14.6111 and longitude=120.9811
-        and estimated_address='[SYNTHETIC] Live estimated address')
+      and not bool_or(update_id='f8800000-0000-4000-8000-000000000051')
       and bool_or(update_id='f8800000-0000-4000-8000-000000000052'
         and latitude=14.6112 and longitude=120.9812
         and estimated_address='[SYNTHETIC] Latest live estimated address')
   from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000051'),
-  'initial, intermediate, and latest coordinates and addresses survive final withdrawal under the bounded 90-day test policy');
+  'only initial and latest coordinates and addresses survive final withdrawal under the bounded 90-day test policy');
 
 update qralalay.case_location_history_points set retention_expires_at=clock_timestamp()-interval '1 second'
 where request_session_id='f6600000-0000-4000-8000-000000000051' and record_type='initial';
@@ -383,26 +380,24 @@ select ok((select status='closed' from qralalay.assistance_cases
     and (select initial_latitude is null and initial_estimated_address is null
       from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000053'),
   'official case closure stops collection and clears the temporary initial location and address');
-select ok((select count(*)=3
+select ok((select count(*)=2
       and bool_and(retention_expires_at>clock_timestamp()+interval '89 days')
       and bool_or(record_type='initial' and latitude=14.6301 and longitude=120.9701
         and estimated_address='[SYNTHETIC] Closure estimate')
-      and bool_or(update_id='f8800000-0000-4000-8000-000000000053'
-        and latitude=14.6311 and longitude=120.9711
-        and estimated_address='[SYNTHETIC] Closure intermediate address')
+      and not bool_or(update_id='f8800000-0000-4000-8000-000000000053')
       and bool_or(update_id='f8800000-0000-4000-8000-000000000054'
         and latitude=14.6321 and longitude=120.9721
         and estimated_address='[SYNTHETIC] Closure latest address')
   from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000053'),
-  'initial, intermediate, and latest coordinates and addresses survive official closure under the bounded 90-day test policy');
+  'only initial and latest coordinates and addresses survive official closure under the bounded 90-day test policy');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000051',true);
 select is((select count(*)::integer from public.list_case_location_history_with_addresses(
     current_setting('qralalay.test_closed_address_case_id')::uuid)
     where estimated_address in ('[SYNTHETIC] Closure estimate',
-      '[SYNTHETIC] Closure intermediate address','[SYNTHETIC] Closure latest address')),
-  3,'authorized case details return all saved addresses after closure without another geocoding lookup');
+      '[SYNTHETIC] Closure latest address')),
+  2,'authorized case details return both saved summary addresses after closure without another geocoding lookup');
 select is((select history_status||'|'||location_submission_status
     from public.list_case_location_history_status(current_setting('qralalay.test_closed_address_case_id')::uuid)
     where requester_number=1),'history_available|submitted',

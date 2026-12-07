@@ -172,8 +172,14 @@ function createRetentionBackend({ policyEnabled = true, policyVersion = 'synthet
         s.lastSharedAt = nowIso(); s.lastUpdateId = body.updateId; s.lastSequence += 1;
         s.lastEstimatedAddress = body.estimatedAddress || null;
         if (policyEnabled && s.historyConsentAt && !s.historyConsentWithdrawnAt) {
-          historyPoints.push({
-            record_id: crypto.randomUUID(), update_id: body.updateId,
+          // Two-point Location Summary upsert: replace any prior non-initial
+          // point for this requester instead of accumulating intermediate rows.
+          const existingIdx = historyPoints.findIndex(
+            (h) => h.request_session_id === s.idempotencyKey && h.record_type !== 'initial',
+          );
+          const nextRow = {
+            record_id: existingIdx >= 0 ? historyPoints[existingIdx].record_id : crypto.randomUUID(),
+            update_id: body.updateId,
             request_session_id: s.idempotencyKey, location_session_id: s.locationSessionId,
             case_id: s.caseId, record_type: 'live_update', sequence: s.lastSequence,
             latitude: body.latitude, longitude: body.longitude, accuracy_meters: body.accuracyMeters,
@@ -181,9 +187,25 @@ function createRetentionBackend({ policyEnabled = true, policyVersion = 'synthet
             source: 'requester_reported_gps', location_description: requests.get(s.idempotencyKey).locationDescription,
             estimated_address: body.estimatedAddress || null, policy_version: policyVersion,
             retention_expires_at: new Date(nowMs + retentionDays * 86400_000).toISOString(),
-          });
+          };
+          if (existingIdx >= 0) historyPoints[existingIdx] = nextRow;
+          else historyPoints.push(nextRow);
         }
         return jsonResp({ accepted: true, sharing: true, sequence: s.lastSequence });
+      }
+      if (body.action === 'renew') {
+        const req = [...requests.values()].find((r) => r.requestTokenHash === sha256(body.requestToken));
+        const s = req ? shares.get(req.idempotencyKey) : null;
+        if (!s || req.cancelledAt) return jsonResp({ sharing: false });
+        const nextHash = sha256(body.locationToken);
+        req.locationTokenHash = nextHash;
+        s.locationTokenHash = nextHash;
+        s.locationSessionId = crypto.randomUUID();
+        s.startedAt = null;
+        s.stoppedAt = null;
+        s.expiresAt = new Date(nowMs + 30 * 60_000).toISOString();
+        s.latitude = null; s.longitude = null; s.lastSharedAt = null; s.lastUpdateId = null; s.lastSequence = 0;
+        return jsonResp({ sharing: true, expiresAt: s.expiresAt });
       }
       if (body.action === 'stop') {
         const s = [...shares.values()].find((row) => row.locationTokenHash === sha256(body.locationToken));
@@ -415,12 +437,30 @@ test('Section 8 full 15-point verification: 90-day retention across initial-only
     historyPolicyVersion: 'synthetic-90d-v1', historyRetentionDays: 90,
   });
   await webApi1.startLocationShare(req1.locationShareToken, { retainLastKnown: true });
+  // Multiple successive live updates: intermediate points MUST be replaced, never accumulated!
+  const intermediateUpdateId1 = crypto.randomUUID();
   await webApi1.updateLocationShare(req1.locationShareToken, {
+    updateId: intermediateUpdateId1, latitude: 14.6118, longitude: 120.9688, accuracy: 11,
+    capturedAt: new Date(backend.nowMs()).toISOString(),
+    estimatedAddress: 'Intermediate Point 1, Tondo, Manila',
+  });
+  const intermediateUpdateId2 = crypto.randomUUID();
+  await webApi1.updateLocationShare(req1.locationShareToken, {
+    updateId: intermediateUpdateId2, latitude: 14.6120, longitude: 120.9690, accuracy: 10,
+    capturedAt: new Date(backend.nowMs()).toISOString(),
+    estimatedAddress: 'Intermediate Point 2, Tondo, Manila',
+  });
+  await webApi1.stopLocationShare(req1.locationShareToken);
+  // Resume (renew) live sharing, send a new final update, and stop again -> STILL strictly 2 points!
+  const renewed = await webApi1.renewLocationShare(card1, req1.cancelToken);
+  assert.equal(renewed.sharing, true);
+  await webApi1.startLocationShare(renewed.locationToken, { retainLastKnown: true });
+  await webApi1.updateLocationShare(renewed.locationToken, {
     updateId: crypto.randomUUID(), latitude: 14.6122, longitude: 120.9691, accuracy: 9,
     capturedAt: new Date(backend.nowMs()).toISOString(),
     estimatedAddress: 'Dagupan Street, Barangay 206, Tondo, Manila',
   });
-  await webApi1.stopLocationShare(req1.locationShareToken);
+  await webApi1.stopLocationShare(renewed.locationToken);
 
   await webApi2.recordLocationConsentDecision(card1, 'one_time_gps', true);
   await webApi2.recordLocationConsentDecision(card1, 'historical_retention', false, 'synthetic-90d-v1');
@@ -473,7 +513,10 @@ test('Section 8 full 15-point verification: 90-day retention across initial-only
     const c1Groups = groupRequesterHistory(c1Current, c1Hist, backend.nowMs());
     const g1 = c1Groups.find((g) => g.requesterNumber === 1);
     const g2 = c1Groups.find((g) => g.requesterNumber === 2);
-    assert.equal(g1.records.length, 2, 'withdrawn requester 1 preserves initial + live update');
+    assert.equal(g1.records.length, 2, 'withdrawn requester 1 preserves strictly 2 summary points (initial + final after 3 updates & renewal)');
+    assert.deepEqual(g1.intermediate, [], 'no intermediate movement points are retained');
+    assert.equal(c1Hist.filter((r) => (r.requester_number ?? r.requesterNumber) === 1).length, 2, 'server returns at most 2 rows per requester');
+    assert.equal(c1Hist.some((r) => [intermediateUpdateId1, intermediateUpdateId2].includes(r.update_id ?? r.updateId)), false, 'intermediate updates are absent from storage');
     assert.equal(g1.initial.estimatedAddress, 'Juan Luna Street, Barangay 206, Tondo, Manila');
     assert.equal(g1.latest.estimatedAddress, 'Dagupan Street, Barangay 206, Tondo, Manila');
     assert.ok(g1.latest.retentionExpiresAt, 'expiration date present for 90-day retained point');
@@ -512,7 +555,7 @@ test('Section 8 full 15-point verification: 90-day retention across initial-only
   }
 
   // (12) Separate historical consent withdrawal erases Requester 1's retained points immediately.
-  const withdrewHist = await webApi1.withdrawLocationHistoryConsent(req1.locationShareToken);
+  const withdrewHist = await webApi1.withdrawLocationHistoryConsent(renewed.locationToken);
   assert.equal(withdrewHist.withdrawn, true);
   const officialApi = await loadMobileSupabaseApi(backend.rpcForActor({ id: 'official-1', role: 'official', barangayId: 'brgy-206' }));
   assert.equal((await officialApi.listCaseLocationHistory(case1.id)).length, 0);

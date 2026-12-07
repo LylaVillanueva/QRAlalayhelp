@@ -1,4 +1,4 @@
-# Controlled location-retention approval record
+# Controlled Assistance Location Summary retention approval record
 
 **Status: DRAFT — NOT APPROVED — NOT AUTHORITY TO ENABLE PRODUCTION RETENTION**
 
@@ -6,7 +6,7 @@ This is a blank review form, not evidence of approval. Store the completed and s
 
 ## Proposed decision for review
 
-The project owner proposes a maximum of **90 days per eligible location point** for historical coordinates and their paired estimated addresses, including eligible points from closed and withdrawn assistance requests. The period would run from the server-side acceptance time for each point and would not restart at stop, withdrawal, or closure. This proposal is not a legal conclusion or a default. The adviser and confirmed responsible controller may approve a shorter period, require a different design, or reject retention.
+The project owner proposes an **Assistance Location Summary Retention Policy** retaining at most **two geographic points per requester** — (1) the **initial reported location** and (2) the **last shared location** (only if live sharing was enabled), together with their paired estimated addresses — for a maximum of **90 days per retained point**, including eligible summaries from closed and withdrawn assistance requests. Intermediate live GPS updates and movement history are **not** stored. The retention period runs independently from each point's server-side receipt timestamp and does not restart at stop, withdrawal, or closure. This proposal is not a legal conclusion or a default. Data minimization reduces scope, but the adviser and confirmed responsible controller must still review lawful basis, necessity, and proportionality and may approve a shorter period, require a different design, or reject retention.
 
 Applicable retention should be justified by necessity, legitimate purpose, proportionality, a defined disposal process, and the circumstances of this project. Republic Act No. 10173 requires identifiable information not to be kept longer than necessary for its purposes, subject to the Act's stated exceptions. NPC Advisory Opinion No. 2017-024 explains that the Act does not set one universal retention duration. These references do not establish that 90 days is appropriate for QRAlalay. See [Republic Act No. 10173](https://officialgazette.gov.ph/2012/08/15/republic-act-no-10173/) and [NPC Advisory Opinion No. 2017-024](https://privacy.gov.ph/wp-content/uploads/2022/01/NPC_AdvisoryOpinionNo._2017-024.pdf#page=2).
 
@@ -22,7 +22,7 @@ Complete every field. Use `Not applicable` only with an explanation. Attach supp
 | Specific operational/research purpose for retaining historical location points in closed or withdrawn cases | **To be completed; explain why case status alone does not meet the purpose** |
 | Applicable lawful processing basis and adviser/controller rationale | **To be determined and documented by the responsible reviewer; do not assume consent alone resolves every requirement** |
 | Necessity and proportionality analysis | **To be completed; compare 90 days with shorter periods and no historical retention** |
-| Exact data in scope | **Confirm or revise:** initial GPS, each accepted live point, accuracy, timestamps, source, and paired estimated address; exclude rejected points and unconsented sessions |
+| Exact data in scope | **Confirm or revise:** at most TWO points per requester — initial reported GPS and (if live sharing occurred) last shared GPS, with accuracy, server receipt timestamp, source, and paired estimated address; intermediate live updates, movement routes, rejected points, and unconsented sessions are strictly excluded |
 | Data-subject groups and notice coverage | **To be completed** |
 | Access roles, case/barangay limits, auditing, and access review cadence | **To be completed** |
 | Separate consent wording/version and proof of affirmative action | **To be reviewed in English and Filipino; no preselected choices** |

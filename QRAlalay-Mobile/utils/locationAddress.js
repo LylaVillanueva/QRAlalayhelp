@@ -9,6 +9,25 @@ function extractBarangayFromFormatted(formatted) {
   return segments.find((segment) => /^(?:barangay|brgy\.?)\s+\S+/i.test(segment)) || '';
 }
 
+function sanitizeGeocoderError(error) {
+  const code = String(error?.code || '');
+  const message = String(error?.message || '').toLowerCase();
+  if (/unauthori|permission/i.test(code) || /permission|unauthori/.test(message)) return 'PERMISSION_REQUIRED';
+  if (/no_?geocode/i.test(code) || /geocoder.*(not present|unavailable|service not available)/.test(message)) return 'NO_GEOCODER';
+  if (/paused|not running/.test(message)) return 'GEOCODER_PAUSED';
+  if (/ioexception|network|timeout|grpc|dead|unavailable|offline/.test(message)) return 'NETWORK_OR_IO';
+  return 'GEOCODER_ERROR';
+}
+
+function withDiagnostic(result, diagnostic) {
+  Object.defineProperty(result, 'diagnostic', {
+    value: diagnostic,
+    enumerable: false,
+    configurable: true,
+  });
+  return result;
+}
+
 export function formatNativeAddress(result) {
   if (!result || typeof result !== 'object') return '';
   const parts = [];
@@ -46,31 +65,104 @@ export function formatNativeAddress(result) {
   return parts.length ? parts.join(', ') : clean(result.formattedAddress);
 }
 
+// Explicit, user-initiated permission request used ONLY when an Android staff
+// or guardian viewer taps "Enable address lookup". Android's expo-location
+// reverseGeocodeAsync checks foreground permission before invoking Android's
+// Geocoder, even though QRAlalay passes only the requester's coordinates and
+// never reads the viewer device's GPS.
+export async function requestNativeGeocoderPermission(locationApi, platform) {
+  if (platform !== 'android') {
+    return { granted: true, status: 'granted', canAskAgain: true };
+  }
+  try {
+    const current = typeof locationApi?.getForegroundPermissionsAsync === 'function'
+      ? await locationApi.getForegroundPermissionsAsync()
+      : null;
+    if (current?.granted) {
+      return { granted: true, status: current.status || 'granted', canAskAgain: current.canAskAgain !== false };
+    }
+    if (current && current.canAskAgain === false) {
+      return { granted: false, status: current.status || 'denied', canAskAgain: false };
+    }
+    if (typeof locationApi?.requestForegroundPermissionsAsync !== 'function') {
+      return { granted: false, status: 'unavailable', canAskAgain: false };
+    }
+    const requested = await locationApi.requestForegroundPermissionsAsync();
+    return {
+      granted: Boolean(requested?.granted),
+      status: requested?.status || (requested?.granted ? 'granted' : 'denied'),
+      canAskAgain: requested?.canAskAgain !== false,
+    };
+  } catch {
+    return { granted: false, status: 'error', canAskAgain: true };
+  }
+}
+
 export async function resolveNativeAddress(locationApi, platform, point) {
-  if (platform === 'web') return { status: 'unsupported', address: '' };
+  if (platform === 'web') {
+    return withDiagnostic(
+      { status: 'unsupported', address: '' },
+      { platform, permissionStatus: 'n/a', canAskAgain: false, errorCode: 'UNSUPPORTED_PLATFORM' },
+    );
+  }
   if (point?.latitude == null || point?.longitude == null) {
-    return { status: 'unavailable', address: '' };
+    return withDiagnostic(
+      { status: 'unavailable', address: '' },
+      { platform, permissionStatus: 'unknown', canAskAgain: true, errorCode: 'INVALID_COORDS' },
+    );
   }
   const latitude = Number(point?.latitude);
   const longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
       || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-    return { status: 'unavailable', address: '' };
+    return withDiagnostic(
+      { status: 'unavailable', address: '' },
+      { platform, permissionStatus: 'unknown', canAskAgain: true, errorCode: 'INVALID_COORDS' },
+    );
   }
 
+  let permissionStatus = platform === 'ios' ? 'not-required' : 'unknown';
+  let canAskAgain = true;
   try {
-    // Android's native geocoder requires foreground permission, even though
-    // QRAlalay passes it the requester's point and never reads this device's GPS.
+    // Android's expo-location LocationModule.kt hard-requires foreground
+    // permission for reverseGeocodeAsync, even though QRAlalay passes only the
+    // requester's point and never reads this device's GPS.
     if (platform === 'android') {
       const permission = await locationApi.getForegroundPermissionsAsync();
-      if (!permission?.granted) return { status: 'permission-required', address: '' };
+      permissionStatus = permission?.status || (permission?.granted ? 'granted' : 'denied');
+      canAskAgain = permission?.canAskAgain !== false;
+      if (!permission?.granted) {
+        return withDiagnostic(
+          { status: 'permission-required', address: '' },
+          { platform, permissionStatus, canAskAgain, errorCode: 'PERMISSION_REQUIRED' },
+        );
+      }
     }
     const results = await locationApi.reverseGeocodeAsync({ latitude, longitude });
     const address = formatNativeAddress(Array.isArray(results) ? results[0] : null);
-    return address ? { status: 'resolved', address } : { status: 'unavailable', address: '' };
-  } catch {
-    // Native geocoders can be missing, offline, or unable to resolve a point.
-    return { status: 'unavailable', address: '' };
+    if (address) {
+      return withDiagnostic(
+        { status: 'resolved', address },
+        { platform, permissionStatus, canAskAgain, errorCode: 'NONE' },
+      );
+    }
+    return withDiagnostic(
+      { status: 'unavailable', address: '' },
+      { platform, permissionStatus, canAskAgain, errorCode: 'EMPTY_RESULT' },
+    );
+  } catch (error) {
+    const errorCode = sanitizeGeocoderError(error);
+    if (errorCode === 'PERMISSION_REQUIRED') {
+      return withDiagnostic(
+        { status: 'permission-required', address: '' },
+        { platform, permissionStatus: 'denied', canAskAgain, errorCode },
+      );
+    }
+    // Native geocoders can be missing, offline, paused, or unable to resolve a point.
+    return withDiagnostic(
+      { status: 'unavailable', address: '' },
+      { platform, permissionStatus, canAskAgain, errorCode },
+    );
   }
 }
 

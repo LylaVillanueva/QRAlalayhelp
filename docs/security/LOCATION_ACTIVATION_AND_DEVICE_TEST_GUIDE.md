@@ -1,11 +1,12 @@
-# Location Readable Addresses & 90-Day Historical Retention — Activation & Physical-Device Testing Guide
+# Assistance Location Summary & 90-Day Retention — Activation & Physical-Device Testing Guide
 
-**Status:** Production 90-day historical retention (`qralalay.location_retention_policy`) remains **`pending_review` (disabled)** and production Photon external reverse geocoding (`PHOTON_EXTERNAL_LOOKUP_ENABLED`) remains **disabled** pending documented owner, capstone adviser, and personal-information-controller approval.
+**Status:** Production 90-day **Assistance Location Summary** retention (`qralalay.location_retention_policy`) remains **`pending_review` (disabled)** and production Photon external reverse geocoding (`PHOTON_EXTERNAL_LOOKUP_ENABLED`) remains **disabled** pending documented owner, capstone adviser, and personal-information-controller approval.
 
 This document explains the **exact steps** required to:
-1. Legitimately activate 90-day historical location retention in Supabase Project B (`jmzpqfgbjigbxkuofaae`).
-2. Optionally approve and enable server-side Photon reverse geocoding for public website submissions (while Mobile already resolves readable addresses on-device via Android/iOS native geocoding).
-3. Physically test all end-to-end location scenarios on real mobile and browser devices.
+1. Deploy the two-point **Location Summary** database migration (`20261207140000_two_point_location_summary.sql`) — including the audited pre-check/minimization procedure if any legacy intermediate rows ever exist.
+2. Legitimately activate 90-day **Assistance Location Summary** retention (initial reported location + last shared location only; no movement history) in Supabase Project B (`jmzpqfgbjigbxkuofaae`) after real approvals are signed.
+3. Optionally approve and enable server-side Photon reverse geocoding for public website submissions (while Mobile already resolves readable addresses on-device via Android/iOS native geocoding).
+4. Physically test all end-to-end Location Summary scenarios on real Android and iOS devices.
 
 ---
 
@@ -32,9 +33,20 @@ No additional database migration is needed to support 90-day retention once migr
      2. **Confirmed Responsible Personal Information Controller** (`controller_approved_at`)
    - Store the signed PDF/record in your restricted compliance repository (NOT public Git) and assign its controlled identifier (`policy_reference`, e.g., `QRALALAY-LRP-2026-001`) and version (`policy_version`, e.g., `location-history-90d-v1`).
 3. **Verify Privacy Notices Match:** Confirm English and Filipino privacy notices in `QRAlalay-Web/src/content/legal.js` and `QRAlalay-Mobile/constants/legalContent.js` accurately disclose the approved retention duration and controller contact.
-4. **Apply Pending Forward Migration (`20261207090000_location_address_and_withdrawal_history_fixes.sql`):**
+4. **Verify Pre-Existing Rows & Apply Forward Migration (`20261207140000_two_point_location_summary.sql`):**
    - Take a fresh Project B custom-format backup first.
-   - Run `supabase db push --dry-run` to confirm only `20261207090000` is pending, then apply with owner approval.
+   - Check whether any pre-existing intermediate rows exist in `qralalay.case_location_history_points` (expected `0` while policy has been `pending_review`):
+     ```sql
+     select request_session_id,
+            count(*) filter (where record_type = 'initial') as initial_rows,
+            count(*) filter (where record_type <> 'initial') as non_initial_rows
+     from qralalay.case_location_history_points
+     group by request_session_id
+     having count(*) filter (where record_type = 'initial') > 1
+         or count(*) filter (where record_type <> 'initial') > 1;
+     ```
+   - If the query above returns **any** rows in an environment where historical collection previously ran, do **not** silently delete them — log an authorized minimization action keeping only the oldest `initial` row and newest non-initial row per `request_session_id`, then re-verify `0` rows before applying `20261207140000_two_point_location_summary.sql`.
+   - Run `supabase db push --dry-run` to verify pending migrations, then apply with owner approval.
 5. **Run the Authorized DBA Activation SQL on Project B (replace placeholders with actual values from the signed record — never copy synthetic test values):**
 
 ```sql

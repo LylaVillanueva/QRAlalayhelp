@@ -198,11 +198,11 @@ select is((public.record_public_location_update(repeat('c',64),'f7700000-0000-40
   14.613,120.983,7,clock_timestamp())->>'accepted'),'true','a consented subsequent location update is accepted');
 reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points
-  where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
-  'each accepted post-consent update appends one chronological evidence row');
+  where request_session_id='f6600000-0000-4000-8000-000000000041'),2,
+  'a consented subsequent live update replaces the single last-shared summary row without accumulating intermediate points');
 select is((select string_agg(sequence::text,',' order by sequence) from qralalay.case_location_history_points
   where request_session_id='f6600000-0000-4000-8000-000000000041'),
-  '1,3,4','server sequence preserves ordering and exposes the gap before consent without inventing points');
+  '1,4','two-point Location Summary keeps initial sequence 1 and latest sequence 4 without retaining intermediate updates');
 select ok((select initial_latitude=14.6101 and latitude=14.613 and longitude=120.983
   from qralalay.case_location_shares where idempotency_key='f6600000-0000-4000-8000-000000000041'),
   'later updates replace only the current latest point and do not overwrite the initial capture');
@@ -229,7 +229,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000041',true);
 select is((select count(*)::integer from public.list_case_location_history(
   current_setting('qralalay.test_case_id')::uuid)),
-  3,'a same-barangay official sees the requester initial and consented update history');
+  2,'a same-barangay official sees the requester two-point initial and latest location summary');
 reset role;
 select is((select count(*)::integer from qralalay.audit_logs where action='assistance_case.location_history_viewed'
   and actor_id='f3300000-0000-4000-8000-000000000041'),1,
@@ -271,8 +271,8 @@ select is(public.get_public_location_share_status(repeat('c',64))->>'termination
   'manual stop is retained as the session termination reason');
 reset role;
 select is((select count(*)::integer from qralalay.case_location_history_points
-  where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
-  'stopping live sharing preserves separately consented history');
+  where request_session_id='f6600000-0000-4000-8000-000000000041'),2,
+  'stopping live sharing preserves separately consented two-point summary');
 set local role service_role;
 select ok(public.cancel_public_assistance_request(repeat('b',64)),'a requester can withdraw their own request');
 reset role;
@@ -280,8 +280,8 @@ select is((select status from qralalay.assistance_cases
   where resident_id='f4400000-0000-4000-8000-000000000041'),'new',
   'partial cancellation keeps the incident active while another requester remains');
 select is((select count(*)::integer from qralalay.case_location_history_points
-  where request_session_id='f6600000-0000-4000-8000-000000000041'),3,
-  'cancellation preserves this requester history under their approved bounded consent');
+  where request_session_id='f6600000-0000-4000-8000-000000000041'),2,
+  'cancellation preserves this requester two-point summary under their approved bounded consent');
 select ok((select cancelled_at is not null from qralalay.case_request_credentials
   where idempotency_key='f6600000-0000-4000-8000-000000000041')
   and (select cancelled_at is null from qralalay.case_request_credentials

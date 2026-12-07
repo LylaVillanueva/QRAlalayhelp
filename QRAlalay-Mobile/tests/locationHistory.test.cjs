@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  groupRequesterHistory, markerKind, normalizeCaseLocationEvents, normalizeHistoryRow, sanitizeLocationRpcError, sortHistory,
+  groupRequesterHistory, locationsAreSamePlace, markerKind, normalizeCaseLocationEvents, normalizeHistoryRow, sanitizeLocationRpcError, sortHistory,
 } = require('../utils/locationHistory');
 
 const row = (extra) => ({
@@ -33,13 +33,13 @@ test('order is server receipt time, then sequence, then update id (device time i
   assert.deepEqual(sortHistory(records).map((record) => record.updateId), ['c', 'z', 'a', 'b']);
 });
 
-test('requesters stay independent and each has its own initial, intermediate and latest points', () => {
+test('requesters stay independent and retain at most two summary points (initial and last shared, no intermediate trail)', () => {
   const groups = groupRequesterHistory(
     [{ requesterNumber: 1, locationStatus: 'live' }, { requesterNumber: 2, locationStatus: 'unavailable' }, { requesterNumber: 3, locationStatus: 'live' }],
     [
-      row({ record_type: 'initial', record_state: 'initial', update_id: 'i1', server_received_at: '2026-12-05T00:59:00Z' }),
-      row({ record_id: 'h1', update_id: 'u1', sequence: 1, server_received_at: '2026-12-05T01:00:00Z' }),
-      row({ record_type: 'latest', record_state: 'live', update_id: 'u2', sequence: 2, server_received_at: '2026-12-05T01:00:15Z' }),
+      row({ record_type: 'initial', record_state: 'initial', update_id: 'i1', latitude: 14.6001, longitude: 120.9701, server_received_at: '2026-12-05T00:59:00Z' }),
+      row({ record_id: 'h1', update_id: 'u1', sequence: 1, latitude: 14.6010, longitude: 120.9710, server_received_at: '2026-12-05T01:00:00Z' }),
+      row({ record_type: 'latest', record_state: 'live', update_id: 'u2', sequence: 2, latitude: 14.6020, longitude: 120.9720, server_received_at: '2026-12-05T01:00:15Z' }),
       row({ requester_number: 3, record_id: 'h9', update_id: 'u9', record_state: 'last_known', server_received_at: '2026-12-05T01:01:00Z' }),
     ],
   );
@@ -47,10 +47,11 @@ test('requesters stay independent and each has its own initial, intermediate and
   const [first, second, third] = groups;
   assert.equal(first.initial.updateId, 'i1');
   assert.equal(first.latest.updateId, 'u2');
-  assert.deepEqual(first.intermediate.map((record) => record.updateId), ['u1']);
+  assert.equal(first.records.length, 2, 'at most two points retained per requester');
+  assert.deepEqual(first.intermediate, [], 'intermediate updates are never retained or surfaced');
+  assert.equal(first.sameLocation, false);
   assert.equal(markerKind(first.initial, first.latest), 'initial');
   assert.equal(markerKind(first.latest, first.latest), 'latest');
-  assert.equal(markerKind(first.intermediate[0], first.latest), 'intermediate');
   assert.equal(second.records.length, 0);
   assert.equal(second.latest, null);
   // A retained point that is still the current one is treated as the latest.
@@ -172,15 +173,21 @@ test('identical current and history copies of the latest point are deduplicated'
   assert.equal(group.latest.recordType, 'live_update');
 });
 
-test('same requester, coordinates and timestamp with distinct update IDs remain distinct points', () => {
+test('identical initial and final coordinates are flagged as sameLocation while preserving both timestamps', () => {
   const now = Date.parse('2026-12-06T00:00:00Z');
-  const groups = groupRequesterHistory([], [
-    row({ update_id: 'point-1', sequence: 1, server_received_at: '2026-12-05T23:59:00Z',
+  const [group] = groupRequesterHistory([], [
+    row({ record_type: 'initial', record_state: 'initial', update_id: 'point-1', sequence: 1,
+      latitude: 14.6115, longitude: 120.9685, server_received_at: '2026-12-05T23:55:00Z',
       retention_expires_at: '2026-12-06T00:30:00Z' }),
-    row({ update_id: 'point-2', sequence: 2, server_received_at: '2026-12-05T23:59:00Z',
+    row({ record_type: 'live_update', record_state: 'historical', update_id: 'point-2', sequence: 2,
+      latitude: 14.6115, longitude: 120.9685, server_received_at: '2026-12-05T23:59:00Z',
       retention_expires_at: '2026-12-06T00:30:00Z' }),
   ], now);
-  assert.equal(groups[0].records.length, 2);
+  assert.equal(group.records.length, 2);
+  assert.equal(group.sameLocation, true);
+  assert.equal(locationsAreSamePlace(group.initial, group.latest), true);
+  assert.equal(group.initial.serverReceivedAt, '2026-12-05T23:55:00Z');
+  assert.equal(group.latest.serverReceivedAt, '2026-12-05T23:59:00Z');
 });
 
 test('RPC failure diagnostics expose only allowlisted function names and sanitized codes', () => {
@@ -214,7 +221,7 @@ test('location history includes only real withdrawal and case lifecycle events w
   ]);
 });
 
-test('withdrawn requests keep both initial and last shared historical points in summary and map', () => {
+test('withdrawn requests keep only initial and last shared summary points (no intermediate points)', () => {
   const now = Date.parse('2026-12-07T00:00:00Z');
   const [group] = groupRequesterHistory(
     [{ requesterNumber: 1, locationStatus: 'stopped' }],
@@ -240,9 +247,10 @@ test('withdrawn requests keep both initial and last shared historical points in 
     ],
     now,
   );
+  assert.equal(group.records.length, 2);
   assert.equal(group.initial.updateId, 'u-init');
   assert.equal(group.initial.estimatedAddress, 'Juan Luna Street, Barangay 206, Tondo, Manila');
   assert.equal(group.latest.updateId, 'u-last');
   assert.equal(group.latest.estimatedAddress, 'Rizal Avenue, Barangay 206, Tondo, Manila');
-  assert.deepEqual(group.intermediate.map((item) => item.updateId), ['u-mid']);
+  assert.deepEqual(group.intermediate, []);
 });

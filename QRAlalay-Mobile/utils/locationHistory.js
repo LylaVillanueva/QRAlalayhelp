@@ -1,17 +1,21 @@
-// Pure helpers for list_case_location_history (backend commit 6c31b75,
-// docs/architecture/location-history-api-contract.md). Kept free of React so
-// the grouping and ordering rules can be tested directly.
+// Pure helpers for two-point Assistance Location Summary retrieval
+// (list_case_location_history_with_addresses). Kept free of React so grouping,
+// two-point minimization, identical-location detection, and ordering rules can
+// be tested directly.
 //
 // Rules from the contract:
 // - Every requester is independent: points are grouped by requester number and
 //   never joined into one path across requesters or sessions.
+// - At most TWO geographic points are kept per requester:
+//     1) Initial reported location (`record_type === 'initial'`)
+//     2) Last shared location (newest non-initial point, when live sharing occurred)
+//   Intermediate GPS updates and movement trails are never retained or displayed.
 // - Order is server receipt time, then sequence, then update ID. The device
 //   time is shown for information only.
-// - The latest point is either a `latest` row or, when that point is already
-//   retained, the history row whose record_state is live, stale or last_known.
-// - Only rows the server returned are shown. Nothing is interpolated.
+// - Only rows the server returned are shown. Nothing is fabricated or interpolated.
 
 const CURRENT_STATES = new Set(['live', 'stale', 'last_known']);
+const SAME_LOCATION_EPSILON = 1e-5; // ~1.1 meters at the equator (5 decimal places)
 const LOCATION_RPC_NAMES = new Set([
   'list_case_request_locations',
   'list_case_location_history_with_addresses',
@@ -42,6 +46,18 @@ function expiredAt(value, nowMs) {
   if (value == null || value === '') return false;
   const expiry = Date.parse(value);
   return !Number.isFinite(expiry) || expiry <= nowMs;
+}
+
+// Returns true when two points represent the same reported location (within 5
+// decimal places / ~1 meter) so the UI avoids duplicating identical initial
+// and last shared locations while preserving both timestamps.
+function locationsAreSamePlace(left, right) {
+  if (!left || !right) return false;
+  if (!validCoordinates(left.latitude, left.longitude) || !validCoordinates(right.latitude, right.longitude)) {
+    return false;
+  }
+  return Math.abs(left.latitude - right.latitude) < SAME_LOCATION_EPSILON
+    && Math.abs(left.longitude - right.longitude) < SAME_LOCATION_EPSILON;
 }
 
 function normalizeHistoryRow(row, nowMs = Date.now()) {
@@ -139,11 +155,11 @@ function recordKey(record) {
   return `${requester}-${record.recordType}-${record.serverReceivedAt || 'time-unknown'}-${record.latitude},${record.longitude}`;
 }
 
-// 'initial' (ring), 'latest' (pin) or 'intermediate' (small dot).
+// 'initial' (ring) or 'latest' (pin). Intermediate route dots are not used.
 function markerKind(record, latest) {
   if (record.recordType === 'initial') return 'initial';
   if (latest && recordKey(record) === recordKey(latest)) return 'latest';
-  return 'intermediate';
+  return 'latest';
 }
 
 function pickLatest(records) {
@@ -152,10 +168,12 @@ function pickLatest(records) {
   const current = records.filter((record) => record.recordType !== 'initial' && CURRENT_STATES.has(record.recordState));
   if (current.length) return current[current.length - 1];
   // Withdrawn and closed requests mark retained points as `historical`. Pick
-  // the newest non-initial retained point so the last shared location remains
-  // visible in summary views and on the map.
+  // the single newest non-initial retained point so the last shared location
+  // remains visible in the Location Summary and on the map.
   const retained = records.filter((record) => record.recordType !== 'initial' && record.recordState === 'historical');
-  return retained.length ? retained[retained.length - 1] : null;
+  if (retained.length) return retained[retained.length - 1];
+  const nonInitial = records.filter((record) => record.recordType !== 'initial');
+  return nonInitial.length ? nonInitial[nonInitial.length - 1] : null;
 }
 
 function samePoint(left, right) {
@@ -182,8 +200,9 @@ function samePoint(left, right) {
 }
 
 // Groups the current per-requester rows (list_case_request_locations) with the
-// evidence rows (list_case_location_history). A requester appears if either
-// source mentions it, so "no location" is still shown for that requester.
+// retained summary rows (list_case_location_history_with_addresses). Enforces
+// the two-point Location Summary cap (initial + last shared only; never an
+// intermediate movement trail) while keeping independent requesters isolated.
 function groupRequesterHistory(currentRows = [], historyRows = [], nowMs = Date.now()) {
   const byRequester = new Map();
   const entry = (requesterNumber) => {
@@ -204,11 +223,22 @@ function groupRequesterHistory(currentRows = [], historyRows = [], nowMs = Date.
   }
   return [...byRequester.values()]
     .map((group) => {
-      const records = sortHistory(group.records);
-      const latest = pickLatest(records);
-      const initial = records.find((record) => record.recordType === 'initial') || null;
-      const intermediate = records.filter((record) => record !== initial && record !== latest);
-      return { ...group, records, initial, latest, intermediate };
+      const sorted = sortHistory(group.records);
+      const initial = sorted.find((record) => record.recordType === 'initial') || null;
+      const latest = pickLatest(sorted);
+      const present = [initial, latest].filter(Boolean);
+      const summary = present.length === 2 && recordKey(present[0]) === recordKey(present[1])
+        ? [present[0]]
+        : present;
+      const sameLocation = Boolean(initial && latest && locationsAreSamePlace(initial, latest));
+      return {
+        ...group,
+        records: summary,
+        initial,
+        latest,
+        sameLocation,
+        intermediate: [],
+      };
     })
     .sort((left, right) => (left.requesterNumber ?? Infinity) - (right.requesterNumber ?? Infinity));
 }
@@ -246,6 +276,7 @@ function normalizeCaseLocationEvents(events = []) {
 module.exports = {
   compareRecords,
   groupRequesterHistory,
+  locationsAreSamePlace,
   markerKind,
   normalizeCaseLocationEvents,
   normalizeHistoryRow,
