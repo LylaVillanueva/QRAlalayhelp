@@ -982,11 +982,19 @@ export const supabaseApi = {
     return rpc('review_guardian_link', { p_link_id: linkId, p_decision: 'revoked', p_reason: reason.trim() });
   },
 
-  async resendGuardianInvitation(profileId) {
-    if (!profileId) throw new Error('Choose a guardian account to resend its invitation.');
+  async resendAccountInvitation(profileId) {
+    if (!profileId) throw new Error('Choose a pending account to resend its invitation.');
     const { data, error } = await supabase.functions.invoke('resend-guardian-invitation', { body: { profileId } });
     await functionFailure(error);
-    return { authAccepted: data?.data?.resent === true };
+    return {
+      authAccepted: data?.data?.authAccepted === true || data?.data?.resent === true,
+      deliveryConfirmed: data?.data?.deliveryConfirmed === true,
+    };
+  },
+
+  // Keep the legacy method name for screens and clients that still call it.
+  async resendGuardianInvitation(profileId) {
+    return this.resendAccountInvitation(profileId);
   },
 
   // Email-confirmed status per profile, when the backend provides it.

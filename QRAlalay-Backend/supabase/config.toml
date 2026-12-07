@@ -253,11 +253,11 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 [auth.email.template.confirmation]
-subject = "Confirm your QRAlalay email"
-content_path = "./supabase/templates/confirmation.html"
+subject = "Confirm your QRAlalay invitation email"
+content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.invite]
-subject = "You have been invited to QRAlalay"
+subject = "Your QRAlalay account invitation"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.magic_link]

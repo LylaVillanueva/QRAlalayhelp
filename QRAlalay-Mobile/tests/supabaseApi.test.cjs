@@ -514,12 +514,14 @@ test('unlinking retains the backend reason audit action', async () => {
   });
 });
 
-test('guardian resend targets the existing profile through the authorized Edge Function', async () => {
+test('pending account resend targets the existing profile through the authorized Edge Function', async () => {
   const mock = fixture();
   const { supabaseApi } = await loadSupabaseApi(mock);
   mock.supabase.functions.invoke = async (name, options) => { mock.calls.push({ name, options }); return { data: { data: { resent: true } }, error: null }; };
-  assert.deepEqual(await supabaseApi.resendGuardianInvitation('guardian-1'), { authAccepted: true });
-  assert.deepEqual(mock.calls[0], { name: 'resend-guardian-invitation', options: { body: { profileId: 'guardian-1' } } });
+  assert.deepEqual(await supabaseApi.resendAccountInvitation('account-1'), { authAccepted: true, deliveryConfirmed: false });
+  assert.deepEqual(await supabaseApi.resendGuardianInvitation('guardian-1'), { authAccepted: true, deliveryConfirmed: false });
+  assert.deepEqual(mock.calls[0], { name: 'resend-guardian-invitation', options: { body: { profileId: 'account-1' } } });
+  assert.deepEqual(mock.calls[1], { name: 'resend-guardian-invitation', options: { body: { profileId: 'guardian-1' } } });
 });
 
 test('guardian relationship idempotency and link races are delegated to the backend approval transaction', async () => {
@@ -636,6 +638,8 @@ test('guardian screens use one explicit approval action and show honest account 
   assert.ok(residentProfile.includes('Awaiting email confirmation'));
   assert.ok(residentProfile.includes('Awaiting account activation'));
   assert.ok(guardianAccount.includes('Resend invitation'));
+  assert.ok(guardianAccount.includes("['Guardian', 'Barangay Responder', 'Barangay Official'].includes(user.role)"));
+  assert.ok(guardianAccount.includes("user.role !== 'Guardian' || (user.wardIds || []).length > 0"));
   for (const screen of [enrollmentScreen, residentProfile]) {
     assert.equal(screen.includes('Verify Relationship'), false);
     assert.equal(screen.includes('confirmVerify'), false);

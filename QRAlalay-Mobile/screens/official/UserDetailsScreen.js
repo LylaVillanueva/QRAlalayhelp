@@ -138,9 +138,9 @@ export default function UserDetails({ route, navigation }) {
     setRolePrompt(true);
   }
 
-  async function resendGuardianInvitation() {
+  async function resendAccountInvitation() {
     await run(async () => {
-      const result = await api.resendGuardianInvitation(user.id);
+      const result = await api.resendAccountInvitation(user.id);
       AppAlert.alert(result.authAccepted ? t('resendRequestAccepted') : t('invitationNeedsReviewTitle'), result.authAccepted
         ? t('resendAcceptedDeliveryUnconfirmed')
         : t('resendRequestNeedsInvestigation'));
@@ -305,8 +305,10 @@ export default function UserDetails({ route, navigation }) {
               <FontAwesome5 name="user-lock" size={14} color={colors.alertInk} style={{ marginTop: -4 }} />
               <Text style={styles.dangerText}> {user.status === 'Active' ? t('deactivateAccount') : t('activateAccount')}</Text>
             </TouchableOpacity>
-            {user.role === 'Guardian' && user.status !== 'Active' && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed && (user.wardIds || []).length > 0 && (
-              <TouchableOpacity style={styles.actionButton} onPress={resendGuardianInvitation} disabled={saving}>
+            {['Guardian', 'Barangay Responder', 'Barangay Official'].includes(user.role)
+              && user.status !== 'Active' && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed
+              && (user.role !== 'Guardian' || (user.wardIds || []).length > 0) && (
+              <TouchableOpacity style={styles.actionButton} onPress={resendAccountInvitation} disabled={saving}>
                 <FontAwesome5 name="envelope" size={14} color={colors.primary} />
                 <Text style={styles.actionText}>{saving ? ` ${t('pleaseWait')}` : ` ${t('resendInvitation')}`}</Text>
               </TouchableOpacity>

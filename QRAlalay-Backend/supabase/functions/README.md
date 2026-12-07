@@ -5,7 +5,7 @@ Project B (`jmzpqfgbjigbxkuofaae`) has 11 active functions. The production relea
 ## Authorization groups
 
 - Public, capability- or rate-limited: `public-qr-view`, `submit-assistance-request`, `public-assistance-status`, `cancel-assistance-request`, and `location-share`.
-- Authenticated: `issue-qr-card`, `export-qr-card`, `invite-account`, `resend-guardian-invitation`, and `resolve-resident-qr` (JWT verification enabled).
+- Authenticated: `issue-qr-card`, `export-qr-card`, `invite-account`, `resend-guardian-invitation`, and `resolve-resident-qr` (JWT verification enabled). The legacy `resend-guardian-invitation` route also handles authorized resends for pending responder and official accounts.
 - Worker-only: `notification-worker` (JWT verification disabled at the gateway; the handler requires the existing `NOTIFICATION_WORKER_SECRET`).
 
 Do not disable JWT verification for authenticated functions. The worker is the sole no-user-JWT exception and must retain secret-header authorization. Public functions must retain their existing capability validation, origin restrictions, rate limits, and ownership checks.

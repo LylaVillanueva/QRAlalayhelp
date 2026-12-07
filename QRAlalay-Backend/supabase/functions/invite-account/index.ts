@@ -1,4 +1,5 @@
 import { authenticatedRpc, corsHeaders, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
+import { buildInvitationAuthMetadata } from "../_shared/invitation-email.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return preflight(request);
@@ -78,12 +79,27 @@ Deno.serve(async (request) => {
       return jsonResponse({ data: { profileId, invitationSent: false, phoneVerificationRequired: true } }, 201, corsHeaders(request.headers.get("origin")));
     }
 
+    const contextRows = await authenticatedRpc(request, "get_profile_invitation_email_context", { p_profile_id: profileId });
+    const invitationContext = Array.isArray(contextRows) ? contextRows[0] : null;
+    if (!invitationContext || invitationContext.profile_id !== profileId) {
+      throw new HttpError(409, "INVITATION_CONTEXT_UNAVAILABLE", "The pending account could not be verified. Check its status before inviting again.");
+    }
+    if (invitationContext.has_auth_user === true) {
+      throw new HttpError(409, "INVITATION_ALREADY_EXISTS", "An account already exists for this email. Use Resend invitation if it is still awaiting confirmation.");
+    }
+    const authUserMetadata = buildInvitationAuthMetadata({
+      profile_id: profileId,
+      full_name: invitationContext.full_name,
+      role: invitationContext.role,
+      barangay_name: invitationContext.barangay_name,
+    });
+
     const redirectTo = Deno.env.get("AUTH_INVITE_REDIRECT_URL");
     const inviteUrl = `${supabaseUrl}/auth/v1/invite${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ""}`;
     const response = await fetch(inviteUrl, {
       method: "POST",
       headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ email, data: { qralalay_profile_id: profileId } }),
+      body: JSON.stringify({ email, data: authUserMetadata }),
       signal: AbortSignal.timeout(12_000),
     });
     const authUser = await response.json().catch(() => null);
@@ -95,7 +111,7 @@ Deno.serve(async (request) => {
     await serviceRpc("link_invited_auth_user", {
       p_profile_id: profileId, p_auth_user_id: authUser.id, p_email: authUser.email,
     });
-    return jsonResponse({ data: { profileId, invitationSent: true } }, 201, corsHeaders(request.headers.get("origin")));
+    return jsonResponse({ data: { profileId, invitationSent: true, authAccepted: true, deliveryConfirmed: false } }, 201, corsHeaders(request.headers.get("origin")));
   } catch (error) {
     return safeError(error, request);
   }
