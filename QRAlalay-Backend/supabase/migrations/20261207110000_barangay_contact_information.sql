@@ -112,10 +112,7 @@ returns table(
   availability text,
   is_primary boolean,
   is_active boolean,
-  verified_at timestamptz,
-  zone_number smallint,
-  district_number smallint,
-  locality text
+  verified_at timestamptz
 )
 language plpgsql
 stable
@@ -147,7 +144,10 @@ returns table(
   availability text,
   is_primary boolean,
   is_active boolean,
-  verified_at timestamptz
+  verified_at timestamptz,
+  zone_number smallint,
+  district_number smallint,
+  locality text
 )
 language plpgsql
 stable
@@ -163,7 +163,7 @@ begin
   end if;
   return query
     select c.id, c.label, c.contact_type, c.contact_value, c.availability,
-      c.is_primary, c.is_active, c.verified_at,b.zone_number,b.district_number,b.locality
+      c.is_primary, c.is_active, c.verified_at, b.zone_number, b.district_number, b.locality
     from qralalay.barangay_contacts c
     join qralalay.barangays b on b.id=c.barangay_id
     where c.barangay_id = v_actor.barangay_id
@@ -231,7 +231,7 @@ begin
 
   -- Serialize this barangay/type before checking duplicates. The unique index
   -- remains the final guard for concurrent or out-of-band inserts.
-  perform pg_advisory_xact_lock(hashtext(v_actor.barangay_id::text), hashtext(v_type));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(v_actor.barangay_id::text), pg_catalog.hashtext(v_type));
   if exists (
     select 1 from qralalay.barangay_contacts c
     where c.barangay_id = v_actor.barangay_id and c.contact_type = v_type
@@ -359,10 +359,10 @@ returns table(
 language sql stable security definer set search_path = ''
 as $function$
   with matching_barangays as (
-    select b.id,b.name from qralalay.barangays b
+    select b.id,b.name,b.zone_number,b.district_number,b.locality from qralalay.barangays b
     where b.name='Barangay 206' and b.is_active
   ), selected_barangay as (
-    select m.id,m.name from matching_barangays m
+    select m.id,m.name,m.zone_number,m.district_number,m.locality from matching_barangays m
     where (select count(*) from matching_barangays)=1
   )
   select c.id,b.name,c.label,c.contact_type,c.contact_value,c.phone,c.availability,c.is_primary,c.verified_at,
