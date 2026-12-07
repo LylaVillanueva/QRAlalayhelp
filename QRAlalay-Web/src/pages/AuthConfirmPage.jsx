@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n.jsx';
+import PageLayout from '../components/PageLayout.jsx';
+import Notice from '../components/Notice.jsx';
+import { parseAuthConfirmationSearch, verifyAuthConfirmation } from '../services/authConfirmation.js';
+
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || import.meta.env.EXPO_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '';
+
+export default function AuthConfirmPage() {
+  const { t } = useI18n();
+  const [credential] = useState(() => parseAuthConfirmationSearch(window.location.search));
+  const [tokenHash, setTokenHash] = useState(credential.tokenHash);
+  const [status, setStatus] = useState(credential.valid ? 'ready' : 'invalid');
+
+  useEffect(() => {
+    // Remove the one-use token from browser history before rendering any
+    // interactive page content. No confirmation request is made by page load.
+    window.history.replaceState(null, '', '/auth/confirm');
+  }, []);
+
+  async function confirmEmail() {
+    if (status !== 'ready' || !tokenHash) return;
+    setStatus('working');
+    const result = await verifyAuthConfirmation({
+      supabaseUrl: SUPABASE_URL,
+      anonKey: SUPABASE_KEY,
+      tokenHash,
+      type: credential.type,
+    });
+    setTokenHash(null);
+    setStatus(result.ok ? 'confirmed' : result.reason === 'network' ? 'network' : 'invalid');
+  }
+
+  return (
+    <PageLayout>
+      <a className="back-link" href="/">{t('backHome')}</a>
+      <section className="card auth-confirm-card" aria-labelledby="auth-confirm-title">
+        <h1 id="auth-confirm-title" className="page-title">{t('authConfirmTitle')}</h1>
+        {status === 'ready' && <>
+          <p>{t('authConfirmExplain')}</p>
+          <Notice tone="info"><p>{t('authConfirmRelationshipNote')}</p></Notice>
+          <button className="button button--primary button--large" type="button" onClick={confirmEmail}>
+            {t('authConfirmAction')}
+          </button>
+        </>}
+        {status === 'working' && <p role="status" aria-live="polite">{t('authConfirmWorking')}</p>}
+        {status === 'confirmed' && <Notice tone="success" role="status">
+          <p className="notice__title">{t('authConfirmSuccessTitle')}</p>
+          <p>{t('authConfirmSuccessBody')}</p>
+        </Notice>}
+        {status === 'network' && <Notice tone="danger" role="alert">
+          <p>{t('authConfirmNetwork')}</p>
+          <button className="button button--secondary" type="button" onClick={() => {
+            setTokenHash(credential.tokenHash); setStatus('ready');
+          }}>{t('tryAgain')}</button>
+        </Notice>}
+        {status === 'invalid' && <Notice tone="warning" role="status">
+          <p>{t('authConfirmInvalid')}</p>
+        </Notice>}
+      </section>
+    </PageLayout>
+  );
+}

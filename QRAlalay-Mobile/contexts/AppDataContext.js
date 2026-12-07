@@ -131,6 +131,7 @@ export function AppDataProvider({ children, session }) {
       changeUserRole: (id, role, position, reason) => mutate(() => api.changeAccountRole(id, { role: API_ROLES[role], position: position || null, reason })),
       deactivateUser: (id) => mutate(() => api.setAccountActive(id, false)),
       activateUser: (id) => mutate(() => api.setAccountActive(id, true)),
+      deleteUser: (id, reason) => mutate(() => api.deleteAccount(id, reason)),
       assignResponder: (id, responderId, reason) => mutate(() => api.assignResponder(id, responderId, reason)),
       updateAlertConfirmation: (id, role, status) => mutate(() => api.submitIncidentConfirmation(id, {
         decision: status === 'Safe' ? 'safe' : 'not_safe',

@@ -98,6 +98,8 @@ main:focus { outline: none; }
 .helper-text { color: var(--text-secondary); font-size: var(--text-small); line-height: 1.55; }
 .error-text { color: var(--danger); font-weight: 600; }
 .back-link { align-self: flex-start; min-height: var(--target-min); display: inline-flex; align-items: center; font-weight: 600; }
+.auth-confirm-card { width: 100%; max-width: 620px; align-self: center; }
+.auth-confirm-card > .button { width: 100%; }
 
 /* ---------- Four-colour motif ---------- */
 .brand-dots { display: inline-flex; gap: 8px; }

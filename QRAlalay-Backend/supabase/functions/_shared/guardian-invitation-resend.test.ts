@@ -53,7 +53,7 @@ Deno.test("invitation resend updates the existing account context and uses Auth'
   Deno.env.set("SUPABASE_ANON_KEY", "unit-test-anon-key");
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "unit-test-service-key");
   Deno.env.set("PUBLIC_WEB_ORIGINS", "https://www.qralalay.app");
-  Deno.env.set("AUTH_INVITE_REDIRECT_URL", "https://www.qralalay.app/auth/accept");
+  Deno.env.set("AUTH_INVITE_REDIRECT_URL", "https://www.qralalay.app/auth/confirm");
   const mock = withMockFetch(new Response(JSON.stringify({ message_id: "synthetic-message-id" }), { status: 200 }));
   try {
     const response = await handleResendGuardianInvitation(request());
@@ -67,7 +67,7 @@ Deno.test("invitation resend updates the existing account context and uses Auth'
     assert(metadata?.qralalay_full_name === "Guardian Example" && metadata?.qralalay_barangay_name === "Barangay 206", "the email uses the trusted profile and barangay context");
     assert(metadata?.qralalay_apk_download_url === "https://expo.dev/accounts/lylaa04/projects/QRAlalay/builds/ec6cd538-07c2-487d-97cd-1519a9d5fc26", "the email uses the centralized verified APK URL");
     const resend = mock.calls.find((call) => call.url.includes("/auth/v1/resend"));
-    assert(resend?.url.includes("redirect_to=https%3A%2F%2Fwww.qralalay.app%2Fauth%2Faccept")
+    assert(resend?.url.includes("redirect_to=https%3A%2F%2Fwww.qralalay.app%2Fauth%2Fconfirm")
       && resend.body?.type === "signup" && resend.body?.email === email, "the existing unconfirmed account uses the supported signup-confirmation resend with the configured redirect");
     assert(mock.calls.every((call) => !call.url.endsWith("/auth/v1/invite")), "resending never creates a duplicate Auth account");
     const completion = mock.calls.find((call) => call.url.endsWith("/rest/v1/rpc/complete_profile_invitation_resend"));

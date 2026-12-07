@@ -36,7 +36,8 @@ function fail(error) {
     throw required;
   }
   const result = new Error(error.message || 'The Supabase request failed.');
-  result.code = error.code;
+  result.code = error.code === '23505' && /already used by another QRAlalay account/i.test(error.message || '')
+    ? 'DUPLICATE_ACCOUNT_IDENTITY' : error.code;
   result.status = error.status;
   throw result;
 }
@@ -999,9 +1000,19 @@ export const supabaseApi = {
 
   // Email-confirmed status per profile, when the backend provides it.
   async listAccountStatus() {
-    const result = await optionalRpc('list_barangay_profiles_with_status');
-    if (result.unavailable) return null;
-    return new Map(rows(result.data).map((row) => [row.profile_id, { emailConfirmed: row.email_confirmed === true, hasAuthUser: row.has_auth_user === true }]));
+    const result = await optionalRpc('list_barangay_account_management_status');
+    const rowsResult = result.unavailable ? await optionalRpc('list_barangay_profiles_with_status') : result;
+    if (rowsResult.unavailable) return null;
+    return new Map(rows(rowsResult.data).map((row) => [row.profile_id, {
+      emailConfirmed: row.email_confirmed === true,
+      phoneConfirmed: row.phone_confirmed === true,
+      hasAuthUser: row.has_auth_user === true,
+      activationPreauthorized: row.activation_preauthorized === true,
+      activationVerificationSatisfied: row.activation_verification_satisfied === true,
+      canDelete: row.can_delete === true,
+      deleteBlockReason: row.delete_block_reason || null,
+      deletionPending: row.deletion_pending === true,
+    }]));
   },
 
   // Active card metadata only; never a token.
@@ -1112,6 +1123,10 @@ export const supabaseApi = {
         });
         if (error) {
           const detailed = await functionFailure(error).catch((reason) => reason);
+          if (detailed?.code === '23505') {
+            detailed.code = 'DUPLICATE_ACCOUNT_IDENTITY';
+            detailed.message = 'This email address or mobile number is already used by another QRAlalay account.';
+          }
           detailed.code = detailed.code || 'GUARDIAN_INVITATION_FAILED';
           detailed.message = `Care recipient registered, but the guardian invitation could not be sent: ${detailed.message}`;
           if (detailed.code === 'INVITATION_DELIVERY_FAILED') {
@@ -1168,6 +1183,7 @@ export const supabaseApi = {
     if (!email && !phone) throw new Error('An email address or phone number is required to create an account.');
     const role = input.role === 'barangay_official' ? 'official'
       : input.role === 'barangay_responder' ? 'responder' : input.role;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
     const { data, error } = await supabase.functions.invoke('invite-account', {
       body: {
         email,
@@ -1180,7 +1196,15 @@ export const supabaseApi = {
         homeAddress: input.homeAddress || null,
       },
     });
-    await functionFailure(error);
+    try { await functionFailure(error); }
+    catch (failure) {
+      if (failure?.code === '23505') {
+        const duplicate = new Error('This email address or mobile number is already used by another QRAlalay account.');
+        duplicate.code = 'DUPLICATE_ACCOUNT_IDENTITY';
+        throw duplicate;
+      }
+      throw failure;
+    }
     return {
       id: data?.data?.profileId,
       profileId: data?.data?.profileId,
@@ -1217,14 +1241,31 @@ export const supabaseApi = {
       const { error } = await supabase.auth.updateUser({ email: requestedEmail });
       fail(error);
     }
-    await rpc('update_profile_details_with_work_info', {
-      p_profile_id: profileId,
-      p_full_name: input.fullName || input.name,
-      p_phone: input.phone || input.phoneNumber || null,
-      p_position: input.position || null,
-      p_home_address: input.homeAddress || input.address || null,
-    });
+    try {
+      await rpc('update_profile_details_with_work_info', {
+        p_profile_id: profileId,
+        p_full_name: input.fullName || input.name,
+        p_phone: input.phone || input.phoneNumber || null,
+        p_position: input.position || null,
+        p_home_address: input.homeAddress || input.address || null,
+      });
+    } catch (error) {
+      if (error?.code === '23505' && /already used by another QRAlalay account/i.test(error.message || '')) {
+        error.code = 'DUPLICATE_ACCOUNT_IDENTITY';
+      }
+      throw error;
+    }
     return true;
+  },
+
+  async deleteAccount(profileId, reason) {
+    if (!profileId || !reason?.trim()) throw new Error('Choose an eligible account and enter a reason.');
+    const { data, error } = await supabase.functions.invoke('delete-account', {
+      body: { profileId, reason: reason.trim() },
+    });
+    await functionFailure(error);
+    if (data?.data?.removed !== true) throw new Error('The account removal was not confirmed. Check the account status before retrying.');
+    return { removed: true };
   },
 
   async changeAccountRole(profileId, input) {

@@ -1,0 +1,47 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+test('confirmation page accepts only supported email link types and token hashes', async () => {
+  const { parseAuthConfirmationSearch } = await import('../src/services/authConfirmation.js');
+  assert.deepEqual(parseAuthConfirmationSearch('?token_hash=0123456789abcdef0123456789abcdef&type=invite'), {
+    valid: true, tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+  });
+  assert.equal(parseAuthConfirmationSearch('?token_hash=0123456789abcdef0123456789abcdef&type=recovery').valid, false);
+  assert.equal(parseAuthConfirmationSearch('?type=invite').valid, false);
+  assert.equal(parseAuthConfirmationSearch('?token_hash=short&type=invite').valid, false);
+});
+
+test('email confirmation is consumed only by an explicit POST and does not persist a session', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  const calls = [];
+  const result = await verifyAuthConfirmation({
+    supabaseUrl: 'https://jmzpqfgbjigbxkuofaae.supabase.co/', anonKey: 'publishable-test-key',
+    tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ user: { email_confirmed_at: '2026-12-08T00:00:00Z' }, access_token: 'ephemeral-test-token' }), { status: 200 });
+    },
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://jmzpqfgbjigbxkuofaae.supabase.co/auth/v1/verify');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), { token_hash: '0123456789abcdef0123456789abcdef', type: 'invite' });
+  assert.equal(calls[0].init.credentials, undefined);
+});
+
+test('confirmation failures stay generic and unsupported types are not sent', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  let calls = 0;
+  const failed = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key', tokenHash: '0123456789abcdef0123456789abcdef', type: 'signup',
+    fetchImpl: async () => { calls += 1; return new Response(JSON.stringify({ error: 'provider detail' }), { status: 400 }); },
+  });
+  assert.deepEqual(failed, { ok: false, reason: 'invalid' });
+  const rejected = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key', tokenHash: '0123456789abcdef0123456789abcdef', type: 'recovery',
+    fetchImpl: async () => { calls += 1; return new Response('{}'); },
+  });
+  assert.deepEqual(rejected, { ok: false, reason: 'invalid' });
+  assert.equal(calls, 1);
+});

@@ -5,6 +5,7 @@ import InfoPage from './pages/InfoPage.jsx';
 import PageLayout from './components/PageLayout.jsx';
 import CallActions from './components/CallActions.jsx';
 import Notice from './components/Notice.jsx';
+import AuthConfirmPage from './pages/AuthConfirmPage.jsx';
 
 // Same format the server accepts for QR tokens (base64url, 32-64 characters).
 // Anything else is rejected here without calling the server.
@@ -15,6 +16,8 @@ const INFO_PAGES = { '/about': 'about', '/privacy': 'privacy', '/terms': 'terms'
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const scan = path.match(/^\/scan\/([^/]+)$/);
+
+  if (path === '/auth/confirm') return <AuthConfirmPage />;
 
   if (scan) {
     const token = safeDecode(scan[1]);

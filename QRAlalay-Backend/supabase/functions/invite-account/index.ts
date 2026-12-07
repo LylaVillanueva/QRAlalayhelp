@@ -1,5 +1,6 @@
 import { authenticatedRpc, corsHeaders, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
 import { buildInvitationAuthMetadata } from "../_shared/invitation-email.ts";
+import { authConfirmationRedirect } from "../_shared/auth-confirmation.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return preflight(request);
@@ -94,8 +95,10 @@ Deno.serve(async (request) => {
       barangay_name: invitationContext.barangay_name,
     });
 
-    const redirectTo = Deno.env.get("AUTH_INVITE_REDIRECT_URL");
-    const inviteUrl = `${supabaseUrl}/auth/v1/invite${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ""}`;
+    let redirectTo: string;
+    try { redirectTo = authConfirmationRedirect(Deno.env.get("AUTH_INVITE_REDIRECT_URL")); }
+    catch { throw new HttpError(503, "AUTH_CONFIRMATION_NOT_CONFIGURED", "The QRAlalay confirmation page is not configured. The account invitation was not sent."); }
+    const inviteUrl = `${supabaseUrl}/auth/v1/invite?redirect_to=${encodeURIComponent(redirectTo)}`;
     const response = await fetch(inviteUrl, {
       method: "POST",
       headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" },

@@ -17,6 +17,7 @@ import { RESIDENT_PHOTO_UPLOAD_FAILED, findMatchingResident, photoErrorKey } fro
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { useAppData } from '../../contexts/AppDataContext';
 import { AppAlert } from '../../services/dialog';
+import { accountErrorMessage } from '../../utils/accountErrors';
 import { CARE_CATEGORIES } from '../../utils/labels';
 
 const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
@@ -140,7 +141,7 @@ export default function EnrollNewResident({ navigation, session }) {
 
   function errorText(err) {
     const key = photoErrorKey(err?.code);
-    return key ? t(key) : err?.message || t('pleaseTryAgain');
+    return key ? t(key) : accountErrorMessage(err, t);
   }
 
   // Returns false (and says why) when the photo cannot be used yet.

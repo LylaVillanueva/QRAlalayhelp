@@ -1,9 +1,13 @@
-<div style="font-family:Arial,sans-serif;color:#243442;max-width:600px;margin:auto">
-  <h1>Confirm your QRAlalay email</h1>
-  <p>Use the button below to confirm this email address for your QRAlalay account.</p>
-  <p><a href="{{ .ConfirmationURL }}" style="background:#176b87;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none">Confirm email</a></p>
-  <hr><p><strong>QRAlalay</strong> · Teknolohiya na may malasakit.</p>
-  <p>Capstone System Prototype · Undergraduate Capstone Project<br>QRAlalay Student Research Team<br>Technological University of the Philippines (TUP)<br>Study location: Barangay 206, Tondo, Manila, Philippines</p>
-  <p>This academic project is not officially operated, endorsed, or owned by TUP or Barangay 206. It is not an official emergency dispatch service.</p>
-  <p><a href="https://www.qralalay.app">www.qralalay.app</a> · <a href="mailto:qralalayhelp@gmail.com">qralalayhelp@gmail.com</a></p>
-</div>
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:20px;background:#FAF6EF;color:#103B66;font-family:Arial,Helvetica,sans-serif;">
+    <div style="max-width:560px;margin:0 auto;padding:28px;background:#FFFFFF;border-radius:20px;">
+      <p style="font-weight:700;color:#087DB8;">QRAlalay · Teknolohiya na may malasakit.</p>
+      <h1 style="font-size:24px;">Confirm your email</h1>
+      <p>Confirm that you can access this email address. Email verification does not approve a guardian relationship. Your QRAlalay role and resident access remain governed by the barangay’s account and relationship controls.</p>
+      <p style="margin:28px 0;"><a href="{{ if .RedirectTo }}{{ .RedirectTo }}{{ else }}{{ .SiteURL }}/auth/confirm{{ end }}?token_hash={{ .TokenHash }}&amp;type=signup" style="display:inline-block;padding:14px 20px;background:#087DB8;color:#FFFFFF;text-decoration:none;border-radius:14px;font-weight:700;">Review and confirm my email</a></p>
+      <p style="font-size:13px;color:#53616A;">If you did not request this, you can ignore this message. Do not share your confirmation link or one-time sign-in code.</p>
+      <p style="font-size:12px;color:#53616A;">QRAlalay Student Research Team · <a href="mailto:qralalayhelp@gmail.com">qralalayhelp@gmail.com</a> · <a href="https://www.qralalay.app">www.qralalay.app</a></p>
+    </div>
+  </body>
+</html>

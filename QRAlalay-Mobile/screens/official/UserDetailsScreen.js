@@ -16,6 +16,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import TabBar from "../../components/tabs/OfficialTabButtons";
 import ReasonPromptModal from "../../components/modals/ReasonPromptModal";
 import { AppAlert } from '../../services/dialog';
+import { accountErrorMessage } from '../../utils/accountErrors';
 
 const ROLES = [
   { labelKey: 'roleGuardian', value: 'Guardian' },
@@ -52,7 +53,7 @@ function positionLabel(position, t) {
 }
 
 export default function UserDetails({ route, navigation }) {
-  const { users, residents, updateUser, changeUserRole, deactivateUser, activateUser } = useAppData();
+  const { users, residents, updateUser, changeUserRole, deactivateUser, activateUser, deleteUser } = useAppData();
   const user = users.find((item) => item.id === route.params?.userId);
   const { setAccountPhoto } = useAppData();
   const { t } = useAccessibilitySettings();
@@ -62,6 +63,7 @@ export default function UserDetails({ route, navigation }) {
   const [draft, setDraft] = useState(user);
   const [saving, setSaving] = useState(false);
   const [rolePrompt, setRolePrompt] = useState(false);
+  const [deletePrompt, setDeletePrompt] = useState(false);
   const [emailStatus, setEmailStatus] = useState(null); // null = unknown (backend update pending)
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export default function UserDetails({ route, navigation }) {
     if (saving) return;
     setSaving(true);
     try { await action(); }
-    catch (err) { AppAlert.error(t('couldNotUpdateAccount'), err.message || t('pleaseTryAgain')); }
+    catch (err) { AppAlert.error(t('couldNotUpdateAccount'), accountErrorMessage(err, t)); }
     finally { setSaving(false); }
   }
 
@@ -147,10 +149,21 @@ export default function UserDetails({ route, navigation }) {
     });
   }
 
+  async function removeAccount(reason) {
+    await run(async () => {
+      await deleteUser(user.id, reason);
+      AppAlert.alert(t('accountRemovedTitle'), t('accountRemovedBody', { name: user.name }), [
+        { text: t('ok'), onPress: () => navigation.goBack() },
+      ]);
+      setDeletePrompt(false);
+    });
+  }
+
   const guardianAccountStatus = user.role === 'Guardian'
     ? !emailStatus ? t('accountStatusUnavailable')
       : !emailStatus.hasAuthUser ? t('invitationNeedsAttention')
-      : !emailStatus.emailConfirmed ? t('awaitingEmailConfirmation')
+      : !emailStatus.activationVerificationSatisfied
+        ? (user.email ? t('awaitingEmailConfirmation') : t('awaitingPhoneConfirmation'))
       : user.status !== 'Active' ? t('awaitingActivation')
       : t('activeGuardian')
     : null;
@@ -163,8 +176,12 @@ export default function UserDetails({ route, navigation }) {
       ]);
     } else if (emailStatus && !emailStatus.hasAuthUser) {
       AppAlert.warning(t('invitationNeedsAttention'), t('noAuthAccountForActivation'));
-    } else if (emailStatus && !emailStatus.emailConfirmed) {
-      AppAlert.warning(t('emailNotConfirmed'), t('emailMustBeConfirmedBody', { name: user.name }));
+    } else if (!emailStatus) {
+      AppAlert.warning(t('accountStatusUnavailable'), t('accountStatusUnavailableBody'));
+    } else if (!emailStatus.activationVerificationSatisfied) {
+      const phoneInvitation = !user.email;
+      AppAlert.warning(phoneInvitation ? t('phoneNotConfirmed') : t('emailNotConfirmed'),
+        phoneInvitation ? t('phoneMustBeConfirmedBody', { name: user.name }) : t('emailMustBeConfirmedBody', { name: user.name }));
     } else {
       AppAlert.alert(t('activateAccount'), t('activateAccountBody', { name: user.name }), [
         { text: t('cancel'), style: 'cancel' },
@@ -199,8 +216,10 @@ export default function UserDetails({ route, navigation }) {
             </View>
           )}
           {emailStatus?.hasAuthUser && user.role !== 'Guardian' && (
-            <View style={[styles.statusPill, emailStatus.emailConfirmed ? styles.active : styles.inactive]}>
-              <Text style={[styles.statusText, emailStatus.emailConfirmed ? styles.activeText : styles.inactiveText]}>{emailStatus.emailConfirmed ? t('emailConfirmed') : t('emailNotConfirmed')}</Text>
+            <View style={[styles.statusPill, emailStatus.activationVerificationSatisfied ? styles.active : styles.inactive]}>
+              <Text style={[styles.statusText, emailStatus.activationVerificationSatisfied ? styles.activeText : styles.inactiveText]}>
+                {emailStatus.emailConfirmed ? t('emailConfirmed') : emailStatus.phoneConfirmed ? t('phoneConfirmed') : user.email ? t('emailNotConfirmed') : t('phoneNotConfirmed')}
+              </Text>
             </View>
           )}
           {guardianAccountStatus && (
@@ -306,12 +325,21 @@ export default function UserDetails({ route, navigation }) {
               <Text style={styles.dangerText}> {user.status === 'Active' ? t('deactivateAccount') : t('activateAccount')}</Text>
             </TouchableOpacity>
             {['Guardian', 'Barangay Responder', 'Barangay Official'].includes(user.role)
-              && user.status !== 'Active' && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed
+              && user.status !== 'Active' && !!user.email && emailStatus?.hasAuthUser && !emailStatus.emailConfirmed
               && (user.role !== 'Guardian' || (user.wardIds || []).length > 0) && (
               <TouchableOpacity style={styles.actionButton} onPress={resendAccountInvitation} disabled={saving}>
                 <FontAwesome5 name="envelope" size={14} color={colors.primary} />
                 <Text style={styles.actionText}>{saving ? ` ${t('pleaseWait')}` : ` ${t('resendInvitation')}`}</Text>
               </TouchableOpacity>
+            )}
+            {emailStatus?.canDelete && (
+              <TouchableOpacity style={[styles.actionButton, styles.dangerButton]} onPress={() => setDeletePrompt(true)} disabled={saving}>
+                <FontAwesome5 name="user-times" size={14} color={colors.alertInk} />
+                <Text style={styles.dangerText}> {emailStatus.deletionPending ? t('resumeAccountRemoval') : t('deleteAccount')}</Text>
+              </TouchableOpacity>
+            )}
+            {emailStatus?.deletionPending && !emailStatus.canDelete && (
+              <Text style={styles.warning}>{t('accountRemovalPending')}</Text>
             )}
           </>
         )}
@@ -319,6 +347,10 @@ export default function UserDetails({ route, navigation }) {
       <ReasonPromptModal visible={rolePrompt} title={t('changeRolePromptTitle', { name: user.name, role: roleLabel(draft?.role || '', t) })}
         placeholder={t('changeRoleReasonPlaceholder')} confirmLabel={t('changeRole')} submitting={saving}
         onCancel={() => setRolePrompt(false)} onSubmit={saveRole} />
+      <ReasonPromptModal visible={deletePrompt} title={t('deleteAccountPromptTitle', { name: user.name })}
+        placeholder={t('deleteAccountReasonPlaceholder')} confirmLabel={t('deleteAccount')} submitting={saving} destructive
+        description={t('deleteAccountPromptBody')}
+        onCancel={() => setDeletePrompt(false)} onSubmit={removeAccount} />
       <TabBar />
     </SafeAreaView>
   );

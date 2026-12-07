@@ -10,6 +10,7 @@ import { Field } from "../../components/ui";
 import AccountPhotoField from "../../components/AccountPhotoField";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { AppAlert } from '../../services/dialog';
+import { accountErrorMessage } from '../../utils/accountErrors';
 
 const ROLES = [
   { labelKey: 'roleGuardian', value: 'Guardian' },
@@ -89,7 +90,7 @@ export default function AddUser({ route, navigation }) {
       setCreated(target);
       await uploadPhoto(target);
     } catch (err) {
-      AppAlert.error(t('couldNotCreateUser'), err.message);
+      AppAlert.error(t('couldNotCreateUser'), accountErrorMessage(err, t));
     } finally {
       inFlight.current = false;
       setSubmitting(false);

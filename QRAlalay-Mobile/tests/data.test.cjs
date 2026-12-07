@@ -147,6 +147,18 @@ test('staff creation uses the account contract without creating a resident', asy
   assert.deepEqual(calls[0], ['createAccount', { fullName: 'Test Responder', phone: '+639171234567', role: 'barangay_responder', position: null, residentIds: [] }]);
 });
 
+test('account forms normalize common Philippine mobile formats and reject malformed values', async () => {
+  const { createAccount } = await service;
+  const { client, calls } = clientFixture();
+  await createAccount(client, { name: 'Email Guardian', email: '  Guardian@Example.Test ', phone: '0918-765-4321', role: 'Guardian' });
+  assert.deepEqual(calls[0], ['createAccount', { fullName: 'Email Guardian', phone: '+639187654321', role: 'guardian',
+    email: 'guardian@example.test', position: null, residentIds: [], relationship: '' }]);
+  assert.throws(() => createAccount(client, { name: 'Invalid Mobile', phone: '123', role: 'Barangay Responder' }),
+    /valid mobile number/i);
+  assert.throws(() => createAccount(client, { name: 'Invalid Email', email: 'no-at-sign', role: 'Barangay Responder' }),
+    /valid email address/i);
+});
+
 test('reports persist via resolve and propagate rejected writes', async () => {
   const { submitIncidentReport } = await service;
   const { client, calls } = clientFixture();

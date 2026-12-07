@@ -1,5 +1,6 @@
 import { authenticatedRpc, corsHeaders, HttpError, jsonResponse, preflight, readJson, requireAllowedOrigin, requireString, safeError, serviceRpc } from "../_shared/http.ts";
 import { buildInvitationAuthMetadata } from "../_shared/invitation-email.ts";
+import { authConfirmationRedirect } from "../_shared/auth-confirmation.ts";
 
 export async function handleResendGuardianInvitation(request: Request) {
   if (request.method === "OPTIONS") return preflight(request);
@@ -30,7 +31,9 @@ export async function handleResendGuardianInvitation(request: Request) {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
     const supabaseUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "");
     if (!key || !anonKey || !supabaseUrl) throw new Error("missing auth resend configuration");
-    const redirectTo = Deno.env.get("AUTH_INVITE_REDIRECT_URL");
+    let redirectTo: string;
+    try { redirectTo = authConfirmationRedirect(Deno.env.get("AUTH_INVITE_REDIRECT_URL")); }
+    catch { throw new HttpError(503, "AUTH_CONFIRMATION_NOT_CONFIGURED", "The QRAlalay confirmation page is not configured. No invitation was sent."); }
     const authUserMetadata = buildInvitationAuthMetadata({
       profile_id: profileId,
       full_name: fullName,

@@ -294,6 +294,69 @@ test('registerGuardian sends a scoped Auth invitation and returns the legacy-sha
   });
 });
 
+test('official account status includes server eligibility and pending-removal state', async () => {
+  const mock = fixture();
+  mock.supabase.rpc = async (name, args) => {
+    mock.calls.push({ rpc: name, args });
+    if (name === 'list_barangay_account_management_status') return { data: [
+      { profile_id: 'eligible-profile', email_confirmed: false, phone_confirmed: false, has_auth_user: false,
+        activation_verification_satisfied: false,
+        activation_preauthorized: true, can_delete: true, delete_block_reason: null, deletion_pending: false },
+      { profile_id: 'blocked-profile', email_confirmed: true, phone_confirmed: false, has_auth_user: true,
+        activation_verification_satisfied: true,
+        activation_preauthorized: false, can_delete: false,
+        delete_block_reason: 'This account has signed in; keep it and deactivate it instead', deletion_pending: false },
+      { profile_id: 'phone-profile', email_confirmed: false, phone_confirmed: true, has_auth_user: true,
+        activation_verification_satisfied: true, activation_preauthorized: false, can_delete: false,
+        delete_block_reason: 'This account has signed in; keep it and deactivate it instead', deletion_pending: false },
+    ], error: null };
+    return { data: true, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  const result = await supabaseApi.listAccountStatus();
+  assert.deepEqual(result.get('eligible-profile'), { emailConfirmed: false, phoneConfirmed: false,
+    hasAuthUser: false, activationPreauthorized: true, activationVerificationSatisfied: false,
+    canDelete: true, deleteBlockReason: null, deletionPending: false });
+  assert.equal(result.get('blocked-profile').canDelete, false);
+  assert.equal(result.get('phone-profile').activationVerificationSatisfied, true);
+  assert.equal(result.get('phone-profile').phoneConfirmed, true);
+  assert.deepEqual(mock.calls, [{ rpc: 'list_barangay_account_management_status', args: {} }]);
+});
+
+test('account removal uses the protected function and requires a confirmed server result', async () => {
+  const mock = fixture();
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    return { data: { data: { removed: true } }, error: null };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  assert.deepEqual(await supabaseApi.deleteAccount('unused-profile', 'unused synthetic invite'), { removed: true });
+  assert.deepEqual(mock.calls[0], { name: 'delete-account', options: { body: {
+    profileId: 'unused-profile', reason: 'unused synthetic invite',
+  } } });
+  await assert.rejects(() => supabaseApi.deleteAccount('unused-profile', '  '), /enter a reason/i);
+});
+
+test('the shared app context exposes account removal to the official details screen', () => {
+  const context = fs.readFileSync(path.join(__dirname, '../contexts/AppDataContext.js'), 'utf8');
+  const screen = fs.readFileSync(path.join(__dirname, '../screens/official/UserDetailsScreen.js'), 'utf8');
+  assert.match(context, /deleteUser:\s*\(id,\s*reason\)\s*=>\s*mutate\(\(\)\s*=>\s*api\.deleteAccount\(id,\s*reason\)\)/);
+  assert.match(screen, /deleteUser\(user\.id,\s*reason\)/);
+});
+
+test('duplicate account identity is returned as a consistent actionable error', async () => {
+  const mock = fixture();
+  mock.supabase.functions.invoke = async (name, options) => {
+    mock.calls.push({ name, options });
+    return { data: null, error: { message: 'Edge Function returned a non-2xx status code', context: {
+      status: 409, json: async () => ({ error: { code: '23505', message: 'The request was rejected.' } }),
+    } } };
+  };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(() => supabaseApi.createAccount({ email: 'duplicate@example.test', fullName: 'Synthetic', role: 'responder' }),
+    (error) => error.code === 'DUPLICATE_ACCOUNT_IDENTITY' && /already used/i.test(error.message));
+});
+
 test('phone-only guardian registration creates a pending phone-verification invitation', async () => {
   const mock = fixture();
   const { supabaseApi } = await loadSupabaseApi(mock);
@@ -639,6 +702,9 @@ test('guardian screens use one explicit approval action and show honest account 
   assert.ok(residentProfile.includes('Awaiting account activation'));
   assert.ok(guardianAccount.includes('Resend invitation'));
   assert.ok(guardianAccount.includes("['Guardian', 'Barangay Responder', 'Barangay Official'].includes(user.role)"));
+  assert.ok(guardianAccount.includes('activationVerificationSatisfied'));
+  assert.ok(guardianAccount.includes('Awaiting phone confirmation'));
+  assert.ok(guardianAccount.includes('Phone confirmed'));
   assert.ok(guardianAccount.includes("user.role !== 'Guardian' || (user.wardIds || []).length > 0"));
   for (const screen of [enrollmentScreen, residentProfile]) {
     assert.equal(screen.includes('Verify Relationship'), false);

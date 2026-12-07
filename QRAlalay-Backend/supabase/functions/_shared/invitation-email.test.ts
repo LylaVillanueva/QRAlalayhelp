@@ -39,15 +39,18 @@ Deno.test("invitation metadata provides Filipino role labels and rejects unknown
   assert(rejected, "unsupported roles cannot be injected into invitation metadata");
 });
 
-Deno.test("invitation template uses Auth's generated link and gives bilingual setup steps", async () => {
+Deno.test("invitation template uses the deliberate confirmation route and gives bilingual setup steps", async () => {
   const template = await Deno.readTextFile(new URL("../../templates/invite.html", import.meta.url));
+  const confirmationTemplate = await Deno.readTextFile(new URL("../../templates/confirmation.html", import.meta.url));
   const config = await Deno.readTextFile(new URL("../../config.toml", import.meta.url));
-  assert(template.includes("{{ .ConfirmationURL }}"), "the confirmation action uses Supabase Auth's generated URL");
+  assert(template.includes("/auth/confirm") && template.includes("{{ .TokenHash }}") && template.includes("type=invite"), "invite email uses the public confirmation route and hashed one-use token");
+  assert(!template.includes("{{ .ConfirmationURL }}"), "an email scanner cannot consume a direct Auth link");
+  assert(confirmationTemplate.includes("/auth/confirm") && confirmationTemplate.includes("type=signup"), "resend confirmations use the public page too");
   assert(template.includes("{{ .Data.qralalay_apk_download_url }}"), "the app download button uses centralized metadata");
   assert(template.includes("{{ .Data.qralalay_full_name }}") && template.includes("{{ .Data.qralalay_role_label }}"), "the invitation identifies the recipient and assigned role");
   assert(template.includes("one-time code") && template.includes("do not need to create a password"), "sign-in instructions match the OTP flow");
   assert(template.includes("lang=\"fil\"") && template.includes("Kumpirmahin muna ang email"), "Filipino onboarding instructions are present");
   assert(template.includes("ask your barangay office to resend"), "expired-link recovery is described without inventing an expiry period");
-  assert(config.includes('[auth.email.template.confirmation]\nsubject = "Confirm your QRAlalay invitation email"\ncontent_path = "./supabase/templates/invite.html"'), "existing-account confirmation resends use the branded invitation template");
+  assert(config.includes('[auth.email.template.confirmation]\nsubject = "Confirm your QRAlalay invitation email"\ncontent_path = "./supabase/templates/confirmation.html"'), "existing-account confirmation resends use the dedicated branded confirmation template");
   assert(config.includes('[auth.email.template.invite]\nsubject = "Your QRAlalay account invitation"\ncontent_path = "./supabase/templates/invite.html"'), "new invitations use the same branded template");
 });
