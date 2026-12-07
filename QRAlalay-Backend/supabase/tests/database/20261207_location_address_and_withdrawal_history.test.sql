@@ -63,44 +63,44 @@ select public.create_public_assistance_request_with_consent(
   repeat('f', 64), 'Active initial only', 14.6145, 120.9712, 14, 'Near sari-sari store', null, null
 );
 reset role;
+select set_config(
+  'qralalay.loc_fix_case_3',
+  (select case_id::text from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004'),
+  true
+);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000001', true);
 select is(
   (select sharing_status || '|' || location_status || '|' || latitude::text || '|' || longitude::text
-    from public.list_case_request_locations(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004')
-    ) where requester_number = 1),
+    from public.list_case_request_locations(current_setting('qralalay.loc_fix_case_3')::uuid)
+    where requester_number = 1),
   'unavailable|initial|14.6145|120.9712',
   'official retrieves active initial GPS via list_case_request_locations without live sharing, history policy, or address'
 );
 select public.assign_responder(
-  (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004'),
+  current_setting('qralalay.loc_fix_case_3')::uuid,
   'c7300000-0000-4000-8000-000000000004', 1
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000004', true);
 select is(
   (select sharing_status || '|' || location_status || '|' || latitude::text || '|' || longitude::text
-    from public.list_case_request_locations(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004')
-    ) where requester_number = 1),
+    from public.list_case_request_locations(current_setting('qralalay.loc_fix_case_3')::uuid)
+    where requester_number = 1),
   'unavailable|initial|14.6145|120.9712',
   'assigned responder retrieves active initial GPS via list_case_request_locations'
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000002', true);
 select is(
   (select sharing_status || '|' || location_status || '|' || latitude::text || '|' || longitude::text
-    from public.list_case_request_locations(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004')
-    ) where requester_number = 1),
+    from public.list_case_request_locations(current_setting('qralalay.loc_fix_case_3')::uuid)
+    where requester_number = 1),
   'unavailable|initial|14.6145|120.9712',
   'verified guardian retrieves active initial GPS via list_case_request_locations'
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000005', true);
 select throws_ok(
-  $test$select * from public.list_case_request_locations(
-    (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000004')
-  )$test$,
+  $test$select * from public.list_case_request_locations(current_setting('qralalay.loc_fix_case_3')::uuid)$test$,
   '42501', 'Not authorized for this case',
   'unassigned responder is denied access to active initial GPS'
 );
@@ -147,6 +147,11 @@ select ok(
   'late historical consent is accepted under enabled 90-day policy'
 );
 reset role;
+select set_config(
+  'qralalay.loc_fix_case_1',
+  (select case_id::text from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001'),
+  true
+);
 
 -- 4. Verify initial_estimated_address was copied onto the historical initial point.
 select is(
@@ -161,9 +166,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000001', true);
 select is(
   (select estimated_address || '|' || coalesce(location_description, '')
-    from public.get_case_live_location_with_address(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-    )),
+    from public.get_case_live_location_with_address(current_setting('qralalay.loc_fix_case_1')::uuid)),
   'Juan Luna Street, Barangay 206, Tondo, Manila|Near Barangay Hall',
   'get_case_live_location_with_address returns initial estimated address and landmark'
 );
@@ -219,19 +222,20 @@ select public.create_public_assistance_request_with_consent(
   repeat('8', 64), 'Second report', 14.6130, 120.9700, 15, 'Corner store', now() - interval '1 minute', null
 );
 
+reset role;
+
 -- Check live-sharing renewal does NOT duplicate the initial row in list_case_location_history_with_addresses,
 -- and verify assigned responder + guardian + official can all retrieve the withdrawn case's 90-day history.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000001', true);
 select is(
-  (select count(*)::integer from public.list_case_location_history_with_addresses(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-    ) where requester_number = 1 and record_type = 'initial'),
+  (select count(*)::integer from public.list_case_location_history_with_addresses(current_setting('qralalay.loc_fix_case_1')::uuid)
+    where requester_number = 1 and record_type = 'initial'),
   1,
   'renewing live sharing does not duplicate the initial point in list_case_location_history_with_addresses'
 );
 select public.assign_responder(
-  (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001'),
+  current_setting('qralalay.loc_fix_case_1')::uuid,
   'c7300000-0000-4000-8000-000000000004', 1
 );
 reset role;
@@ -250,18 +254,16 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000002', true);
 select is(
   (select string_agg(record_type || ':' || coalesce(estimated_address, ''), ' || ' order by server_received_at, sequence)
-    from public.list_case_location_history_with_addresses(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-    ) where requester_number = 1),
+    from public.list_case_location_history_with_addresses(current_setting('qralalay.loc_fix_case_1')::uuid)
+    where requester_number = 1),
   'initial:Juan Luna Street, Barangay 206, Tondo, Manila || live_update:Dagupan Street, Barangay 206, Tondo, Manila',
   'verified guardian retrieves both initial and renewed live readable addresses for withdrawn requester under 90-day policy'
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000004', true);
 select is(
   (select string_agg(record_type || ':' || coalesce(estimated_address, ''), ' || ' order by server_received_at, sequence)
-    from public.list_case_location_history_with_addresses(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-    ) where requester_number = 1),
+    from public.list_case_location_history_with_addresses(current_setting('qralalay.loc_fix_case_1')::uuid)
+    where requester_number = 1),
   'initial:Juan Luna Street, Barangay 206, Tondo, Manila || live_update:Dagupan Street, Barangay 206, Tondo, Manila',
   'assigned responder retrieves both initial and renewed live readable addresses for withdrawn requester under 90-day policy'
 );
@@ -278,17 +280,14 @@ select is(
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000002', true);
 select is(
-  (select history_status from public.list_case_location_history_status(
-      (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-    ) where requester_number = 1),
+  (select history_status from public.list_case_location_history_status(current_setting('qralalay.loc_fix_case_1')::uuid)
+    where requester_number = 1),
   'history_available',
   'withdrawn requester reports history_available status'
 );
 select set_config('request.jwt.claim.sub', 'c7100000-0000-4000-8000-000000000003', true);
 select throws_ok(
-  $test$select * from public.list_case_location_history_with_addresses(
-    (select case_id from qralalay.case_request_credentials where idempotency_key = 'c7600000-0000-4000-8000-000000000001')
-  )$test$,
+  $test$select * from public.list_case_location_history_with_addresses(current_setting('qralalay.loc_fix_case_1')::uuid)$test$,
   '42501', 'Not authorized for this case',
   'foreign barangay official is denied access to withdrawn case location history'
 );

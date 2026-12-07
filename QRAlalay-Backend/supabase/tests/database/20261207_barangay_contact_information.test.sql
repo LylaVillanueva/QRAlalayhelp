@@ -1,6 +1,10 @@
 begin;
 select plan(30);
 
+update qralalay.barangays
+set name='[TEST displaced study-area fixture] '||id::text
+where name='Barangay 206' and is_active;
+
 insert into auth.users(id,email,email_confirmed_at) values
  ('f6100000-0000-4000-8000-000000000001','method-official@example.test',now()),
  ('f6100000-0000-4000-8000-000000000002','method-guardian@example.test',now()),
@@ -37,16 +41,22 @@ select set_config('qralalay.method_phone_id',public.save_barangay_contact_method
 select set_config('qralalay.method_email_id',public.save_barangay_contact_method(null,'Barangay 206','email','Office@Example.test',null,false)::text,true);
 select set_config('qralalay.method_facebook_id',public.save_barangay_contact_method(null,'Barangay 206','facebook','https://www.facebook.com/example.page',null,false)::text,true);
 select set_config('qralalay.method_messenger_id',public.save_barangay_contact_method(null,'Barangay 206','messenger','https://m.me/examplepage',null,false)::text,true);
+reset role;
 select is((select contact_value from qralalay.barangay_contacts where id=current_setting('qralalay.method_phone_id')::uuid),'+639284166000',
  'Philippine mobile input is stored in canonical international form');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f6100000-0000-4000-8000-000000000001',true);
 select is((select count(*)::integer from public.list_my_barangay_contact_methods()),4,
  'official can manage phone, email, Facebook, and Messenger entries');
 select is((select count(*)::integer from public.list_my_barangay_contacts()),1,
  'legacy phone-only RPC continues to return only phone records');
+reset role;
 select is((select count(*)::integer from qralalay.barangay_contacts where barangay_id='f6200000-0000-4000-8000-000000000001'
  and not is_active and verified_by is null and verified_at is null),4,
  'new contact methods remain unverified and private until explicit official confirmation');
-select throws_ok($test$select public.save_barangay_contact_method(null,'Bad local emergency','911','911',null,false)$test$,
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f6100000-0000-4000-8000-000000000001',true);
+select throws_ok($test$select public.save_barangay_contact_method(null,'Bad local emergency','phone','911',null,false)$test$,
  '22023','Enter a valid phone number; 911 cannot be a barangay contact','local contacts cannot replace or impersonate 911');
 select throws_ok($test$select public.save_barangay_contact_method(null,'Unsafe Facebook','facebook','javascript:alert(1)',null,false)$test$,
  '22023','Enter a secure Facebook page URL','social URLs reject unsafe schemes');
