@@ -1,6 +1,6 @@
 # Data Dictionary
 
-The following is a schema index for source commit `b404575` (41 local SQL migrations). Project B's read-only ledger currently has 40 applied migrations; the pending `20261207170000_invitation_context_and_role_resend.sql` adds invitation authorization/resend RPCs and grants but does not change the entities listed here. Identifiers are in `qralalay` unless noted. It lists current column names; consult the referenced migration for exact data type, nullability, default, index, constraint, and evolution history. The database—not this summary—is authoritative.
+The following is a schema index for the 41-migration release-candidate source. Project B's verified ledger has all 41 migrations applied through `20261207170000_invitation_context_and_role_resend.sql`; that migration adds invitation authorization/resend RPCs without changing the entities listed here. Identifiers are in `qralalay` unless noted. It lists current column names; consult the referenced migration for exact data type, nullability, default, index, constraint, and evolution history. The database—not this summary—is authoritative.
 
 ## Core organizational, identity, and case tables
 

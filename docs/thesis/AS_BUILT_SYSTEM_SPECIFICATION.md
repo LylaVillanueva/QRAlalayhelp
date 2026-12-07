@@ -24,11 +24,11 @@ QRAlalay is a community assistance and resident reunification capstone system pr
 
 Public self-registration remains disabled. Authorized officials provision account profiles through scoped server operations. New accounts receive a Supabase Auth invitation; email confirmation does not by itself activate a profile. The application additionally checks that the linked profile is active and role-eligible before granting resident, guardian, responder, or official access.
 
-The source commit includes a correction that resends an existing unconfirmed Auth account through the confirmation-resend route instead of creating a duplicate Auth user. Invitation context is limited to an authorized official in the same barangay, and resend attempts are audited and rate-limited. Supabase Auth accepting a request is not treated as proof that SMTP delivered the message. The implementation passed isolated CI tests but its migration and function changes remain undeployed to Project B; no real email test was sent.
+The invitation correction resends an existing unconfirmed Auth account through the confirmation-resend route instead of creating a duplicate Auth user. Invitation context is limited to an authorized official in the same barangay, and resend attempts are audited and rate-limited. The migration is deployed to Project B. `invite-account` version 5 and `resend-guardian-invitation` version 3 are active with JWT verification enabled. No invitation was sent during this preparation; actual SMTP delivery remains untested because no test inbox was authorized.
 
 ## Production versus source
 
-The Project B migration ledger was read directly on 2026-12-07: **40 applied migrations**, latest `20261207150000_barangay_contact_normalization_and_facebook_seed`. The only migration file pending from this source snapshot is `20261207170000_invitation_context_and_role_resend.sql`. No production migration or function was changed during this work. The current Supabase CLI lacked a Management API access token, so the live function list and updated invitation function versions could not be verified or deployed. The previous CLI dry run for Project B showed only the invitation migration; a fresh dry run was not possible in this session.
+The Project B migration ledger was read after deployment on 2026-12-07: **41 applied migrations**, latest `20261207170000_invitation_context_and_role_resend.sql`. The remote ledger matches the local migration history; no migration remains pending. Before deployment, the dry run showed only this approved migration. The two updated invitation functions were separately listed and verified active with JWT verification enabled.
 
 The last separately verified production website deployment was Vercel `dpl_AFLjzPB2XTFPYNpRdxrtGjf7QCir`, READY with `www.qralalay.app` returning HTTP 200 on 2026-12-06. No site deployment or fresh HTTP verification occurred for this evidence snapshot. Vercel's previously inspected metadata did not expose a Git SHA.
 
@@ -42,7 +42,9 @@ No cleanup, account deletion, photo deletion, QR mutation, or other production d
 
 ## Backup and recovery evidence
 
-A fresh protected Project B custom-format database dump and a separate protected copy of private Storage object bytes were created outside the repository. The database archive checksum and 964-entry archive index validated. An isolated restore attempt did **not** pass: the local PostgreSQL environment lacks Supabase's `pg_cron` extension. No successful recovery test is claimed, and destructive cleanup remains blocked until an isolated environment with the required Supabase extensions can complete a restore rehearsal.
+A fresh protected Project B custom-format database dump and a separate protected copy of private Storage object bytes were created outside the repository before deployment. The checksum and 964-entry archive index validated. The pre-deployment backup restored successfully into an isolated native Supabase-compatible PostgreSQL 17 stack with `pg_cron` and required extensions. The scheduler setting `cron.launch_active_jobs=off` was verified before and after restore; the stack excluded Edge Functions and mail services, and the restored active scheduled job had no notification, email, push, or HTTP-send command. Restored schema, constraints, functions, RLS policies, Auth foreign-key references, and migration ledger were checked. All three separately backed-up Storage objects were restored and read back through the loopback Storage API with matching SHA-256 hashes.
+
+The restore used `pg_restore --no-owner` because the native Supabase event-trigger guard rejected ownership replay. The archive TOC had no explicit ACL entries, so Storage API grants were added only to the isolated restore to exercise object recovery; RLS policies were not changed. This verifies database and Storage data recovery, but it does not prove exact production object ownership or ACL recovery. No production cleanup has occurred; the exact deletion manifest still requires owner approval.
 
 ## Location retention state
 
@@ -52,14 +54,14 @@ Production historical retention remains `pending_review`; the retention period a
 
 | Claim | Evidence state |
 |---|---|
-| 40 Project B migrations are applied through `20261207150000` | Deployed and read-only ledger verified on 2026-12-07 |
-| Invitation migration and function updates | Implemented in source commit `b404575`; CI verified; production not deployed |
-| Isolated GitHub Actions run | Run #140 on release-candidate commit `559aca7`: 41 migrations, 774 database assertions, 43 Edge Function tests, and one browser integration; all passed |
+| 41 Project B migrations are applied through `20261207170000` | Deployed and read-only ledger verified on 2026-12-07; no pending local migration |
+| Invitation migration and functions | Deployed; `invite-account` v5 and `resend-guardian-invitation` v3 active with `verify_jwt=true` |
+| Isolated GitHub Actions run | Run #142 on release-candidate commit `be3b49f`: 41 migrations, 774 database assertions, 43 Edge Function tests, and one browser integration; all passed |
 | Local Mobile, Website, and Edge suites | Mobile 234/234, Website 59/59, Edge 43/43; website production build passed |
 | Production account preservation | Designated official profile/Auth confirmation/photo metadata and active contact row count checked read-only; no mutation |
 | Production invitation delivery | Not tested; no authorized test inbox provided and no email sent |
 | Production website | Last separate verification on 2026-12-06; not redeployed or rechecked here |
-| Protected backup archive | Checksum and archive table-of-contents validated; restore rehearsal failed due to unavailable `pg_cron` |
+| Protected database and Storage recovery | Isolated restore and three-object Storage round trip passed; exact production ownership/ACL replay remains unverified because the archive has no explicit ACL TOC entries |
 | Physical-device acceptance | Not run; see the unexecuted checklist |
 | Historical location retention | Disabled/pending approval; no production activation |
 

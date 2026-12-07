@@ -1,6 +1,6 @@
 # Database ERD
 
-The diagram summarizes the source schema at commit `b404575` (41 migration files); Project B has 40 applied migrations, with the invitation-context migration pending. Solid relationships represent declared foreign keys where present; request/location rows also use session, case, or idempotency keys for joins. Composite foreign keys include `barangay_id` to prevent cross-barangay associations. The retention-policy row governs policy-versioned evidence by application logic, not by a declared foreign key. `public_request_buckets` is independent rate-limit metadata and is not related to a case. The pending migration changes invitation RPCs/grants, not entity relationships shown here.
+The diagram summarizes the 41-migration release-candidate schema; all 41 migrations, including invitation context/resend migration `20261207170000`, are applied to Project B. Solid relationships represent declared foreign keys where present; request/location rows also use session, case, or idempotency keys for joins. Composite foreign keys include `barangay_id` to prevent cross-barangay associations. The retention-policy row governs policy-versioned evidence by application logic, not by a declared foreign key. `public_request_buckets` is independent rate-limit metadata and is not related to a case.
 
 ```mermaid
 erDiagram

@@ -30,7 +30,7 @@ flowchart LR
 - PostgreSQL schema `qralalay` stores application data. The public Data API exposes deliberately scoped functions; server functions use explicit grants, RLS, role/case checks, and same-barangay scope.
 - Public Edge Functions with `verify_jwt=false` rely on short-lived opaque capabilities, request validation, origin rules where applicable, quotas/rate limits, and service-only database RPCs. JWT-protected functions handle authenticated QR, account, and guardian operations.
 - Account invitations use authenticated official-only Edge Function requests. A new account uses Supabase Auth invitation; an existing unconfirmed account is resent through Auth's signup-confirmation resend endpoint, preserving the existing Auth user. Email confirmation and profile activation eligibility remain separate requirements. Auth responses are not treated as proof of delivery.
-- The updated invitation context/resend implementation is in source commit `b404575`; migration `20261207170000_invitation_context_and_role_resend.sql` and the compatible Edge Function versions are not yet deployed. CI verifies the source with synthetic/mocked Auth responses. No real invitation or email delivery was tested.
+- The invitation context/resend implementation is in source commit `b404575`; migration `20261207170000_invitation_context_and_role_resend.sql` is applied. Project B `invite-account` v5 and `resend-guardian-invitation` v3 are active with JWT verification enabled. CI uses synthetic/mocked Auth responses. No real invitation or email delivery was tested.
 - Location map tiles receive only map viewport and coordinate geometry needed to render points. Resident names, request tokens, and capability credentials are not map-provider inputs.
 - Supabase Storage keeps resident photos private; access is mediated through authorized application flows and signed access as implemented.
 - The notification worker processes outbox records; notification failure does not change case state.
@@ -39,9 +39,9 @@ flowchart LR
 
 ## Source versus deployed version
 
-Current implementation under test: `backend/invitation-email-resend-20261207`, commit `b404575cb2cc33f9fac58907f8ff962076b8b70c`. The draft PR remains unmerged. Production website and mobile deployment remain separate from this source branch.
+Current application integration: release-candidate commit `559aca7`; CI evidence commit: `be3b49f`. The invitation implementation originated at `backend/invitation-email-resend-20261207`, commit `b404575cb2cc33f9fac58907f8ff962076b8b70c`. The draft PR remains open and unmerged. Production website and mobile deployment remain separate from this source branch.
 
-Project B has 40 applied migrations through `20261207150000_barangay_contact_normalization_and_facebook_seed`. The invitation migration `20261207170000_invitation_context_and_role_resend.sql` is the only pending source migration. The live ledger was queried read-only on 2026-12-07. Invitation function versions could not be rechecked because the current Supabase CLI session has no Management API access token; no migration or function deployment occurred. The last recorded website verification and other function versions are distinguished in the [As-Built System Specification](AS_BUILT_SYSTEM_SPECIFICATION.md).
+Project B has 41 applied migrations through `20261207170000_invitation_context_and_role_resend.sql`; the live ledger matches the local migration history. The invitation function versions were verified after deployment. GitHub Actions run #142 passed all 41 isolated migrations, 774 database assertions, 43 Edge Function tests, and one browser integration. The last recorded website verification and other function versions are distinguished in the [As-Built System Specification](AS_BUILT_SYSTEM_SPECIFICATION.md).
 
 ## External service boundaries
 

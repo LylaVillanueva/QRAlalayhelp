@@ -1,19 +1,18 @@
 # Known Limitations and Open Acceptance Items
 
-## Current deployment and cleanup blockers
+## Current deployment and cleanup state
 
-1. **Invitation deployment:** The tested migration `20261207170000_invitation_context_and_role_resend.sql` and compatible `invite-account` / `resend-guardian-invitation` functions remain source-only. The local Supabase CLI session has no Management API access token. Authenticate the CLI interactively, then recheck the live ledger, dry run, and function versions before deployment.
-2. **Invitation delivery:** No authorized test inbox was provided, so no email was sent and actual SMTP delivery, confirmation, and OTP completion were not verified. `auth.users.invited_at` records an invitation attempt, not successful delivery. The two existing unconfirmed guardian accounts are linked to unclassified resident records; they were not resent or changed.
-3. **Protected recovery:** The 2026-12-07 database archive checksum/TOC and separate private Storage object copy were validated. The isolated restore attempt failed because the local PostgreSQL server does not have Supabase's `pg_cron` extension. Obtain a Docker-free isolated PostgreSQL environment with the required Supabase extensions and pass a recovery rehearsal before destructive cleanup.
-4. **Cleanup authorization and classification:** The live read-only inventory is now 7 residents and 46 cases, not the prior snapshot. Two explicitly test-labelled residents have 9 closed/cancelled cases; their two QR cards are already revoked. Five other residents with 37 cases remain unclassified, including one in-progress case. No records were deleted. The owner must confirm the exact proposed deletion manifest and classify the unlabelled records before cleanup.
-5. **Remaining Auth-backed test-role accounts:** An active test official, responder, and guardian remain in the database. The guardian/responder roles have links or assignments associated with unclassified records. Their deactivation/deletion must be explicitly included in the cleanup decision after operational dependencies are resolved. The designated official profile and confirmed Auth account remain active.
+1. **Invitation delivery:** The invitation migration is deployed; `invite-account` v5 and `resend-guardian-invitation` v3 are active with JWT verification enabled. No authorized test inbox was provided, so no email was sent and actual SMTP delivery, confirmation, and OTP completion were not verified. `auth.users.invited_at` records an invitation attempt, not successful delivery. Existing unconfirmed accounts linked to unclassified records were not resent or changed.
+2. **Protected recovery ownership/ACL fidelity:** The protected 2026-12-07 database and separate private Storage copies restored and passed isolated data/schema checks. The restore required `--no-owner`; the archive has no explicit ACL entries, and standard Storage role grants were reconstructed only in the isolated environment. Exact managed-Project-B ownership and ACL recovery is not yet proven. No production data was changed by the rehearsal.
+3. **Cleanup authorization and classification:** The latest read-only inventory is 7 residents and 46 cases. Two resident records are labelled test-only and have 9 closed/cancelled cases; their QR cards were already revoked. Five residents with 37 related cases remain unclassified, including one in-progress case. No records were deleted. The owner must approve the exact deletion manifest and classify all uncertain records before cleanup.
+4. **Remaining Auth-backed test-role accounts:** Active test-role accounts remain. Some have links or assignments associated with unclassified records. Their deactivation/deletion must be explicitly included in the cleanup decision after operational dependencies are resolved. The designated official profile and confirmed Auth account remain active.
 
 ## Release acceptance still open
 
 - Physical Android acceptance across authentication, registration, QR issue/print/scan/revocation, public assistance, multiple requesters, location, assignments, guardian observations, reports, closure, history, notifications, exports, localization, network failure, and authorization.
 - Actual FCM push delivery and authentication email/OTP delivery.
 - Final APK build/signing and distribution acceptance; no APK build was performed for this snapshot.
-- Successful protected database and Storage recovery test.
+- Exact production backup owner/ACL recovery procedure.
 - Final public-site deployment verification; the last separately recorded Vercel deployment was on 2026-12-06 and was not rechecked here.
 - Historical precise-location retention remains disabled until the genuine adviser/controller approval record is complete.
 - External Photon reverse geocoding remains disabled for real participants pending privacy and service-capacity approval.
@@ -32,5 +31,5 @@
 - Public self-registration remains disabled.
 - In-App Messaging is outside this release.
 - Project A was not accessed or modified.
-- No account, profile, resident, case, QR card, contact, Storage object, SMTP setting, secret, migration, production function, or website was modified in this preparation snapshot.
+- No account, profile, resident, case, QR card, contact, production Storage object, SMTP setting, secret, or website was modified in this preparation snapshot. The approved invitation migration and two invitation functions were deployed; no invitation was sent.
 - Draft PR remains unmerged.
