@@ -1232,14 +1232,10 @@ export const supabaseApi = {
 
   async updateAccount(profileId, input) {
     const requestedEmail = input.email?.trim().toLowerCase();
-    if (requestedEmail && requestedEmail !== profileCache?.email?.toLowerCase()) {
-      if (profileId !== profileCache?.id) {
-        const error = new Error('A linked user must change their sign-in email through their own verified account.');
-        error.code = 'EMAIL_CHANGE_REQUIRES_VERIFICATION';
-        throw error;
-      }
-      const { error } = await supabase.auth.updateUser({ email: requestedEmail });
-      fail(error);
+    if (requestedEmail) {
+      const error = new Error('Sign-in email changes are not available in account details. Ask an authorized official to review the invitation.');
+      error.code = 'EMAIL_CHANGE_REQUIRES_VERIFICATION';
+      throw error;
     }
     try {
       await rpc('update_profile_details_with_work_info', {

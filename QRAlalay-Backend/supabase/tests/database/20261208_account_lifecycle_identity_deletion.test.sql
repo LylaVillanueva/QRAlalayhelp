@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(50);
 
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('d1200000-0000-4000-8000-000000000001','account-test-official@example.test',now(),'{}');
@@ -21,6 +21,10 @@ select ok(has_function_privilege('authenticated','public.list_barangay_account_m
   'authenticated officials can read scoped account management status');
 select ok(not has_function_privilege('anon','public.list_barangay_account_management_status()','EXECUTE'),
   'anonymous users cannot read account management status');
+select ok(has_function_privilege('authenticated','public.activate_current_pre_authorized_profile()','EXECUTE')
+  and not has_function_privilege('anon','public.activate_current_pre_authorized_profile()','EXECUTE')
+  and not has_function_privilege('authenticated','public.try_activate_pre_authorized_profile(uuid)','EXECUTE'),
+  'only authenticated users can request activation of their own eligible account');
 select ok(has_function_privilege('authenticated','public.prepare_profile_account_deletion(uuid,text)','EXECUTE'),
   'an authenticated official may request a controlled eligible account removal');
 select ok(not has_function_privilege('anon','public.prepare_profile_account_deletion(uuid,text)','EXECUTE'),
@@ -103,6 +107,11 @@ select is((select is_active from qralalay.profiles where id=current_setting('qra
 select is((select status from qralalay.guardian_links where guardian_id=current_setting('qralalay.account_test_guardian_id')::uuid),
   'pending','email linking does not approve a guardian relationship');
 update auth.users set email_confirmed_at=now() where id='d1200000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000002',true);
+select is(public.activate_current_pre_authorized_profile(),true,
+  'confirmation page activates an eligible account only after Auth confirms its email');
+reset role;
 select ok((select is_active and auto_activated_at is not null from qralalay.profiles
   where id=current_setting('qralalay.account_test_guardian_id')::uuid),
   'email verification automatically activates a newly pre-authorized account');
@@ -129,6 +138,11 @@ select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000001'
 select public.set_profile_active(current_setting('qralalay.account_test_suspended_id')::uuid,false,'explicit suspension');
 reset role;
 update auth.users set email_confirmed_at=now() where id='d1200000-0000-4000-8000-000000000003';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000003',true);
+select is(public.activate_current_pre_authorized_profile(),false,
+  'confirmation flow refuses to reactivate an account explicitly suspended by an official');
+reset role;
 select ok((select not is_active and activation_blocked from qralalay.profiles
   where id=current_setting('qralalay.account_test_suspended_id')::uuid),
   'email verification cannot automatically reactivate a suspended account');
@@ -145,6 +159,11 @@ set local role service_role;
 select public.link_invited_auth_user('d3200000-0000-4000-8000-000000000004','d1200000-0000-4000-8000-000000000004','legacy.pending@example.test');
 reset role;
 update auth.users set email_confirmed_at=now() where id='d1200000-0000-4000-8000-000000000004';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000004',true);
+select is(public.activate_current_pre_authorized_profile(),false,
+  'email confirmation does not automatically activate a historical non-pre-authorized account');
+reset role;
 select ok((select not is_active and activation_authorized_at is null from qralalay.profiles
   where id='d3200000-0000-4000-8000-000000000004'),
   'historical pending accounts stay manual-activation only');
@@ -174,21 +193,27 @@ select ok((select deletion_requested_at is not null from qralalay.profiles
   where id=current_setting('qralalay.account_test_deleting_resend_id')::uuid),
   'the existing invitation profile remains safely marked for removal');
 
--- Auth identity changes are checked against all reserved QRAlalay identities.
+-- Account creation and edits reject normalized email and phone duplicates
+-- before requesting Auth invitations or mutating profiles.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d1200000-0000-4000-8000-000000000001',true);
+select throws_ok($test$select public.create_profile_invitation(' GUARDIAN.ACCOUNT@EXAMPLE.TEST ','Duplicate email','+639199999999','responder','{}'::uuid[],null)$test$,
+  '23505','This email already belongs to an active or linked profile','account invitation rejects an existing normalized email');
+select throws_ok($test$select public.create_guardian_invitation_with_approved_links(
+  'guardian.account@example.test','Duplicate guardian','+639199999999',array['d4200000-0000-4000-8000-000000000001'::uuid],'Parent',null,null)$test$,
+  '23505','This email already belongs to an active or linked profile','guardian enrollment rejects an existing normalized email');
+select throws_ok($test$select public.create_profile_phone_invitation_with_work_info('0918 765 4321','Duplicate phone','responder','{}'::uuid[],null,null,null)$test$,
+  '23505','This mobile number is already used by another QRAlalay account','account invitation rejects an Auth-owned phone number');
+select throws_ok($test$select public.update_profile_details_with_work_info(
+  current_setting('qralalay.account_test_suspended_id')::uuid,'Synthetic Suspended Responder','+63 917-123-4567',null,null)$test$,
+  '23505','This mobile number is already used by another QRAlalay account','official account edits reject a duplicate normalized mobile number');
+reset role;
+
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('d1200000-0000-4000-8000-000000000005','identity-change@example.test',now(),'{}');
-select throws_ok($test$insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
-  values('d1200000-0000-4000-8000-000000000006','guardian.account@example.test',null,'{}')$test$,
-  '23505','This email address is already used by another QRAlalay account','Auth insertion cannot duplicate a reserved invite email');
-select throws_ok($test$update auth.users set email='Guardian.Account@Example.Test'
-  where id='d1200000-0000-4000-8000-000000000005'$test$,
-  '23505','This email address is already used by another QRAlalay account','verified Auth email changes cannot claim another profile email');
 select throws_ok($test$update qralalay.profile_invitation_emails set email=' GUARDIAN.Account@Example.Test '
   where profile_id=current_setting('qralalay.account_test_suspended_id')::uuid$test$,
   '23505','This email address is already used by another QRAlalay account','official email edits cannot duplicate a normalized account email');
-select throws_ok($test$insert into auth.users(id,email,phone,email_confirmed_at,raw_user_meta_data)
-  values('d1200000-0000-4000-8000-000000000007','phone-duplicate@example.test','+63 917 123 4567',null,'{}')$test$,
-  '23505','This mobile number is already used by another QRAlalay account','Auth phone creation cannot duplicate a profile mobile');
 
 -- The deletion UI exposes only unused, inactive accounts without dependencies.
 set local role authenticated;

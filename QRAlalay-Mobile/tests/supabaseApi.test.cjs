@@ -323,6 +323,22 @@ test('official account status includes server eligibility and pending-removal st
   assert.deepEqual(mock.calls, [{ rpc: 'list_barangay_account_management_status', args: {} }]);
 });
 
+test('account details cannot bypass the verified email flow, and mobile edits use the protected profile RPC', async () => {
+  const mock = fixture();
+  let authEmailUpdateCalled = false;
+  mock.supabase.auth.updateUser = async () => { authEmailUpdateCalled = true; return { error: null }; };
+  const { supabaseApi } = await loadSupabaseApi(mock);
+  await assert.rejects(() => supabaseApi.updateAccount('profile-123', {
+    fullName: 'Synthetic Official', email: 'another@example.test', phone: '+639171234567',
+  }), (error) => error.code === 'EMAIL_CHANGE_REQUIRES_VERIFICATION');
+  assert.equal(authEmailUpdateCalled, false);
+  assert.equal(mock.calls.some((call) => call.rpc === 'update_profile_details_with_work_info'), false);
+
+  await supabaseApi.updateAccount('profile-123', { fullName: 'Synthetic Official', phone: '+639171234567' });
+  assert.equal(mock.calls.some((call) => call.rpc === 'update_profile_details_with_work_info'
+    && call.args.p_phone === '+639171234567'), true);
+});
+
 test('account removal uses the protected function and requires a confirmed server result', async () => {
   const mock = fixture();
   mock.supabase.functions.invoke = async (name, options) => {

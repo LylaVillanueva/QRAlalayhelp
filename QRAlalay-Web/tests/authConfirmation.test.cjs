@@ -19,15 +19,36 @@ test('email confirmation is consumed only by an explicit POST and does not persi
     tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
     fetchImpl: async (url, init) => {
       calls.push({ url, init });
-      return new Response(JSON.stringify({ user: { email_confirmed_at: '2026-12-08T00:00:00Z' }, access_token: 'ephemeral-test-token' }), { status: 200 });
+      if (calls.length === 1) return new Response(JSON.stringify({ user: { email_confirmed_at: '2026-12-08T00:00:00Z' }, access_token: 'ephemeral-test-token' }), { status: 200 });
+      return new Response('true', { status: 200 });
     },
   });
-  assert.deepEqual(result, { ok: true });
-  assert.equal(calls.length, 1);
+  assert.deepEqual(result, { ok: true, activation: 'activated' });
+  assert.equal(calls.length, 2);
   assert.equal(calls[0].url, 'https://jmzpqfgbjigbxkuofaae.supabase.co/auth/v1/verify');
   assert.equal(calls[0].init.method, 'POST');
   assert.deepEqual(JSON.parse(calls[0].init.body), { token_hash: '0123456789abcdef0123456789abcdef', type: 'invite' });
   assert.equal(calls[0].init.credentials, undefined);
+  assert.equal(calls[1].url, 'https://jmzpqfgbjigbxkuofaae.supabase.co/rest/v1/rpc/activate_current_pre_authorized_profile');
+  assert.equal(calls[1].init.headers.authorization, 'Bearer ephemeral-test-token');
+  assert.equal(JSON.stringify(result).includes('ephemeral-test-token'), false);
+});
+
+test('confirmed historical or suspended invitations are not reported as automatically activated', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  const calls = [];
+  const result = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key',
+    tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return calls.length === 1
+        ? new Response(JSON.stringify({ user: { email_confirmed_at: '2026-12-08T00:00:00Z' }, access_token: 'ephemeral' }), { status: 200 })
+        : new Response('false', { status: 200 });
+    },
+  });
+  assert.deepEqual(result, { ok: true, activation: 'not_eligible' });
+  assert.equal(calls.length, 2);
 });
 
 test('confirmation failures stay generic and unsupported types are not sent', async () => {

@@ -32,5 +32,28 @@ export async function verifyAuthConfirmation({ supabaseUrl, anonKey, tokenHash, 
   const payload = await response.json().catch(() => null);
   const user = payload?.user;
   const confirmed = user?.email_confirmed_at || user?.confirmed_at || user?.email_confirmed === true;
-  return confirmed ? { ok: true } : { ok: false, reason: 'invalid' };
+  if (!confirmed) return { ok: false, reason: 'invalid' };
+
+  // The managed auth.users table cannot host project-owned confirmation
+  // triggers. Use the short-lived session returned by Auth to call the
+  // self-scoped RPC; neither token is persisted or returned from this module.
+  const accessToken = payload?.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) return { ok: true, activation: 'check_failed' };
+  try {
+    const activationResponse = await fetchImpl(`${base}/rest/v1/rpc/activate_current_pre_authorized_profile`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: '{}',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!activationResponse.ok) return { ok: true, activation: 'check_failed' };
+    const activated = await activationResponse.json().catch(() => null);
+    return { ok: true, activation: activated === true ? 'activated' : activated === false ? 'not_eligible' : 'check_failed' };
+  } catch {
+    return { ok: true, activation: 'check_failed' };
+  }
 }

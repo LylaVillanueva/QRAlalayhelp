@@ -12,6 +12,7 @@ export default function AuthConfirmPage() {
   const [credential] = useState(() => parseAuthConfirmationSearch(window.location.search));
   const [tokenHash, setTokenHash] = useState(credential.tokenHash);
   const [status, setStatus] = useState(credential.valid ? 'ready' : 'invalid');
+  const [activation, setActivation] = useState(null);
 
   useEffect(() => {
     // Remove the one-use token from browser history before rendering any
@@ -29,6 +30,7 @@ export default function AuthConfirmPage() {
       type: credential.type,
     });
     setTokenHash(null);
+    setActivation(result.activation || null);
     setStatus(result.ok ? 'confirmed' : result.reason === 'network' ? 'network' : 'invalid');
   }
 
@@ -47,7 +49,9 @@ export default function AuthConfirmPage() {
         {status === 'working' && <p role="status" aria-live="polite">{t('authConfirmWorking')}</p>}
         {status === 'confirmed' && <Notice tone="success" role="status">
           <p className="notice__title">{t('authConfirmSuccessTitle')}</p>
-          <p>{t('authConfirmSuccessBody')}</p>
+          <p>{activation === 'activated' ? t('authConfirmActivatedBody')
+            : activation === 'not_eligible' ? t('authConfirmManualActivationBody')
+              : t('authConfirmActivationCheckBody')}</p>
         </Notice>}
         {status === 'network' && <Notice tone="danger" role="alert">
           <p>{t('authConfirmNetwork')}</p>

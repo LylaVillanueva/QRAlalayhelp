@@ -83,13 +83,6 @@ create unique index profiles_phone_normalized_unique
   where phone is not null and btrim(phone)<>'';
 create unique index profile_invitation_phone_normalized_unique
   on qralalay.profile_invitation_phones(public.normalize_qralalay_phone(phone));
-create unique index auth_users_email_normalized_unique
-  on auth.users(public.normalize_qralalay_email(email))
-  where email is not null and btrim(email)<>'';
-create unique index auth_users_phone_normalized_unique
-  on auth.users(public.normalize_qralalay_phone(phone))
-  where phone is not null and btrim(phone)<>'';
-
 do $migration_check$
 begin
   if exists(select 1 from qralalay.profiles p where nullif(btrim(p.phone),'') is not null
@@ -202,123 +195,6 @@ begin
 end;
 $function$;
 
-create or replace function qralalay.enforce_auth_identity_update()
-returns trigger language plpgsql security definer set search_path = ''
-as $function$
-declare v_email text; v_phone text;
-begin
-  if exists(select 1 from qralalay.profiles p where p.auth_user_id=new.id and p.deletion_requested_at is not null)
-    and (new.email is distinct from old.email or new.phone is distinct from old.phone) then
-    raise exception using errcode='23514',message='Account removal is in progress';
-  end if;
-  if new.email is distinct from old.email and new.email is not null then
-    v_email:=public.normalize_qralalay_email(new.email);
-    if v_email is null or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
-      raise exception using errcode='22023',message='Enter a valid email address';
-    end if;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qralalay:email:'||v_email,0));
-    if exists(select 1 from qralalay.profile_invitation_emails i
-        join qralalay.profiles p on p.id=i.profile_id
-        where public.normalize_qralalay_email(i.email)=v_email and p.auth_user_id is distinct from new.id) then
-      raise exception using errcode='23505',message='This email address is already used by another QRAlalay account';
-    end if;
-    new.email:=v_email;
-  end if;
-  if new.phone is distinct from old.phone and new.phone is not null then
-    v_phone:=public.normalize_qralalay_phone(new.phone);
-    if v_phone is null then
-      raise exception using errcode='22023',message='Enter a valid mobile number in international or Philippine format';
-    end if;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qralalay:phone:'||v_phone,0));
-    if exists(select 1 from qralalay.profiles p where p.auth_user_id is distinct from new.id
-        and public.normalize_qralalay_phone(p.phone)=v_phone)
-      or exists(select 1 from qralalay.profile_invitation_phones i
-        where public.normalize_qralalay_phone(i.phone)=v_phone
-          and not exists(select 1 from qralalay.profiles p where p.id=i.profile_id and p.auth_user_id=new.id)) then
-      raise exception using errcode='23505',message='This mobile number is already used by another QRAlalay account';
-    end if;
-    new.phone:=v_phone;
-  end if;
-  return new;
-end;
-$function$;
-
-create or replace function qralalay.enforce_auth_identity_insert()
-returns trigger language plpgsql security definer set search_path = ''
-as $function$
-declare v_profile_id uuid; v_email text; v_phone text;
-begin
-  begin v_profile_id:=nullif(new.raw_user_meta_data->>'qralalay_profile_id','')::uuid;
-  exception when invalid_text_representation then v_profile_id:=null;
-  end;
-  v_email:=public.normalize_qralalay_email(new.email);
-  v_phone:=public.normalize_qralalay_phone(new.phone);
-  if v_email is not null then
-    if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
-      raise exception using errcode='22023',message='Enter a valid email address';
-    end if;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qralalay:email:'||v_email,0));
-    if exists(select 1 from qralalay.profile_invitation_emails i
-        where public.normalize_qralalay_email(i.email)=v_email
-          and not exists(select 1 from qralalay.profiles p where p.id=i.profile_id
-            and p.id=v_profile_id and p.auth_user_id is null and p.deletion_requested_at is null)) then
-      raise exception using errcode='23505',message='This email address is already used by another QRAlalay account';
-    end if;
-    if exists(select 1 from qralalay.profile_invitation_emails i
-        join qralalay.profiles p on p.id=i.profile_id
-        where public.normalize_qralalay_email(i.email)=v_email and p.id=v_profile_id
-          and (p.auth_user_id is not null or p.deletion_requested_at is not null)) then
-      raise exception using errcode='23505',message='This email address is already used by another QRAlalay account';
-    end if;
-  elsif new.email is not null then
-    raise exception using errcode='22023',message='Enter a valid email address';
-  end if;
-  if v_phone is not null then
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qralalay:phone:'||v_phone,0));
-    -- Phone-only Auth sign-up has no profile metadata. Permit the single
-    -- eligible, unclaimed invitation matching that verified phone; all other
-    -- cross-account matches remain rejected.
-    if exists(select 1 from qralalay.profiles p
-        where public.normalize_qralalay_phone(p.phone)=v_phone
-          and not exists(select 1 from qralalay.profile_invitation_phones i
-            join qralalay.profiles invited on invited.id=i.profile_id
-            where public.normalize_qralalay_phone(i.phone)=v_phone
-              and invited.id=p.id and invited.auth_user_id is null
-              and invited.deletion_requested_at is null
-              and (v_profile_id is null or invited.id=v_profile_id)))
-      or exists(select 1 from qralalay.profile_invitation_phones i
-        where public.normalize_qralalay_phone(i.phone)=v_phone
-          and not exists(select 1 from qralalay.profiles p where p.id=i.profile_id
-            and p.auth_user_id is null and p.deletion_requested_at is null
-            and (v_profile_id is null or p.id=v_profile_id))) then
-      raise exception using errcode='23505',message='This mobile number is already used by another QRAlalay account';
-    end if;
-  elsif nullif(btrim(new.phone),'') is not null then
-    raise exception using errcode='22023',message='Enter a valid mobile number in international or Philippine format';
-  end if;
-  if v_email is not null then new.email:=v_email; end if;
-  if v_phone is not null then new.phone:=v_phone; end if;
-  return new;
-end;
-$function$;
-
-create or replace function qralalay.sync_auth_email_to_profile()
-returns trigger language plpgsql security definer set search_path = ''
-as $function$
-declare v_profile_id uuid; v_email text;
-begin
-  if new.email is not distinct from old.email or new.email is null then return new; end if;
-  v_email:=public.normalize_qralalay_email(new.email);
-  select p.id into v_profile_id from qralalay.profiles p where p.auth_user_id=new.id for update;
-  if v_profile_id is not null then
-    insert into qralalay.profile_invitation_emails(profile_id,email)
-      values(v_profile_id,v_email)
-      on conflict(profile_id) do update set email=excluded.email,created_at=now();
-  end if;
-  return new;
-end;
-$function$;
-
 drop trigger if exists profiles_enforce_phone_identity on qralalay.profiles;
 create trigger profiles_enforce_phone_identity before insert or update of phone on qralalay.profiles
   for each row execute function qralalay.enforce_profile_phone_identity();
@@ -328,22 +204,9 @@ create trigger profile_invitation_emails_enforce_identity before insert or updat
 drop trigger if exists profile_invitation_phones_enforce_identity on qralalay.profile_invitation_phones;
 create trigger profile_invitation_phones_enforce_identity before insert or update on qralalay.profile_invitation_phones
   for each row execute function qralalay.enforce_profile_invitation_phone_identity();
-drop trigger if exists auth_users_enforce_qralalay_identity on auth.users;
-drop trigger if exists auth_users_enforce_qralalay_identity_insert on auth.users;
-create trigger auth_users_enforce_qralalay_identity_insert before insert on auth.users
-  for each row execute function qralalay.enforce_auth_identity_insert();
-create trigger auth_users_enforce_qralalay_identity before update of email,phone on auth.users
-  for each row execute function qralalay.enforce_auth_identity_update();
-drop trigger if exists auth_users_sync_qralalay_email on auth.users;
-create trigger auth_users_sync_qralalay_email after update of email on auth.users
-  for each row execute function qralalay.sync_auth_email_to_profile();
-
 revoke all on function qralalay.enforce_profile_phone_identity() from public,anon,authenticated,service_role;
 revoke all on function qralalay.enforce_profile_invitation_email_identity() from public,anon,authenticated,service_role;
 revoke all on function qralalay.enforce_profile_invitation_phone_identity() from public,anon,authenticated,service_role;
-revoke all on function qralalay.enforce_auth_identity_update() from public,anon,authenticated,service_role;
-revoke all on function qralalay.enforce_auth_identity_insert() from public,anon,authenticated,service_role;
-revoke all on function qralalay.sync_auth_email_to_profile() from public,anon,authenticated,service_role;
 
 -- Only invitations created by an active official are pre-authorized. Existing
 -- Auth accounts and guardian relationship status are left untouched.
@@ -507,17 +370,6 @@ begin
 end;
 $function$;
 
-create or replace function qralalay.activate_after_auth_email_confirmation()
-returns trigger language plpgsql security definer set search_path = ''
-as $function$
-begin
-  if old.email_confirmed_at is null and new.email_confirmed_at is not null then
-    perform public.try_activate_pre_authorized_profile(new.id);
-  end if;
-  return new;
-end;
-$function$;
-
 create or replace function qralalay.activate_after_profile_auth_link()
 returns trigger language plpgsql security definer set search_path = ''
 as $function$
@@ -529,15 +381,25 @@ begin
 end;
 $function$;
 
-drop trigger if exists auth_users_activate_pre_authorized_profile on auth.users;
-create trigger auth_users_activate_pre_authorized_profile after update of email_confirmed_at on auth.users
-  for each row execute function qralalay.activate_after_auth_email_confirmation();
 drop trigger if exists profiles_activate_after_auth_link on qralalay.profiles;
 create trigger profiles_activate_after_auth_link after update of auth_user_id on qralalay.profiles
   for each row execute function qralalay.activate_after_profile_auth_link();
 revoke all on function public.try_activate_pre_authorized_profile(uuid) from public,anon,authenticated;
-revoke all on function qralalay.activate_after_auth_email_confirmation() from public,anon,authenticated,service_role;
 revoke all on function qralalay.activate_after_profile_auth_link() from public,anon,authenticated,service_role;
+
+-- Supabase manages auth.users ownership, so email confirmation is followed by
+-- this authenticated self-service RPC from the public confirmation page. It
+-- can activate only the caller's matching, officially pre-authorized profile.
+create or replace function public.activate_current_pre_authorized_profile()
+returns boolean language plpgsql security definer set search_path = ''
+as $function$
+begin
+  if auth.uid() is null then raise exception using errcode='42501',message='Authentication required'; end if;
+  return public.try_activate_pre_authorized_profile(auth.uid());
+end;
+$function$;
+revoke all on function public.activate_current_pre_authorized_profile() from public,anon;
+grant execute on function public.activate_current_pre_authorized_profile() to authenticated;
 
 -- Explicitly setting an account inactive creates a durable block against
 -- automatic activation. Only a later explicit official activation clears it.
