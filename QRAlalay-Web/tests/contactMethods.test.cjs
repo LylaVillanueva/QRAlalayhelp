@@ -18,12 +18,14 @@ test('public contact UI supports verified phone, SMS, email, Facebook, Messenger
   assert.match(actions, /navigator\.clipboard\?\.writeText/);
   assert.match(actions, /document\.execCommand\('copy'\)/);
   assert.match(actions, /target=\{action\.external \? '_blank' : undefined\}/);
+  assert.match(actions, /barangayZoneNumber/);
+  assert.match(actions, /barangayName/);
   assert.match(actions, /href="tel:911"/);
 });
 
 test('contact actions and public status strings are translated in English and Filipino', () => {
   const i18n = read('src/i18n.jsx');
-  const required = ['contactInformation', 'contactType_phone', 'contactType_email', 'contactType_facebook', 'contactType_messenger',
+  const required = ['contactInformation', 'contactType_phone', 'contactType_email', 'contactType_facebook', 'contactType_messenger', 'zone', 'district',
     'call', 'sendText', 'sendEmail', 'openFacebook', 'sendMessage', 'copy', 'copyUnavailable'];
   for (const key of required) {
     assert.match(i18n, new RegExp(`en:\\s*\\{[\\s\\S]*?${key}:`), `English string exists for ${key}`);

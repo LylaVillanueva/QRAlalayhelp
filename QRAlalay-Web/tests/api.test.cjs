@@ -79,15 +79,15 @@ test('public QR lookup calls the public Edge Function with the publishable key',
 test('public home retrieves only active verified typed contact methods without a QR token', async () => {
   await withApi([responseBody([{ contact_id: 'contact-1', barangay_name: 'Barangay 206', label: 'Barangay 206',
     contact_type: 'phone', contact_value: '+639284166000', phone: '+639284166000', availability: null, is_primary: false,
-    verified_at: '2026-12-07T00:00:00Z' }, { contact_id: 'contact-2', barangay_name: 'Barangay 206', label: 'Barangay 206',
+    verified_at: '2026-12-07T00:00:00Z', zone_number: 19, district_number: 2, locality: 'Tondo, Manila, Philippines' }, { contact_id: 'contact-2', barangay_name: 'Barangay 206', label: 'Barangay 206',
     contact_type: 'email', contact_value: 'oskee75@gmail.com', phone: null, availability: null, is_primary: false,
-    verified_at: '2026-12-07T00:00:00Z' }])], async (api, calls) => {
+    verified_at: '2026-12-07T00:00:00Z', zone_number: 19, district_number: 2, locality: 'Tondo, Manila, Philippines' }])], async (api, calls) => {
     assert.deepEqual(await api.getPublicBarangayContacts(), [{ id: 'contact-1', barangayName: 'Barangay 206', label: 'Barangay 206',
       contactType: 'phone', value: '+639284166000', phone: '+639284166000', availability: '', verifiedAt: '2026-12-07T00:00:00Z',
-      zoneNumber: null, districtNumber: null, locality: null },
+      zoneNumber: 19, districtNumber: 2, locality: 'Tondo, Manila, Philippines' },
     { id: 'contact-2', barangayName: 'Barangay 206', label: 'Barangay 206', contactType: 'email', value: 'oskee75@gmail.com',
       phone: null, availability: '', verifiedAt: '2026-12-07T00:00:00Z',
-      zoneNumber: null, districtNumber: null, locality: null }]);
+      zoneNumber: 19, districtNumber: 2, locality: 'Tondo, Manila, Philippines' }]);
     assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/rpc/list_public_study_area_contact_methods');
     assert.equal(calls[0].options.method, 'POST');
     assert.deepEqual(JSON.parse(calls[0].options.body), {});

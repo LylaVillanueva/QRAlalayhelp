@@ -1,64 +1,73 @@
-# Controlled Assistance Location Summary retention approval record
+# QRAlalay Location Summary — Approval Record
 
-**Status: DRAFT — NOT APPROVED — NOT AUTHORITY TO ENABLE PRODUCTION RETENTION**
+**Status: DRAFT — NOT APPROVED. Production retention remains disabled.**
 
-This is a blank review form, not evidence of approval. Store the completed and signed record in the organization's restricted privacy/compliance repository, not in the public GitHub repository. Do not enable `qralalay.location_retention_policy` until every required decision and approval below is completed and verified.
+## Proposed policy for decision
 
-## Proposed decision for review
+For each assistance requester, retain for **90 days per point** only:
 
-The project owner proposes an **Assistance Location Summary Retention Policy** retaining at most **two geographic points per requester** — (1) the **initial reported location** and (2) the **last shared location** (only if live sharing was enabled), together with their paired estimated addresses — for a maximum of **90 days per retained point**, including eligible summaries from closed and withdrawn assistance requests. Intermediate live GPS updates and movement history are **not** stored. The retention period runs independently from each point's server-side receipt timestamp and does not restart at stop, withdrawal, or closure. This proposal is not a legal conclusion or a default. Data minimization reduces scope, but the adviser and confirmed responsible controller must still review lawful basis, necessity, and proportionality and may approve a shorter period, require a different design, or reject retention.
+1. The accepted initial reported location.
+2. The last successfully accepted live-shared location, if one exists.
 
-Applicable retention should be justified by necessity, legitimate purpose, proportionality, a defined disposal process, and the circumstances of this project. Republic Act No. 10173 requires identifiable information not to be kept longer than necessary for its purposes, subject to the Act's stated exceptions. NPC Advisory Opinion No. 2017-024 explains that the Act does not set one universal retention duration. These references do not establish that 90 days is appropriate for QRAlalay. See [Republic Act No. 10173](https://officialgazette.gov.ph/2012/08/15/republic-act-no-10173/) and [NPC Advisory Opinion No. 2017-024](https://privacy.gov.ph/wp-content/uploads/2022/01/NPC_AdvisoryOpinionNo._2017-024.pdf#page=2).
+Keep each point's corresponding estimated address (if resolved) and timestamps. Retain no intermediate GPS updates or movement route. Expiry runs from each point's server receipt; separate history-consent withdrawal deletes the retained points. One-time GPS and optional live-sharing choices remain separate. This is a proposal; 90 days is not approved merely by appearing here.
 
-## Required review fields
+## Decision details to complete
 
-Complete every field. Use `Not applicable` only with an explanation. Attach supporting material by controlled record identifier; do not attach resident or bystander coordinates to this form.
+- **Actual purpose after withdrawal or closure:** ____________________________________
+- **Why these two points are needed, and why 90 days rather than a shorter period or no retention:** ____________________________________
+- **Lawful basis and controller's rationale:** ____________________________________
+- **Confirmed personal information controller organization and its authorized representative:** ____________________________________
+- **Controller contact for the notice and privacy requests:** ____________________________________
+- **Approved notice/consent version and decision:** ____________________________________
+- **Decision:** [ ] Approve 90 days  [ ] Approve ____ days  [ ] Reject  [ ] Defer
+- **Controlled record ID / policy version:** ____________________________________
 
-| Field | Decision/evidence (complete by reviewer) |
+The responsible controller must complete the purpose, lawful-basis, necessity, transparency, rights, and disposal decisions. The Data Privacy Act requires lawful processing, a specified legitimate purpose, proportionality, clear information including controller identity/contact and storage period, and retention no longer than necessary. It does not automatically justify 90 days. [RA 10173, §§ 11, 12, 16](https://privacy.gov.ph/DATA-PRIVACY-ACT/) · [IRR, Rules 18–19](https://privacy.gov.ph/implementing-rules-regulations-data-privacy-act-2012/).
+
+## Required authorization under the current project gate
+
+| Sign-off | Name, authority, decision, actual timestamp/timezone, record reference |
 | --- | --- |
-| Controlled record ID and policy version | **To be assigned by the records owner** |
-| Confirmed responsible personal information controller and authority to decide | **Unconfirmed — enter name/organization, role, basis of responsibility, and evidence** |
-| Capstone adviser and review authority | **To be completed** |
-| Specific operational/research purpose for retaining historical location points in closed or withdrawn cases | **To be completed; explain why case status alone does not meet the purpose** |
-| Applicable lawful processing basis and adviser/controller rationale | **To be determined and documented by the responsible reviewer; do not assume consent alone resolves every requirement** |
-| Necessity and proportionality analysis | **To be completed; compare 90 days with shorter periods and no historical retention** |
-| Exact data in scope | **Confirm or revise:** at most TWO points per requester — initial reported GPS and (if live sharing occurred) last shared GPS, with accuracy, server receipt timestamp, source, and paired estimated address; intermediate live updates, movement routes, rejected points, and unconsented sessions are strictly excluded |
-| Data-subject groups and notice coverage | **To be completed** |
-| Access roles, case/barangay limits, auditing, and access review cadence | **To be completed** |
-| Separate consent wording/version and proof of affirmative action | **To be reviewed in English and Filipino; no preselected choices** |
-| Stop, withdrawal, case closure, history-consent withdrawal, and deletion behavior | **Confirm:** stop collection immediately; no new points after stop/withdrawal/closure; eligible history expires per point or is deleted on separate history-consent withdrawal |
-| Retention clock and selected period | **Proposed 90 days per accepted eligible point; approve a value or reject** |
-| Consent/audit metadata schedule | **Separate decision required. Do not assume coordinate expiry deletes or authorizes indefinite retention of non-coordinate records.** |
-| Backups, subprocessors, exports, caches, and deletion propagation | **To be completed, including copies outside the primary database** |
-| Data-subject request and exception handling | **To be completed; identify contact/process and any justified limits** |
-| Preservation hold conditions and maximum duration | **To be reviewed; holds must be reasoned, limited, audited, and not used to extend routine retention** |
-| Disposal method and verification | **To be completed, including expired rows and any derived/cached copies** |
-| Review/reassessment date and triggers | **To be completed; include legal, operational, scope, and incident changes** |
+| Capstone adviser — existing internal safeguard | ____________________________________ |
+| Confirmed controller's authorized representative | ____________________________________ |
 
-## Decision
+The adviser sign-off is an internal project safeguard, not a statutory two-signature requirement. The deployed database currently requires both approval timestamps before `approved` or `enabled`. The simplest current route is to complete these two genuine sign-offs. If the responsible organization formally decides to remove the adviser gate, it must document that governance decision and authorize a tested migration that changes the database constraint. Do not populate the adviser field without that sign-off or bypass the constraint.
 
-Select one after review and provide reasons:
+## Administrator activation — only after approval
 
-- [ ] Approve the proposed 90-day maximum, with the required fields and safeguards above completed.
-- [ ] Approve a different maximum: ______ days per point. Rationale and scope: ____________________
-- [ ] Reject historical location retention. Rationale: ____________________
-- [ ] Defer pending the following evidence or changes: ____________________
+Last read-only verification on 2026-12-07: Project B policy was `pending_review`; duration, version, reference, and both approval timestamps were unset. No historical consent decisions or retained summary points existed. The two-point migration is already applied. No migration or feature change is needed for activation.
 
-## Actual approvals
+An authorized DBA uses the **actual** record values in an authenticated `psql` session. First record the approved decision while keeping runtime retention off. Run `BEGIN` and the `UPDATE` separately, inspect that exactly one returned row matches the signed record, then issue `COMMIT`; otherwise issue `ROLLBACK`:
 
-| Approver | Name and verified role | Decision and rationale | Signed/recorded at (with timezone) | Evidence reference |
-| --- | --- | --- | --- | --- |
-| Capstone adviser | **Not completed** | **Not approved** | **Not completed** | **Not completed** |
-| Confirmed responsible controller | **Not completed** | **Not approved** | **Not completed** | **Not completed** |
-| Authorized database administrator (implementation acknowledgment only) | **Not completed** | **Do not enable until both decisions above are verified** | **Not completed** | **Not completed** |
+```sql
+BEGIN;
+UPDATE qralalay.location_retention_policy
+SET status = 'approved',
+    policy_version = '<approved policy version>',
+    retention_days = 90,
+    policy_reference = '<controlled record ID>',
+    adviser_approved_at = '<actual adviser timestamp with timezone>'::timestamptz,
+    controller_approved_at = '<actual controller timestamp with timezone>'::timestamptz,
+    updated_at = clock_timestamp()
+WHERE singleton = true AND status = 'pending_review'
+RETURNING status, policy_version, retention_days, policy_reference,
+          adviser_approved_at, controller_approved_at;
+```
 
-## Implementation acknowledgment (complete only after approval)
+After the controller authorizes go-live and confirms the production notice/consent match the signed version, activate in a second transaction. Again inspect the returned row before separately committing; otherwise roll back:
 
-- [ ] Completed record is stored in the restricted repository and its ID/reference is verified.
-- [ ] Production notice and consent text match the approved policy version and period.
-- [ ] The approved data, clock, expiry, withdrawal, role, audit, backup and deletion behavior is tested.
-- [ ] Project B's migration ledger, backup, and deployment review have been verified separately.
-- [ ] Production policy values and timestamps are taken from this completed record, not copied from a test fixture.
-- [ ] Post-deployment checks confirm policy version, expiry, consent gating, authorized access and deletion.
+```sql
+BEGIN;
+UPDATE qralalay.location_retention_policy
+SET status = 'enabled', updated_at = clock_timestamp()
+WHERE singleton = true
+  AND status = 'approved'
+  AND policy_reference = '<same controlled record ID>'
+RETURNING status, policy_version, retention_days, policy_reference;
+```
 
-Until the checkboxes and actual approvals above are complete, production historical retention remains disabled.
+Do not use CI's synthetic approval values. Do not commit either update if the row count or values differ from the genuine record. `approved` remains runtime-disabled; only `enabled` starts collecting separately consented summaries.
+
+## After activation
+
+Use newly created, clearly synthetic assistance requests. Confirm initial capture; optional live sharing and last-point capture; affirmative historical consent; withdrawal and case closure; retrieval of only initial and last shared points with saved addresses/timestamps; closed-event map; role-scoped authorized access and unauthorized denial; and automatic expiry. Verify the policy response reports the approved version and 90 days. Do not reconstruct previously deleted locations. Keep the signed approval record in the responsible organization's restricted repository, not this public repository.

@@ -1,7 +1,8 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "local"
+    "appVersionSource": "local",
+    "requireCommit": true
   },
   "build": {
     "preview": {
@@ -16,6 +17,19 @@
         "EXPO_PUBLIC_MAP_STYLE_URL": "https://tiles.openfreemap.org/styles/liberty"
       }
     },
+    "preview-test": {
+      "distribution": "internal",
+      "environment": "development",
+      "credentialsSource": "remote",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "preview-test",
+        "EXPO_PUBLIC_BACKEND_MODE": "supabase",
+        "EXPO_PUBLIC_MAP_STYLE_URL": "https://tiles.openfreemap.org/styles/liberty"
+      }
+    },
     "production": {
       "android": {
         "buildType": "app-bundle"
@@ -25,6 +39,15 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://jmzpqfgbjigbxkuofaae.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_9l2TqEF-mMgGJPaOjFcwaA_KJASSwFz",
         "EXPO_PUBLIC_MAP_STYLE_URL": "https://tiles.openfreemap.org/styles/liberty"
+      }
+    },
+    "release-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "environment": "production",
+      "credentialsSource": "remote",
+      "android": {
+        "buildType": "apk"
       }
     }
   }

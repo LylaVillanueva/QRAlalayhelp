@@ -1,6 +1,20 @@
 begin;
-select plan(30);
+select plan(36);
 
+select is((select zone_number::text||'|'||district_number::text||'|'||locality
+ from qralalay.barangays where name='Barangay 206' and is_active limit 1),
+ '19|2|Tondo, Manila, Philippines','migration updates the existing Barangay 206 location configuration in place');
+select ok(
+  (select count(*)=3 from qralalay.barangay_contacts c
+    join qralalay.barangays b on b.id=c.barangay_id
+    where b.name='Barangay 206' and b.is_active
+      and ((c.contact_type='phone' and c.contact_value='+639284166000')
+        or (c.contact_type='email' and c.contact_value='oskee75@gmail.com')
+        or (c.contact_type='facebook' and c.contact_value='https://www.facebook.com/profile.php?id=100063981734646'))
+      and not c.is_active and c.verified_by is null and c.verified_at is null)
+  and not exists(select 1 from public.list_public_study_area_contact_methods()
+    where contact_value in ('+639284166000','oskee75@gmail.com','https://www.facebook.com/profile.php?id=100063981734646')),
+  'supplied phone, email, and Facebook details are centrally seeded but remain private pending official verification');
 update qralalay.barangays
 set name='[TEST displaced study-area fixture] '||id::text
 where name='Barangay 206' and is_active;
@@ -9,8 +23,9 @@ insert into auth.users(id,email,email_confirmed_at) values
  ('f6100000-0000-4000-8000-000000000001','method-official@example.test',now()),
  ('f6100000-0000-4000-8000-000000000002','method-guardian@example.test',now()),
  ('f6100000-0000-4000-8000-000000000003','method-outsider@example.test',now());
-insert into qralalay.barangays(id,name,is_active) values
- ('f6200000-0000-4000-8000-000000000001','Barangay 206',true),
+update qralalay.barangays set is_active=false where name='Barangay 206';
+insert into qralalay.barangays(id,name,is_active,zone_number,district_number,locality) values
+ ('f6200000-0000-4000-8000-000000000001','Barangay 206',true,19,2,'Tondo, Manila, Philippines'),
  ('f6200000-0000-4000-8000-000000000002','Other Contact Barangay',true);
 insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_active) values
  ('f6300000-0000-4000-8000-000000000001','f6100000-0000-4000-8000-000000000001','f6200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Official','official',true),
@@ -31,6 +46,10 @@ select ok(has_function_privilege('anon','public.list_public_study_area_contact_m
  and has_function_privilege('authenticated','public.list_public_study_area_contact_methods()','execute')
  and not has_function_privilege('service_role','public.list_public_study_area_contact_methods()','execute'),
  'public contact listing is available to website visitors but not worker credentials');
+select ok(not has_function_privilege('anon','qralalay.normalized_barangay_contact_value(text,text)','execute')
+ and not has_function_privilege('authenticated','qralalay.normalized_barangay_contact_value(text,text)','execute')
+ and not has_function_privilege('service_role','qralalay.normalized_barangay_contact_value(text,text)','execute'),
+ 'contact-value canonicalization helper is not directly callable by API roles');
 select ok(not has_table_privilege('anon','qralalay.barangay_contacts','select')
  and not has_table_privilege('authenticated','qralalay.barangay_contacts','insert'),
  'contact rows are not publicly readable or directly writable');
@@ -62,6 +81,8 @@ select throws_ok($test$select public.save_barangay_contact_method(null,'Unsafe F
  '22023','Enter a secure Facebook page URL','social URLs reject unsafe schemes');
 select throws_ok($test$select public.save_barangay_contact_method(null,'Duplicate email','email','office@example.test',null,false)$test$,
  '23505','This contact method is already listed for the barangay','case-insensitive duplicate emails are rejected');
+select throws_ok($test$select public.save_barangay_contact_method(null,'Duplicate Facebook','facebook','https://facebook.com/example.page/',null,false)$test$,
+ '23505','This contact method is already listed for the barangay','Facebook host and trailing slash variants cannot create duplicate links');
 
 select set_config('request.jwt.claim.sub','f6100000-0000-4000-8000-000000000002',true);
 select is((select count(*)::integer from public.list_my_barangay_contact_methods()),0,
@@ -104,6 +125,9 @@ select is((select count(*)::integer from qralalay.audit_logs where target_type='
 set local role anon;
 select is((select count(*)::integer from public.list_public_study_area_contact_methods()),2,
  'public visitors see only active verified methods for the configured study barangay');
+select is((select zone_number::text||'|'||district_number::text||'|'||locality
+ from public.list_public_study_area_contact_methods() limit 1),'19|2|Tondo, Manila, Philippines',
+ 'public contacts expose the centrally configured zone, district, and locality');
 select is((select contact_type||'|'||contact_value||'|'||coalesce(phone,'')
  from public.list_public_study_area_contact_methods() where contact_type='email'),
  'email|office@example.test|','public contact response exposes the verified email value without phone substitution');
@@ -116,6 +140,8 @@ select is(public.get_public_qr_view(repeat('f',64))->'contacts'->0->>'contactTyp
  'public QR response includes backward-compatible typed contact data');
 select ok((public.get_public_qr_view(repeat('f',64))->'contacts' @> '[{"contactType":"email","value":"office@example.test"}]'::jsonb),
  'QR lookup reveals only the confirmed contact email and approved phone');
+select is(public.get_public_qr_view(repeat('f',64))->>'barangayZoneNumber','19',
+ 'public QR view includes the configured barangay zone from the same database row');
 reset role;
 
 set local role authenticated;

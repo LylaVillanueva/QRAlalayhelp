@@ -178,6 +178,7 @@ main:focus { outline: none; }
 .contact-method__label { font-size: 1rem; line-height: 1.35; }
 .contact-method__value { margin-top: 2px; overflow-wrap: anywhere; font-weight: 600; }
 .contact-method__availability { margin-top: 2px; color: var(--text-secondary); font-size: var(--text-small); }
+.contact-location { color: var(--text-secondary); font-size: var(--text-small); line-height: 1.5; }
 .contact-method__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .contact-method__action {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);

@@ -40,7 +40,7 @@ export default function PublicEmergencyHelpScreen({ navigation }) {
 
         <View style={styles.contactPanel}>
           <Text style={styles.cardTitle}>{saved.barangayName || t('barangay')}</Text>
-          <BarangayContactActions contacts={saved.contacts} heading />
+          <BarangayContactActions contacts={saved.contacts} barangayInfo={saved.contacts[0]} heading />
         </View>
 
         {saved.contacts.length > 0 && <Text style={styles.note}>{saved.cachedAt

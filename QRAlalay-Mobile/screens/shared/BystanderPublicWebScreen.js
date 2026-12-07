@@ -846,7 +846,7 @@ export default function BystanderPublicWeb({ route, navigation, session }) {
         <Text style={styles.small}>{t('locationOptionalNote')} <Text style={styles.link} onPress={() => Linking.openURL('mailto:qralalayhelp@gmail.com?subject=QRAlalay%20privacy%20request')}>{t('privacyQuestionsRequests')}</Text>.</Text>
       </View>}
       <Text style={styles.subtitle}>{t('needImmediateHelp')}</Text>
-      <BarangayContactActions contacts={resident.contacts || []} heading compact />
+      <BarangayContactActions contacts={resident.contacts || []} barangayInfo={resident} heading compact />
       <TouchableOpacity style={styles.secondaryButton} onPress={() => call('911')} accessibilityRole="button"><Text style={styles.secondaryText}>{t('call911')}</Text></TouchableOpacity>
     </ScrollView>
     <AppModal visible={locationConsentVisible} title={t('oneTimeLocationConsentTitle')} tone="info"

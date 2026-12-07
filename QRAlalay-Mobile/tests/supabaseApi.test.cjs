@@ -342,6 +342,7 @@ test('barangay contact adapter uses typed scoped list/save and official confirma
     if (name === 'list_my_barangay_contact_methods') return { data: [{
       contact_id: 'contact-1', label: 'Barangay 206', contact_type: 'phone', contact_value: '+639284166000',
       availability: null, is_primary: false, is_active: true, verified_at: '2026-12-07T00:00:00Z',
+      zone_number: 19, district_number: 2, locality: 'Tondo, Manila, Philippines',
     }, {
       contact_id: 'contact-2', label: 'Barangay 206', contact_type: 'email', contact_value: 'oskee75@gmail.com',
       availability: null, is_primary: false, is_active: false, verified_at: null,
@@ -352,7 +353,7 @@ test('barangay contact adapter uses typed scoped list/save and official confirma
   assert.deepEqual(await supabaseApi.listBarangayContacts(), [{
     id: 'contact-1', label: 'Barangay 206', contactType: 'phone', value: '+639284166000', phone: '+639284166000',
     availability: '', isPrimary: false, isActive: true, verifiedAt: '2026-12-07T00:00:00Z',
-    zoneNumber: null, districtNumber: null, locality: null,
+    zoneNumber: 19, districtNumber: 2, locality: 'Tondo, Manila, Philippines',
   }, {
     id: 'contact-2', label: 'Barangay 206', contactType: 'email', value: 'oskee75@gmail.com', phone: null,
     availability: '', isPrimary: false, isActive: false, verifiedAt: null,

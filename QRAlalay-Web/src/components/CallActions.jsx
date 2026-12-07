@@ -52,7 +52,7 @@ async function copyText(value) {
 
 // Contacts shown here come only from the backend's verified public projection.
 // 911 remains a separate, explicitly labelled emergency-service action.
-export default function CallActions({ contacts, contactLoadFailed = false, showBarangay = true, heading = true, compact = false }) {
+export default function CallActions({ contacts, barangayInfo = null, contactLoadFailed = false, showBarangay = true, heading = true, compact = false }) {
   const { t } = useI18n();
   const [copyStatus, setCopyStatus] = useState('');
   const methods = (contacts || []).map((contact) => {
@@ -60,6 +60,12 @@ export default function CallActions({ contacts, contactLoadFailed = false, showB
     const value = contactValue(contact, type);
     return validContact(type, value) ? { ...contact, type, value } : null;
   }).filter(Boolean);
+  const area = barangayInfo || methods[0] || {};
+  const zoneNumber = area.zoneNumber ?? area.barangayZoneNumber ?? area.zone_number;
+  const districtNumber = area.districtNumber ?? area.barangayDistrictNumber ?? area.district_number;
+  const locality = area.locality || area.barangayLocality || null;
+  const locationSummary = [area.barangayName, zoneNumber != null ? `${t('zone')} ${zoneNumber}` : null,
+    districtNumber != null ? `${t('district')} ${districtNumber}` : null, locality].filter(Boolean).join(' · ');
   const missing = showBarangay && !methods.length && contacts !== undefined
     ? <p className="helper-text">{contactLoadFailed ? t('barangayContactLoadError') : t('noBarangayContact')}</p>
     : null;
@@ -102,6 +108,7 @@ export default function CallActions({ contacts, contactLoadFailed = false, showB
   if (compact) {
     return (
       <section className="call-actions call-actions--compact" aria-label={t('needHelpNow')}>
+        {showBarangay && locationSummary && <p className="contact-location">{locationSummary}</p>}
         {renderMethods()}
         <div className="call-actions__row">
           <a className="button button--danger call-chip" href="tel:911" aria-label={`${t('call911')}: ${t('call911Note')}`}>
@@ -118,6 +125,7 @@ export default function CallActions({ contacts, contactLoadFailed = false, showB
   return (
     <section className="call-actions" aria-labelledby={heading ? 'call-actions-heading' : undefined}>
       {heading && <h2 id="call-actions-heading" className="section-title">{t('contactInformation')}</h2>}
+      {showBarangay && locationSummary && <p className="contact-location">{locationSummary}</p>}
       {renderMethods()}
       {missing}
       <a className="button button--danger call-button" href="tel:911">

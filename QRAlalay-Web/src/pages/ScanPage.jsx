@@ -698,7 +698,7 @@ export default function ScanPage({ token }) {
         {!canCancel && cancelEnded && !cancelMessage && <Notice tone="warning" title={t('cancelExpired')} />}
         {cancelMessage && <Notice tone="warning" title={cancelMessage} role="alert" />}
 
-        <CallActions contacts={contacts} compact />
+        <CallActions contacts={contacts} barangayInfo={card} compact />
         {dialogs}
       </PageLayout>
     );
@@ -825,7 +825,7 @@ export default function ScanPage({ token }) {
         <p className="helper-text helper-text--small helper-text--center">{t('locationOptional')}</p>
       </form>
 
-      <CallActions contacts={contacts} compact />
+      <CallActions contacts={contacts} barangayInfo={card} compact />
       {dialogs}
     </PageLayout>
   );

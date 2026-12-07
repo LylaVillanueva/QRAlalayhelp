@@ -89,7 +89,7 @@ export default function HomePage() {
         </ol>
       </section>
 
-      <CallActions contacts={barangayContacts} contactLoadFailed={contactLoadFailed} />
+      <CallActions contacts={barangayContacts} barangayInfo={barangayContacts?.[0]} contactLoadFailed={contactLoadFailed} />
     </PageLayout>
   );
 }

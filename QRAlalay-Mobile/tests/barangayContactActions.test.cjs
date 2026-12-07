@@ -15,6 +15,7 @@ test('contact actions build native phone, SMS, and email destinations', async ()
 
 test('social actions use only secure recognized Facebook and Messenger hosts', async () => {
   const { buildBarangayContactUrl } = await import(moduleUrl);
+  assert.equal(buildBarangayContactUrl('facebook', 'https://www.facebook.com/profile.php?id=100063981734646', 'open'), 'https://www.facebook.com/profile.php?id=100063981734646');
   assert.equal(buildBarangayContactUrl('facebook', 'https://www.facebook.com/barangay.page', 'open'), 'https://www.facebook.com/barangay.page');
   assert.equal(buildBarangayContactUrl('messenger', 'https://m.me/barangay.page', 'message'), 'https://m.me/barangay.page');
   assert.equal(buildBarangayContactUrl('facebook', 'javascript:alert(1)', 'open'), null);

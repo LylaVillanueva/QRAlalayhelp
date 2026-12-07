@@ -55,7 +55,7 @@ test('offline public help shows only saved active verified contact methods', () 
 
 test('contact actions and translations are available in English and Filipino', () => {
   const { translations } = require('./english.cjs');
-  const required = ['contactInformation', 'contactPhone', 'contactEmail', 'contactFacebook', 'contactMessenger',
+  const required = ['contactInformation', 'contactPhone', 'contactEmail', 'contactFacebook', 'contactMessenger', 'zone', 'district',
     'call', 'sendText', 'sendEmail', 'openFacebook', 'sendMessage', 'copy', 'noVerifiedContactMethods'];
   for (const key of required) {
     assert.ok(translations.en[key], `English translation exists for ${key}`);
