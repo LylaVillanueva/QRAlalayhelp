@@ -26,7 +26,7 @@ insert into auth.users(id,email,email_confirmed_at) values
 update qralalay.barangays set is_active=false where name='Barangay 206';
 insert into qralalay.barangays(id,name,is_active,zone_number,district_number,locality) values
  ('f6200000-0000-4000-8000-000000000001','Barangay 206',true,19,2,'Tondo, Manila, Philippines'),
- ('f6200000-0000-4000-8000-000000000002','Other Contact Barangay',true);
+ ('f6200000-0000-4000-8000-000000000002','Other Contact Barangay',true,null,null,null);
 insert into qralalay.profiles(id,auth_user_id,barangay_id,full_name,role,is_active) values
  ('f6300000-0000-4000-8000-000000000001','f6100000-0000-4000-8000-000000000001','f6200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Official','official',true),
  ('f6300000-0000-4000-8000-000000000002','f6100000-0000-4000-8000-000000000002','f6200000-0000-4000-8000-000000000001','[SYNTHETIC] Contact Guardian','guardian',true),
