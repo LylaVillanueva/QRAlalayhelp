@@ -36,8 +36,9 @@ insert into qralalay.profile_invitation_emails(profile_id,email) values
   ('b3200000-0000-4000-8000-000000000005','invite-context-foreign@example.test'),
   ('b3200000-0000-4000-8000-000000000006','invite-context-banned@example.test'),
   ('b3200000-0000-4000-8000-000000000008','invite-context-active-responder@example.test');
-insert into qralalay.guardian_links(barangay_id,resident_id,guardian_id,relationship,status)
-values ('b2200000-0000-4000-8000-000000000001','b4200000-0000-4000-8000-000000000001','b3200000-0000-4000-8000-000000000002','Parent','verified');
+insert into qralalay.guardian_links(barangay_id,resident_id,guardian_id,relationship,status,verified_by,verified_at)
+values ('b2200000-0000-4000-8000-000000000001','b4200000-0000-4000-8000-000000000001',
+  'b3200000-0000-4000-8000-000000000002','Parent','verified','b3200000-0000-4000-8000-000000000001',now());
 
 select ok(has_function_privilege('authenticated','public.get_profile_invitation_email_context(uuid)','EXECUTE'),
   'authenticated officials can fetch narrowly scoped invitation context');
