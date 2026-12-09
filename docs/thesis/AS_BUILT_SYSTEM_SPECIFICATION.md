@@ -55,14 +55,22 @@ Production historical retention remains `pending_review`; the retention period a
 | Claim | Evidence state |
 |---|---|
 | 41 Project B migrations are applied through `20261207170000` | Deployed and read-only ledger verified on 2026-12-07; no pending local migration |
-| Invitation migration and functions | Deployed; `invite-account` v5 and `resend-guardian-invitation` v3 active with `verify_jwt=true` |
+| Invitation migration and functions | Deployed; as of 2026-12-09, `invite-account` v7 and `resend-guardian-invitation` v5 active with `verify_jwt=true` |
 | Isolated GitHub Actions run | Run #142 on release-candidate commit `be3b49f`: 41 migrations, 774 database assertions, 43 Edge Function tests, and one browser integration; all passed |
 | Local Mobile, Website, and Edge suites | Mobile 234/234, Website 59/59, Edge 43/43; website production build passed |
 | Production account preservation | Designated official profile/Auth confirmation/photo metadata and active contact row count checked read-only; no mutation |
 | Production invitation delivery | Not tested; no authorized test inbox provided and no email sent |
-| Production website | Last separate verification on 2026-12-06; not redeployed or rechecked here |
+| Production website | Vercel deployment `dpl_Gmw4yLzcvbZ7oLPAh6w1SSotW2Ub` READY on 2026-12-09; public confirmation route returned HTTP 200 |
 | Protected database and Storage recovery | Isolated restore and three-object Storage round trip passed; exact production ownership/ACL replay remains unverified because the archive has no explicit ACL TOC entries |
 | Physical-device acceptance | Not run; see the unexecuted checklist |
 | Historical location retention | Disabled/pending approval; no production activation |
 
 This is an as-built evidence snapshot, not a promise of legal compliance, service availability, or field performance. See [Technical Test Results](TECHNICAL_TEST_RESULTS.md) and [Known Limitations](KNOWN_LIMITATIONS.md).
+
+## Android APK and invitation link update — 2026-12-09
+
+The release APK is QRAlalay **1.0.1**, Android `versionCode` **2**, package `app.qralalay.mobile`. EAS build `5113f671-c90c-4676-875a-2ca86a71c101` used source commit `b18c2380a312b5826ce41e2f024fe16d54fdc147` and the existing remote signing credentials. Its public artifact is [available here](https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk). The built bundle contains the Project B Supabase host and OpenFreeMap tile host; physical installation remains unverified.
+
+The Project B invitation functions are `invite-account` v7 and `resend-guardian-invitation` v5, both active with `verify_jwt=true`. New invitation metadata, resend confirmation metadata, the Auth confirmation template, and the public confirmation page use the current APK URL. The Auth configuration push changed only the confirmation template content and then reported the declared Auth configuration up to date. SMTP settings, authentication redirect configuration, email subjects, and other templates were not changed. No invitation email was sent; actual delivery, email confirmation, and OTP login remain unverified.
+
+The public website is served by Vercel deployment `dpl_Gmw4yLzcvbZ7oLPAh6w1SSotW2Ub`, status READY, aliased to `www.qralalay.app`. The public `/auth/confirm` route returned HTTP 200; the served JavaScript contains Project B and the current APK URL. Focused tests passed (website 5/5, invitation/resend 7/7; production build passed). PR #1 remains draft and unmerged; no database migration or production data change was part of this APK release.

@@ -43,3 +43,16 @@ A fresh protected custom-format Project B dump for the status migration and sour
 - An authenticated production history read for a designated fictional request remains unverified. Production policy status is `pending_review`, `retention_days=NULL`; do not enable the proposed 90-day period until the adviser/controller approval record is completed.
 
 The existing Firebase/Expo project configuration, signing keystore, SMTP setup, QR key, notification configuration, accounts, and production records were not changed during this location release. No APK build was started. When authorized, the preview APK command is `cd QRAlalay-Mobile && eas build --platform android --profile preview`.
+
+## Release update — 2026-12-09
+
+This dated supplement supersedes the APK, invitation-link, and latest-website status above.
+
+- Release APK: **QRAlalay 1.0.1**, Android `versionCode` **2**, package `app.qralalay.mobile`; EAS build `5113f671-c90c-4676-875a-2ca86a71c101`, status **FINISHED**. The build used source commit `b18c2380a312b5826ce41e2f024fe16d54fdc147` and the existing EAS Android signing credentials. No credentials were generated or rotated.
+- Public APK: [Download QRAlalay 1.0.1](https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk). An unauthenticated request returned HTTP 206 with the APK ZIP signature. The downloaded 162,375,325-byte artifact passed ZIP integrity validation; SHA-256: `8100105b342f252f1b8086808b9a4b1cda2dcb21cf2f82649e8fa8c50ae37d5e`.
+- The compiled APK contains the Project B Supabase host and OpenFreeMap tile host. The package identifier and EAS project are unchanged. Physical installation and acceptance are still pending.
+- Invitation and resend functions now use the new public APK URL in their email metadata. `invite-account` v7 and `resend-guardian-invitation` v5 are active on Project B with `verify_jwt=true`; unauthenticated POST requests returned HTTP 401. No invitation email was sent.
+- The Project B confirmation template now includes the optional APK download link while retaining its confirmation URL. The Auth config push reported only `auth.email.template.confirmation.content`; a follow-up reports Auth config up to date. SMTP, redirect URLs, subjects, secrets, and the other templates were left unchanged.
+- Vercel production deployment `dpl_Gmw4yLzcvbZ7oLPAh6w1SSotW2Ub` is **READY** and aliased to [www.qralalay.app](https://www.qralalay.app). `/auth/confirm` returned HTTP 200; its served JavaScript contains both the new APK URL and Project B host. The existing Git integration and production branch were not changed.
+- Tested source integration commit: `3a38c16` on `release-candidate/20261203`. APK source commit: `b18c238`. No PR merge or `main` update was performed; PR #1 remains draft. No migration or production data was changed.
+- Targeted verification: website confirmation tests **5/5**, invitation email/resend tests **7/7**, and Vite production build **passed**. Email receipt, OTP sign-in, and all physical-device acceptance remain unverified.
