@@ -1,148 +1,68 @@
-import { sortAlertsByPriority, ALERT_FILTERS, alertStageLabel, matchesAlertFilter, alertFilterDescription } from '../../utils/models';
-import { alertLayout, colors, typography, spacing } from '../../constants/theme';
+import { sortAlertsByPriority, matchesAlertFilter } from '../../utils/models';
+import { colors, spacing } from '../../constants/theme';
 import React, { useMemo } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import Text from "../../components/AppText";
+import { View, StyleSheet, FlatList } from 'react-native';
+import BrandHeader from "../../components/BrandHeader";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FontAwesome5 } from '@expo/vector-icons';
-import TabBar from "../../components/tabs/TabButtons";
+import TabBar from "../../components/tabs/OfficialTabButtons";
 import { useAppData } from "../../contexts/AppDataContext";
-import { Dropdown } from 'react-native-element-dropdown';
+import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
+import { CaseCard, EmptyState } from "../../components/CaseParts";
+import { FilterChips } from "../../components/ListParts";
+import { stageLabel } from '../../utils/labels';
+import { caseNote } from '../../utils/caseNotes';
 
+const FILTER_KEYS = [
+  ['all', 'all'], ['active', 'filterOpenRequests'], ['unassigned', 'filterNeedResponder'],
+  ['open', 'stageOpen'], ['pending', 'stagePending'], ['escalated', 'stageEscalated'], ['closed', 'stageClosed'],
+];
 
-function getSubtitle(alert) {
-  if (alert.officialReviewRequired && alert.status !== 'closed') return alert.readyForReview ? 'Awaiting official review' : 'Waiting for the responder’s observation and report';
-  if (alert.status === 'escalated') return alert.escalationReason || 'Further response required';
-  if (alert.status === 'closed') return 'This case is closed';
-  if (alert.status === 'open') return 'Waiting for a responder';
-  if (alert.guardianStatus === 'Safe') return 'Guardian reported Safe • Waiting for responder';
-  if (alert.responderStatus === 'Safe') return 'Responder reported Safe • Waiting for guardian';
-  return 'Waiting for confirmation';
+// The one next step an official can take, in priority order (same as Home).
+function nextAction(alert, navigation, t) {
+  const details = () => navigation.navigate('AlertDetails', { alertId: alert.id });
+  if (alert.status === 'closed') return { label: t('view'), variant: 'secondary', onPress: details };
+  if (alert.status === 'escalated') return { label: t('review'), variant: 'primary', onPress: details };
+  if (!alert.responderId) return { label: t('assignResponder'), variant: 'secondary', onPress: () => navigation.navigate('AssignResponder', { alertId: alert.id }) };
+  if (alert.readyForReview) return { label: t('reviewAndClose'), variant: 'primary', onPress: details };
+  return { label: t('open'), variant: 'secondary', onPress: details };
 }
 
 export default function AlertScreen({ route, navigation }) {
-  const { alerts, account } = useAppData();
+  const { t } = useAccessibilitySettings();
+  const { alerts } = useAppData();
   const requestedFilter = route.params?.filter || 'all';
 
+  const filters = FILTER_KEYS.map(([key, label]) => ({ key, label: t(label), count: alerts.filter((alert) => matchesAlertFilter(alert, key)).length }));
   const visibleAlerts = useMemo(
     () => sortAlertsByPriority(alerts.filter((alert) => matchesAlertFilter(alert, requestedFilter))),
     [alerts, requestedFilter]
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.headerRow}>
-          <Text style={styles.heading}>Assistance Requests</Text>
-          <TouchableOpacity style={styles.auditButton} onPress={() => navigation.navigate('AuditLogScreen')}>
-            <FontAwesome5 name="bars" size={13} color={colors.primary} />
-            <Text style={styles.auditText}>Audit Log</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.subheading}>Showing: {alertFilterDescription(requestedFilter)}</Text>
-        
-        <View style={styles.filterRow}>
-          <Text style={styles.filterLabel}>Filter by:</Text>
-          <Dropdown
-            style={styles.filterSelect} containerStyle={styles.filterMenu} placeholderStyle={styles.filterText}
-            selectedTextStyle={styles.filterText} itemTextStyle={styles.filterText} fontFamily="Poppins_500Medium"
-            data={ALERT_FILTERS} labelField="label" valueField="key" value={requestedFilter}
-            onChange={(item) => navigation.setParams({ filter: item.key })} iconColor={colors.textSecondary} activeColor={colors.primarySoft} dropdownPosition="auto"
-          />
-        </View>
-        <View style={styles.divider} />
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      <BrandHeader title={t('assistanceRequests')} actions={[{ icon: 'clipboard-list', label: t('auditLog'), onPress: () => navigation.navigate('AuditLogScreen') }]} />
+      <View style={styles.controls}>
+        <FilterChips items={filters} value={requestedFilter} onChange={(key) => navigation.setParams({ filter: key })} />
       </View>
-
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {visibleAlerts.map((alert) => (
-          <View key={alert.id} style={[styles.alertCard, alert.status === 'escalated' && styles.escalatedCard]}>
-            <View style={styles.alertCardTextWrap}>
-              <Text style={[styles.statusPill, styles[`status_${alert.status}`]]}>{alertStageLabel(alert.status)}</Text>
-              <Text style={styles.time}>{alert.scannedAt}</Text>
-            </View>
-
-            <Text style={styles.heading1}>{alert.residentName}</Text>
-            <Text style={styles.typeText}>{alert.residentType}</Text>
-            <Text style={styles.alertSubtitle}>Reported by {alert.scannedBy}</Text>
-
-            <View style={styles.locationBox}>
-              <FontAwesome5 name="map-marker-alt" size={14} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.locationLabel}>Reported location</Text>
-                <Text style={styles.locationText}>{alert.location}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.alertSubtitle}>{getSubtitle(alert)}</Text>
-            {alert.bystanderNote ? <Text style={styles.alertSubtitle}>Note: {alert.bystanderNote}</Text> : null}
-
-            <View style={styles.statusRow}>
-              <Text style={[styles.statusText, alert.guardianStatus === 'Not Safe' ? styles.notSafe : alert.guardianStatus === 'Safe' ? styles.safe : styles.waiting]}>Guardian: {'\n'}{alert.guardianStatus}</Text>
-              <Text style={[styles.statusText, alert.responderStatus === 'Not Safe' ? styles.notSafe : alert.responderStatus === 'Safe' ? styles.safe : styles.waiting]}>Responder: {'\n'}{alert.responderStatus !== 'Waiting' ? alert.responderStatus : alert.responderName ? 'Assigned' : 'Waiting'}</Text>
-            </View>
-
-            {alert.status === 'open' ? (
-              <TouchableOpacity style={styles.detailsButton} onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })}>
-                <Text style={styles.detailsText}>Review Request</Text>
-                <FontAwesome5 name="caret-right" size={18} color={colors.primary} />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity style={styles.detailsButton} onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })}>
-                <Text style={styles.detailsText}>View Assistance Details</Text>
-                <FontAwesome5 name="caret-right" size={18} color={colors.primary} />
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
-        {visibleAlerts.length === 0 && <View style={styles.emptyWrap}><FontAwesome5 name="bell-slash" size={38} color={colors.textMuted} /><Text style={styles.emptyTitle}>No requests found</Text><Text style={styles.emptyText}>No assistance requests match this filter.</Text></View>}
-      </ScrollView>
+      <FlatList
+        data={visibleAlerts}
+        keyExtractor={(alert) => alert.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item: alert }) => {
+          const action = nextAction(alert, navigation, t);
+          return <CaseCard alert={alert} stageLabel={stageLabel(alert.status, t)} note={caseNote(alert, t)}
+            onPress={() => navigation.navigate('AlertDetails', { alertId: alert.id })}
+            actionLabel={action.label} actionVariant={action.variant} onAction={action.onPress} />;
+        }}
+        ListEmptyComponent={<EmptyState icon="bell-slash" title={t('noRequestsFound')} body={t('noRequestsFoundBody')} />}
+      />
       <TabBar />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background }, 
-  content: { padding: spacing.screen, paddingBottom: 0, marginTop: -14 },
-  scrollView: { flex: 1 }, 
-  scrollContent: { padding: spacing.screen, paddingTop: 12 , paddingBottom: 32 }, 
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' , flexWrap: 'wrap', columnGap: 12, rowGap: 8 },
-  heading: { fontSize: typography.title, fontFamily: 'Poppins_700Bold', marginTop: 4 }, 
-  subheading: { fontSize: typography.body, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginTop: -8 }, 
-  divider: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10 },
-
-  auditButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, minHeight: 40 },
-  auditText: { color: colors.primary, fontSize: typography.caption, fontFamily: 'Poppins_600SemiBold', marginLeft: 5 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, marginBottom: 2, gap: 10 },
-  filterSelect: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: colors.surface, minHeight: 42 },
-  filterMenu: { borderRadius: 10, borderColor: colors.border, backgroundColor: colors.surface },
-  filterText: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium' },
-  filterLabel: { fontSize: typography.caption, color: colors.textSecondary, fontFamily: 'Poppins_500Medium' },
-
-  alertCard: { flexDirection: 'column', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.card, marginBottom: 16, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 , ...alertLayout.card },
-  escalatedCard: { borderColor: colors.alert, shadowColor: colors.alert, shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 3 },
-  alertCardTextWrap: { flexWrap: 'wrap', gap: 6, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 , ...alertLayout.headerRow },
-  statusPill: { borderRadius: 10, paddingVertical: 4, paddingHorizontal: 16, fontSize: typography.detail, fontFamily: 'Poppins_600SemiBold' },
-  status_open: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-  status_pending: { color: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  status_escalated: { color: colors.alertInk, backgroundColor: colors.alertSoft }, 
-  status_closed: { color: colors.successInk, backgroundColor: colors.successSoft },
-  time: { fontSize: typography.caption, fontFamily: 'Poppins_400Regular', paddingVertical: 4, color: colors.textSecondary },
-  heading1: { fontSize: typography.section, fontFamily: 'Poppins_600SemiBold', marginLeft: 0, marginTop: 8, marginBottom: 6},
-  typeText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.primary, marginLeft: 0, marginBottom: 4},
-  alertSubtitle: { fontSize: typography.detail, fontFamily: 'Poppins_400Regular', marginLeft: 0, marginBottom: 6},
-  locationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 10, padding: 10, marginBottom: 8, ...alertLayout.location },
-  locationLabel: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textSecondary, marginLeft: 10 },
-  locationText: { fontSize: typography.caption, fontFamily: 'Poppins_500Medium', color: colors.textPrimary, marginLeft: 10, marginTop: 1 },
-  statusRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, marginBottom: 8},
-  statusText: { flex: 1, textAlign: 'center', fontSize: typography.caption, fontFamily: 'Poppins_500Medium', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 4, borderWidth: 1 },
-  waiting: { color: colors.warningInk, borderColor: colors.warningInk, backgroundColor: colors.warningSoft }, 
-  safe: { color: colors.successInk, borderColor: colors.successInk, backgroundColor: colors.successSoft }, 
-  notSafe: { color: colors.alertInk, borderColor: colors.alertInk, backgroundColor: colors.alertSoft },
-  detailsButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.primary, paddingVertical: 10, paddingHorizontal: 18, backgroundColor: colors.primarySoft, minHeight: 48, ...alertLayout.details },
-  detailsText: { fontSize: typography.detail, fontFamily: 'Poppins_500Medium', color: colors.primary },
-  
-  emptyWrap: { alignItems: 'center', paddingVertical: 65 },
-  emptyTitle: { fontSize: typography.section, fontFamily: 'Poppins_700Bold', color: colors.textSecondary, marginTop: 14 },
-  emptyText: { fontSize: typography.body, fontFamily: 'Poppins_400Regular', color: colors.textSecondary, textAlign: 'center', marginTop: 8, lineHeight: Math.ceil(typography.detail * 1.5) },
+  container: { flex: 1, backgroundColor: colors.background },
+  controls: { paddingHorizontal: spacing.screen - 4 },
+  list: { paddingHorizontal: spacing.screen - 4, paddingBottom: 24 },
 });

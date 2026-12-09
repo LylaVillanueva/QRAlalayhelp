@@ -18,11 +18,17 @@ export default function useResidentProfile(route) {
     return Promise.all([api.getResident(id), api.listResidentHistory(id)])
       .then(([row, history]) => {
         if (!activeRef.current) return;
+        if (!row) {
+          setResident(null);
+          setAlerts([]);
+          setError('Resident not found.');
+          return;
+        }
         const profile = mapResident(row);
         setResident(profile);
-        setAlerts(history.map((item) => mapIncident(item, [profile])));
+        setAlerts((Array.isArray(history) ? history : []).map((item) => mapIncident(item, [profile])));
       })
-      .catch((err) => { if (activeRef.current) setError(err.message); })
+      .catch((err) => { if (activeRef.current) setError(err?.message || 'Could not load resident.'); })
       .finally(() => { if (activeRef.current) setLoading(false); });
   }, [id]);
 
@@ -34,5 +40,6 @@ export default function useResidentProfile(route) {
     return () => { activeRef.current = false; };
   }, [load]));
 
-  return { resident, setResident, alerts, loading, error, refresh: () => load(false) };
+  const refresh = useCallback(() => load(false), [load]);
+  return { resident, setResident, alerts, loading, error, refresh };
 }

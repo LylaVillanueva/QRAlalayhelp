@@ -10,9 +10,10 @@ published at https://www.qralalay.app).
 
 ## Run on a phone
 
-Requires Node.js 22.13 or newer and **Expo Go for SDK 57** on the phone (the
-Play Store version may be newer; install the SDK 57 build from
-https://expo.dev/go?sdkVersion=57&platform=android&device=true).
+Requires Node.js 22.13 or newer. Expo Go can run the application flows, but it
+does not include MapLibre Native; the location card keeps its requester list,
+coordinates, and directions fallback there. The interactive map requires a
+custom EAS/native build that includes MapLibre.
 
 ```sh
 npm install
@@ -29,6 +30,7 @@ Local configuration lives in `.env` (ignored by Git; see `.env.example`):
 EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
 EXPO_PUBLIC_BACKEND_MODE=supabase
+EXPO_PUBLIC_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
 ```
 
 Only the publishable key belongs here; Expo puts `EXPO_PUBLIC_*` values into
@@ -36,14 +38,22 @@ the app bundle. Without `EXPO_PUBLIC_BACKEND_MODE=supabase` the app uses the
 legacy Express API at `EXPO_PUBLIC_API_BASE_URL`, which is kept until its
 retirement is approved.
 
+The interactive case map uses MapLibre Native with the public OpenFreeMap
+style. It requires no map API key, registration, or billing card. OpenStreetMap
+and OpenMapTiles attribution is displayed in the map card. OpenFreeMap is an
+as-is public service without an availability guarantee; if its tiles fail, the
+location details and external directions remain available.
+
 ## Folder structure
 
 ```text
 App.js, index.js       Expo entry, fonts and providers
 assets/                Icons and images used by app.json and screens
-components/            Shared UI: AppText, AppTextInput, Avatar, ScreenState, ui, LiveLocationMap
-  modals/              AppModal (base dialog), InfoModal, IncidentLogModal, ReasonPromptModal
-  tabs/                Tab bars for each role
+components/            Shared UI: AppText, AppTextInput, Avatar, ScreenState, ui, CaseLocationCard
+  audit/               Activity Log timeline & filter components
+  dialogs/             In-app branded dialog host and modal components
+  modals/              AppModal (base dialog), IncidentLogModal, ReasonPromptModal
+  tabs/                TabBar and role tab button configs (Official, Guardian, Responder)
 constants/             theme.js (palette, type, spacing), translations, legal text, audit types
 contexts/              AppDataContext (live data and actions), AccessibilitySettingsContext
 hooks/                 useSession, useResidentProfile, useNotificationPrefs
@@ -56,7 +66,8 @@ screens/
   shared/              Scanner, confirmation, legal, accessibility, public emergency help, public scan page
 services/              Backend and device communication: api (backend switch), supabaseApi,
                        supabase client, appData, sessions, notifications, push, QR PDF export
-utils/                 Record mappers (models), QR card HTML, photo picking
+utils/                 Record mappers (models), labels, case timeline, audit export,
+                       QR card HTML, photo picking, location history & map helpers
 tests/                 Node test runner suites (no network)
 ```
 

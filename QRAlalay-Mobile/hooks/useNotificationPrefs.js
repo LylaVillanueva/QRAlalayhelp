@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_NOTIFICATION_PREFS, loadNotificationPrefs, saveNotificationPrefs } from "../services/notificationPrefs";
 import { registerDeviceForPush, unregisterDeviceForPush } from "../services/pushRegistration";
 import { notificationPermissions, getExpoPushToken } from "../services/notifications";
@@ -9,27 +9,33 @@ import { notificationPermissions, getExpoPushToken } from "../services/notificat
 // this device with the backend, so turning it off really stops delivery.
 export default function useNotificationPrefs() {
   const [prefs, setPrefs] = useState(DEFAULT_NOTIFICATION_PREFS);
+  const prefsRef = useRef(DEFAULT_NOTIFICATION_PREFS);
   // Only offer the toggle when this device can obtain a push token, i.e. the
   // build has push credentials and notification permission was granted.
   const [pushAvailable, setPushAvailable] = useState(false);
   useEffect(() => {
     let active = true;
-    if (notificationPermissions.supported) getExpoPushToken().then((token) => { if (active) setPushAvailable(!!token); });
+    if (notificationPermissions.supported) {
+      getExpoPushToken().then((token) => { if (active) setPushAvailable(!!token); }).catch(() => {});
+    }
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
     let active = true;
-    loadNotificationPrefs().then((loaded) => { if (active) setPrefs(loaded); });
+    loadNotificationPrefs().then((loaded) => {
+      if (!active) return;
+      prefsRef.current = loaded;
+      setPrefs(loaded);
+    }).catch(() => {});
     return () => { active = false; };
   }, []);
 
   const set = useCallback((key, value) => {
-    setPrefs((prev) => {
-      const next = { ...prev, [key]: value };
-      saveNotificationPrefs(next);
-      return next;
-    });
+    const next = { ...prefsRef.current, [key]: value };
+    prefsRef.current = next;
+    setPrefs(next);
+    saveNotificationPrefs(next).catch(() => {});
   }, []);
 
   const setPushEnabled = useCallback((value) => {

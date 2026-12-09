@@ -1,19 +1,17 @@
-# Edge Functions
+# Supabase Edge Functions
 
-Live CLI verification on 2026-11-26 found eight active functions on Project B. The hosted `issue-qr-card` remains the older v1 implementation; local `issue-qr-card` has been updated and `export-qr-card` is new and absent remotely. Both await the three-migration release sequence, required secret setup, and approval.
+Project B (`jmzpqfgbjigbxkuofaae`) has 11 active functions. The production release status and deployment safeguards are maintained in [`docs/deployment.md`](../../docs/deployment.md).
 
-## Function groups
+## Authorization groups
 
-- Public, rate-limited: `public-qr-view`, `submit-assistance-request`, `public-assistance-status`, `cancel-assistance-request`, `location-share`.
-- Authenticated: `issue-qr-card`, `export-qr-card`, `invite-account`.
-- Worker-only: `notification-worker`, protected by its secret header.
+- Public, capability- or rate-limited: `public-qr-view`, `submit-assistance-request`, `public-assistance-status`, `cancel-assistance-request`, and `location-share`.
+- Authenticated: `issue-qr-card`, `export-qr-card`, `invite-account`, `resend-guardian-invitation`, and `resolve-resident-qr` (JWT verification enabled). The legacy `resend-guardian-invitation` route also handles authorized resends for pending responder and official accounts.
+- Worker-only: `notification-worker` (JWT verification disabled at the gateway; the handler requires the existing `NOTIFICATION_WORKER_SECRET`).
 
-Keep JWT verification enabled for authenticated functions. The worker is protected by its worker secret. Never deploy these functions with unreviewed `--no-verify-jwt` flags.
+Do not disable JWT verification for authenticated functions. The worker is the sole no-user-JWT exception and must retain secret-header authorization. Public functions must retain their existing capability validation, origin restrictions, rate limits, and ownership checks.
 
-## Secrets
+## Current protected secrets
 
-The live secret-name listing confirms `RATE_LIMIT_PEPPER`, `PUBLIC_WEB_ORIGINS`, `PUBLIC_SITE_ORIGIN`, and `NOTIFICATION_WORKER_SECRET`. `QR_CARD_ENCRYPTION_KEY_V1` is required by the updated QR functions and was absent during verification; add it once only if still absent at deployment time. Preserve all existing secrets. `EXPO_ACCESS_TOKEN` and `AUTH_INVITE_REDIRECT_URL` are optional and were absent. Secret values are never included in this status record.
+Project B has `QR_CARD_ENCRYPTION_KEY_V1` and `NOTIFICATION_WORKER_SECRET`. Preserve both values; never generate replacements, print values, or commit them. `EXPO_ACCESS_TOKEN` is optional and currently absent. Never bundle a service-role credential in the mobile or website client.
 
-Use Project B Edge Function Secrets for hosted values. For local function serving only, place test values in ignored `supabase/functions/.env`. Do not commit real secrets or use them in mobile/website builds.
-
-See [API contracts](../../docs/api-contracts.md), [security](../../docs/security.md), and [deployment](../../docs/deployment.md).
+For local function tests, use synthetic values in ignored local configuration only. Do not copy production secrets to local test fixtures.

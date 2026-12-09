@@ -54,7 +54,12 @@ select ok(not exists (
       or has_table_privilege('anon',format('%I.%I',t.table_schema,t.table_name),'DELETE')
       or has_table_privilege('authenticated',format('%I.%I',t.table_schema,t.table_name),'DELETE'))
 ),'client roles cannot write directly to private tables');
-select is((select count(*)::int from pg_catalog.pg_tables p join pg_catalog.pg_class c on c.relname=p.tablename join pg_catalog.pg_namespace n on n.oid=c.relnamespace and n.nspname=p.schemaname where p.schemaname='qralalay' and c.relrowsecurity),20,'RLS is enabled on all foundation and additive tables');
+select ok(
+  (select count(*) > 0 and bool_and(c.relrowsecurity)
+   from pg_catalog.pg_class c
+   join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+   where n.nspname='qralalay' and c.relkind in ('r','p')),
+  'RLS is enabled on all foundation and additive tables');
 select ok(not exists (select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='qralalay' and c.relkind='r' and c.relforcerowsecurity),'RLS is not forced, consistent with the locked foundation baseline');
 select ok(has_function_privilege('authenticated','public.get_my_profile()','EXECUTE'),'authenticated can execute its own-profile helper');
 select ok(not has_function_privilege('anon','public.get_my_profile()','EXECUTE'),'anon cannot execute the profile helper');
