@@ -65,7 +65,7 @@ Deno.test("invitation resend updates the existing account context and uses Auth'
     assert(metadata?.existing_display_preference === "kept", "existing Auth metadata is preserved");
     assert(metadata?.qralalay_profile_id === profileId, "the resend retains the same QRAlalay profile mapping");
     assert(metadata?.qralalay_full_name === "Guardian Example" && metadata?.qralalay_barangay_name === "Barangay 206", "the email uses the trusted profile and barangay context");
-    assert(metadata?.qralalay_apk_download_url === "https://expo.dev/accounts/lylaa04/projects/QRAlalay/builds/ec6cd538-07c2-487d-97cd-1519a9d5fc26", "the email uses the centralized verified APK URL");
+    assert(metadata?.qralalay_apk_download_url === "https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk", "the email uses the centralized public APK URL");
     const resend = mock.calls.find((call) => call.url.includes("/auth/v1/resend"));
     assert(resend?.url.includes("redirect_to=https%3A%2F%2Fwww.qralalay.app%2Fauth%2Fconfirm")
       && resend.body?.type === "signup" && resend.body?.email === email, "the existing unconfirmed account uses the supported signup-confirmation resend with the configured redirect");

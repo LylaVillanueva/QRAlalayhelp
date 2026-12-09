@@ -11,7 +11,7 @@ Deno.test("invitation metadata uses the verified APK URL and database profile co
     role: "responder",
     barangay_name: "  Barangay 206  ",
   });
-  assert(QRALALAY_ANDROID_APK_DOWNLOAD_URL === "https://expo.dev/accounts/lylaa04/projects/QRAlalay/builds/ec6cd538-07c2-487d-97cd-1519a9d5fc26", "the central APK link matches the owner-provided build");
+  assert(QRALALAY_ANDROID_APK_DOWNLOAD_URL === "https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk", "the central APK link points to the new public release artifact");
   assert(metadata.qralalay_full_name === "Jaja Example", "the name is trimmed before email rendering");
   assert(metadata.qralalay_role_label === "Barangay Responder", "the role label is user-friendly");
   assert(metadata.qralalay_barangay_name === "Barangay 206", "the barangay comes from the authorized database context");
@@ -46,6 +46,7 @@ Deno.test("invitation template uses the deliberate confirmation route and gives 
   assert(template.includes("/auth/confirm") && template.includes("{{ .TokenHash }}") && template.includes("type=invite"), "invite email uses the public confirmation route and hashed one-use token");
   assert(!template.includes("{{ .ConfirmationURL }}"), "an email scanner cannot consume a direct Auth link");
   assert(confirmationTemplate.includes("/auth/confirm") && confirmationTemplate.includes("type=signup"), "resend confirmations use the public page too");
+  assert(confirmationTemplate.includes("{{ .Data.qralalay_apk_download_url }}"), "resend confirmation emails include the current APK from the same trusted metadata");
   assert(template.includes("{{ .Data.qralalay_apk_download_url }}"), "the app download button uses centralized metadata");
   assert(template.includes("{{ .Data.qralalay_full_name }}") && template.includes("{{ .Data.qralalay_role_label }}"), "the invitation identifies the recipient and assigned role");
   assert(template.includes("one-time code") && template.includes("do not need to create a password"), "sign-in instructions match the OTP flow");

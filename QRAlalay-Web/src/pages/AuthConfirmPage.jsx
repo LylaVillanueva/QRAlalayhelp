@@ -3,6 +3,7 @@ import { useI18n } from '../i18n.jsx';
 import PageLayout from '../components/PageLayout.jsx';
 import Notice from '../components/Notice.jsx';
 import { parseAuthConfirmationSearch, verifyAuthConfirmation } from '../services/authConfirmation.js';
+import { ANDROID_APK_DOWNLOAD_URL } from '../services/appDownload.js';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || import.meta.env.EXPO_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '';
@@ -52,6 +53,8 @@ export default function AuthConfirmPage() {
           <p>{activation === 'activated' ? t('authConfirmActivatedBody')
             : activation === 'not_eligible' ? t('authConfirmManualActivationBody')
               : t('authConfirmActivationCheckBody')}</p>
+          <a className="button button--primary button--large" href={ANDROID_APK_DOWNLOAD_URL}
+            target="_blank" rel="noopener noreferrer">{t('authConfirmDownloadApp')}</a>
         </Notice>}
         {status === 'network' && <Notice tone="danger" role="alert">
           <p>{t('authConfirmNetwork')}</p>

@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('confirmation page accepts only supported email link types and token hashes', async () => {
   const { parseAuthConfirmationSearch } = await import('../src/services/authConfirmation.js');
@@ -65,4 +67,14 @@ test('confirmation failures stay generic and unsupported types are not sent', as
   });
   assert.deepEqual(rejected, { ok: false, reason: 'invalid' });
   assert.equal(calls, 1);
+});
+
+test('confirmation page download link matches the invitation and resend APK metadata', async () => {
+  const { ANDROID_APK_DOWNLOAD_URL } = await import('../src/services/appDownload.js');
+  const backend = fs.readFileSync(path.resolve(__dirname, '../../QRAlalay-Backend/supabase/functions/_shared/invitation-email.ts'), 'utf8');
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/pages/AuthConfirmPage.jsx'), 'utf8');
+  const match = backend.match(/QRALALAY_ANDROID_APK_DOWNLOAD_URL\s*=\s*"([^"]+)"/);
+  assert.ok(match, 'backend invitation metadata exports a public APK URL');
+  assert.equal(ANDROID_APK_DOWNLOAD_URL, match[1]);
+  assert.ok(page.includes("t('authConfirmDownloadApp')"), 'confirmed users are offered the current APK download');
 });

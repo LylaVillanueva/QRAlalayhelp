@@ -6,6 +6,10 @@
       <h1 style="font-size:24px;">Confirm your email</h1>
       <p>Confirm that you can access this email address. Email verification does not approve a guardian relationship. Your QRAlalay role and resident access remain governed by the barangay’s account and relationship controls.</p>
       <p style="margin:28px 0;"><a href="{{ if .RedirectTo }}{{ .RedirectTo }}{{ else }}{{ .SiteURL }}/auth/confirm{{ end }}?token_hash={{ .TokenHash }}&amp;type=signup" style="display:inline-block;padding:14px 20px;background:#087DB8;color:#FFFFFF;text-decoration:none;border-radius:14px;font-weight:700;">Review and confirm my email</a></p>
+      {{ if .Data.qralalay_apk_download_url }}
+      <p style="margin:18px 0;color:#53616A;">After confirming your email, you can download the current QRAlalay Android app:</p>
+      <p style="margin:18px 0;"><a href="{{ .Data.qralalay_apk_download_url }}" style="display:inline-block;padding:14px 20px;background:#087DB8;color:#FFFFFF;text-decoration:none;border-radius:14px;font-weight:700;">Download QRAlalay for Android</a></p>
+      {{ end }}
       <p style="font-size:13px;color:#53616A;">If you did not request this, you can ignore this message. Do not share your confirmation link or one-time sign-in code.</p>
       <p style="font-size:12px;color:#53616A;">QRAlalay Student Research Team · <a href="mailto:qralalayhelp@gmail.com">qralalayhelp@gmail.com</a> · <a href="https://www.qralalay.app">www.qralalay.app</a></p>
     </div>
