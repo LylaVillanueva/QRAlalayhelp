@@ -71,6 +71,7 @@ async function sendPending({ getEnv, rpc, fetcher }: Required<Dependencies>) {
         title: "QRAlalay assistance update",
         body: "There is an update to a case you can access. Sign in to view it.",
         data: { eventId: row.event_id },
+        channelId: "emergency-alerts",
         sound: "default",
         priority: "high",
       }))),

@@ -11,6 +11,7 @@ import ScreenState from "../components/ScreenState";
 import StartScreen from "../screens/auth/StartScreen";
 import BystanderPublicWeb from '../screens/shared/BystanderPublicWebScreen';
 import PublicEmergencyHelpScreen from '../screens/shared/PublicEmergencyHelpScreen';
+import { notificationPermissions } from '../services/notifications';
 
 const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef();
@@ -43,6 +44,11 @@ export default function AppNavigator({ session, setSession }) {
     pendingEventId.current = null;
     navigationRef.navigate('NotificationInbox', { eventId });
   }, [session?.user?.id]);
+
+  useEffect(() => {
+    // Create the Android channel before a signed-in device registers a token.
+    void notificationPermissions.initialize();
+  }, []);
 
   useEffect(() => {
     let active = true;

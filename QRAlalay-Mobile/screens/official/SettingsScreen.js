@@ -15,6 +15,7 @@ import { ActionButton, Chip } from "../../components/CaseParts";
 import { AccountHeader, AccessibilityGroup, AboutGroup, LogOutButton } from "../../components/SettingsParts";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { AppAlert } from '../../services/dialog';
+import { pushRegistrationStatusKey } from '../../utils/pushRegistrationStatus';
 
 export default function SettingsScreen({ navigation, setSession }) {
   const { t } = useAccessibilitySettings();
@@ -28,7 +29,7 @@ export default function SettingsScreen({ navigation, setSession }) {
   const [contactPrimary, setContactPrimary] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const changeMyPhoto = () => changePhoto({ t, title: t('yourPhoto'), hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
-  const { prefs, setPushEnabled, pushSupported } = useNotificationPrefs();
+  const { prefs, setPushEnabled, pushSupported, pushRegistrationStatus } = useNotificationPrefs();
   const barangayLocation = barangayContacts.find((contact) => contact.locality) || {};
   const locationSummary = [
     barangayLocation.zoneNumber != null ? `${t('zone')} ${barangayLocation.zoneNumber}` : null,
@@ -112,7 +113,11 @@ export default function SettingsScreen({ navigation, setSession }) {
         </Section>
 
         <Section compact title={t('notifications')}>
-          {pushSupported ? <><ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} /><Divider /></> : null}
+          {pushSupported ? <>
+            <ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} />
+            {pushRegistrationStatus !== 'idle' ? <Text style={styles.pushStatus}>{t(pushRegistrationStatusKey(pushRegistrationStatus))}</Text> : null}
+            <Divider />
+          </> : null}
           <LinkRow compact icon="inbox" label={t('notificationInbox')} onPress={() => navigation.navigate('NotificationInbox')} />
         </Section>
 
@@ -198,6 +203,7 @@ export default function SettingsScreen({ navigation, setSession }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30 },
+  pushStatus: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: 18, marginHorizontal: 8, marginBottom: 6 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   contactHint: { color: colors.textSecondary, fontSize: typography.caption, lineHeight: 20, fontFamily: font.regular, marginVertical: 8, paddingHorizontal: 8 },
   contactLocation: { color: colors.textPrimary, fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.medium, marginHorizontal: 8, marginBottom: 4 },

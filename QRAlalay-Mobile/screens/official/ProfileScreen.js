@@ -217,6 +217,8 @@ export default function ProfileScreen({ route, navigation }) {
     setLinkBusy(true);
     try {
       await api.approveGuardianRelationship({ residentId: resident.id, guardianId: link.guardianId, relationship: link.relationship, context: 'pending_review' });
+      setLinks((current) => ({ ...current, links: current.links.map((item) => item.id === link.id
+        ? { ...item, status: 'verified' } : item) }));
       await Promise.all([loadExtras(), refresh()]);
       notice(t('guardianLinked'), t('guardianApprovedBody', { name: link.guardianName }));
     } catch (err) { notice(t('couldNotApproveRelationship'), err.message); }
@@ -229,6 +231,7 @@ export default function ProfileScreen({ route, navigation }) {
     setLinkBusy(true);
     try {
       await api.unlinkGuardianRelationship(target.id, reason);
+      setLinks((current) => ({ ...current, links: current.links.filter((item) => item.id !== target.id) }));
       setUnlinkTarget(null);
       await Promise.all([loadExtras(), refresh()]);
       notice(t('guardianUnlinked'), t('guardianUnlinkedBody', { name: target.guardianName }));
@@ -253,7 +256,14 @@ export default function ProfileScreen({ route, navigation }) {
     const guardian = guardians.find((item) => item.id === linkForm.guardianId);
     setLinkBusy(true);
     try {
-      await api.linkGuardianToResident({ residentId: resident.id, guardianId: linkForm.guardianId, relationship: linkForm.relationship });
+      const linked = await api.linkGuardianToResident({ residentId: resident.id, guardianId: linkForm.guardianId, relationship: linkForm.relationship });
+      const accountStatus = guardianAccountStatuses.get(linkForm.guardianId) || {};
+      setLinks((current) => ({ ...current, unavailable: false, links: [
+        { id: linked.linkId, guardianId: linkForm.guardianId, guardianName: guardian?.fullName || '',
+          guardianEmail: guardian?.email || '', guardianPhone: guardian?.phoneNumber || '',
+          relationship: linkForm.relationship, status: 'verified', ...accountStatus },
+        ...current.links.filter((item) => item.id !== linked.linkId),
+      ] }));
       setLinkForm(null);
       setGuardianApprovalConfirmed(false);
       await Promise.all([loadExtras(), refresh()]);

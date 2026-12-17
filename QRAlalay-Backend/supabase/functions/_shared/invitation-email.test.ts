@@ -52,7 +52,7 @@ Deno.test("invitation template uses the deliberate confirmation route and gives 
   assert(template.includes("one-time code") && template.includes("do not need to create a password"), "sign-in instructions match the OTP flow");
   assert(template.includes("lang=\"fil\"") && template.includes("Kumpirmahin muna ang email"), "Filipino onboarding instructions are present");
   assert(template.includes("activate automatically") && template.includes("official has approved the guardian relationship"), "the invite explains eligible automatic activation while keeping guardian approval separate");
-  assert(template.includes("ask your barangay office to resend"), "expired-link recovery is described without inventing an expiry period");
+  assert(template.includes("sign in with a one-time email code") && template.includes("resend the invitation from Manage Users"), "expired-link recovery offers OTP sign-in or an official resend without inventing an expiry period");
   assert(config.includes('[auth.email.template.confirmation]\nsubject = "Confirm your QRAlalay invitation email"\ncontent_path = "./supabase/templates/confirmation.html"'), "existing-account confirmation resends use the dedicated branded confirmation template");
   assert(config.includes('[auth.email.template.invite]\nsubject = "Your QRAlalay account invitation"\ncontent_path = "./supabase/templates/invite.html"'), "new invitations use the same branded template");
 });

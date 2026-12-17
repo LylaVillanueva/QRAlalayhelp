@@ -20,14 +20,32 @@ const DERIVED = [
   { id: 'closed', key: 'timelineClosed', en: 'Case closed', audit: /clos|resolv/ },
   { id: 'withdrawn', key: 'timelineWithdrawn', en: 'Request withdrawn', audit: /cancel|withdr/ },
 ];
-const ENGLISH = { ...Object.fromEntries(DERIVED.map((item) => [item.key, item.en])), qrRequester: 'Person who scanned the QR card' };
+const ENGLISH = {
+  ...Object.fromEntries(DERIVED.map((item) => [item.key, item.en])),
+  qrRequester: 'Person who scanned the QR card',
+  timelineObservationSafe: 'Safe observation recorded',
+  timelineObservationNotSafe: 'Not Safe observation recorded',
+  timelineObservationUnable: 'Unable to verify recorded',
+  timelineObservationGeneric: 'Safety observation recorded',
+};
 const english = (key) => ENGLISH[key] || key;
 
 function tone(text) {
   const value = String(text || '').toLowerCase();
-  if (/escalat|not safe|unreachable|declin/.test(value)) return 'danger';
-  if (/closed|resolved|safe|approved|reviewed|withdrawn|cancel/.test(value)) return 'success';
+  if (/escalat|\bnot[\s_-]?safe\b|unreachable|declin/.test(value)) return 'danger';
+  if (/\b(closed|resolved|safe|approved|reviewed|withdrawn|cancel)\b/.test(value)) return 'success';
   return 'info';
+}
+
+function observationForAudit(log) {
+  const action = String(log.action || '').toLowerCase();
+  if (!action.includes('safety_observation')) return null;
+  const values = [log.result, log.observation, log.detail, log.metadata?.observation, log.metadata?.result]
+    .map((value) => String(value || '').toLowerCase().trim().replace(/^.*:/, '').replace(/[\s-]+/g, '_'));
+  if (values.includes('not_safe')) return 'not_safe';
+  if (values.includes('safe')) return 'safe';
+  if (values.includes('unable_to_verify')) return 'unable_to_verify';
+  return null; // Legacy generic "success" rows remain neutral and explicit.
 }
 
 function stamp(value) {
@@ -44,7 +62,26 @@ export function buildCaseTimeline(alert, auditLogs = [], t = english) {
   const caseRows = auditLogs.filter((log) => CASE_TARGETS.includes(log.target_type || log.entity_type)
     && (log.target_id || log.entity_id) === alert.id);
   const fromAudit = caseRows
-    .map((log) => ({ id: `audit-${log.id}`, title: log.title, subtitle: log.actor && log.actor !== 'System' ? log.actor : '', at: stamp(log.created_at), action: String(log.action || log.title || '').toLowerCase() }))
+    .map((log) => {
+      const action = String(log.action || log.title || '').toLowerCase();
+      const observation = observationForAudit(log);
+      const observationKeys = {
+        safe: ['timelineObservationSafe', 'Safe observation recorded', 'success'],
+        not_safe: ['timelineObservationNotSafe', 'Not Safe observation recorded', 'danger'],
+        unable_to_verify: ['timelineObservationUnable', 'Unable to verify recorded', 'pending'],
+      };
+      const presentation = observationKeys[observation];
+      return {
+        id: `audit-${log.id}`,
+        title: presentation ? t(presentation[0])
+          : action.includes('safety_observation') ? t('timelineObservationGeneric') : log.title,
+        titleEn: presentation?.[1] || null,
+        tone: presentation?.[2] || null,
+        subtitle: log.actor && log.actor !== 'System' ? log.actor : '',
+        at: stamp(log.created_at),
+        action,
+      };
+    })
     .filter((item) => item.at !== null);
 
   const withdrawn = alert.outcome === 'cancelled';
@@ -68,5 +105,5 @@ export function buildCaseTimeline(alert, auditLogs = [], t = english) {
 
   return [...derived, ...fromAudit]
     .sort((left, right) => left.at - right.at)
-    .map(({ audit, action, titleEn, ...item }) => ({ ...item, tone: tone(titleEn || item.title), time: formatClock(item.at) }));
+    .map(({ audit, action, titleEn, tone: explicitTone, ...item }) => ({ ...item, tone: explicitTone || tone(titleEn || item.title), time: formatClock(item.at) }));
 }

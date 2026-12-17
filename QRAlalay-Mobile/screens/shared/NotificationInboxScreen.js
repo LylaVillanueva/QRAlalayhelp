@@ -30,6 +30,7 @@ const TITLES = {
   case_closed: 'timelineClosed',
   guardian_invitation_created: 'notifInvitationRequested',
   guardian_relationship_approved: 'notifRelationshipApproved',
+  guardian_relationship_revoked: 'notifRelationshipRevoked',
 };
 
 // Full wording for account notices, shown when the notice is opened. The
@@ -37,12 +38,14 @@ const TITLES = {
 const ACCOUNT_DETAILS = {
   guardian_invitation_created: { short: 'notifInvitationShort', full: 'notifInvitationFull' },
   guardian_relationship_approved: { short: 'notifRelationshipShort', full: 'notifRelationshipFull' },
+  guardian_relationship_revoked: { short: 'notifRelationshipRevokedShort', full: 'notifRelationshipRevokedFull' },
 };
 
 const ICONS = {
   case_escalated: ['exclamation-triangle', 'danger'], case_closed: ['check-circle', 'success'], case_report_reviewed: ['clipboard-check', 'success'],
   case_report_submitted: ['file-alt', 'info'], guardian_safety_observation: ['user-friends', 'info'], responder_safety_observation: ['user-shield', 'info'],
   guardian_invitation_created: ['envelope', 'pending'], guardian_relationship_approved: ['user-check', 'success'],
+  guardian_relationship_revoked: ['user-minus', 'pending'],
 };
 
 // Group keys double as translation keys.

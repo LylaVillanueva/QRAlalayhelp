@@ -75,11 +75,13 @@ export function categoryLabel(key, t) { const category = AUDIT_CATEGORY_BY_KEY[k
 // The backend's result column holds 'success' or a short outcome/reason
 // (e.g. 'updated', 'pending', a typed reason). Single-word codes are made
 // readable; free text is shown as written.
-function readableResult(result) {
+function readableResult(result, t) {
+  const outcomeKey = { safe: 'auditOutcomeSafe', not_safe: 'auditOutcomeNotSafe', unable_to_verify: 'auditOutcomeUnableToVerify' }[result];
+  if (outcomeKey) return t(outcomeKey);
   return /^[a-z_]+$/.test(result) ? result.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : result;
 }
 export function entryOutcome(entry, t) {
-  return [entry.result ? readableResult(entry.result) : t('auditResultDone'), entry.detail].filter(Boolean).join(' · ');
+  return [entry.result ? readableResult(entry.result, t) : t('auditResultDone'), entry.detail].filter(Boolean).join(' · ');
 }
 
 // ---------- Dates ----------

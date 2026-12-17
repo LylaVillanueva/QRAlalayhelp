@@ -50,6 +50,7 @@ function validatePreviewTestBackend() {
 
 module.exports = ({ config }) => {
   const previewTest = process.env.APP_VARIANT === 'preview-test';
+  const releaseApk = process.env.APP_VARIANT === 'release-apk';
   if (previewTest) {
     if (process.env.EXPO_PUBLIC_BACKEND_MODE !== 'supabase') {
       throw new Error('preview-test requires EXPO_PUBLIC_BACKEND_MODE=supabase.');
@@ -60,6 +61,10 @@ module.exports = ({ config }) => {
   return {
     ...config,
     ...staticConfig,
+    plugins: [
+      ...(staticConfig.plugins || []),
+      ...(releaseApk ? ['./plugins/withReleaseApkArchitectures'] : []),
+    ],
     ...(previewTest ? { name: 'QRAlalay Test' } : {}),
     android: {
       ...staticConfig.android,

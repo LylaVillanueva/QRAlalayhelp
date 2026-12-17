@@ -5,21 +5,51 @@
 // instead of crashing the app.
 export function createNotificationPermissions({ platform, isExpoGo, loadNotifications }) {
   const supported = platform !== 'web' && !isExpoGo;
+  async function ensureAndroidChannel(notifications) {
+    if (platform !== 'android') return;
+    await notifications.setNotificationChannelAsync('emergency-alerts', {
+      name: 'Emergency alerts',
+      importance: notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 150, 250],
+      sound: 'default',
+      enableVibrate: true,
+      showBadge: true,
+    });
+  }
   return {
     supported,
-    async request() {
-      if (!supported) return { supported: false, granted: false };
+    async initialize() {
+      if (!supported) return { supported: false, status: 'unsupported' };
       try {
         const notifications = await loadNotifications();
-        if (platform === 'android') {
-          await notifications.setNotificationChannelAsync('emergency-alerts', {
-            name: 'Emergency alerts', importance: notifications.AndroidImportance.HIGH,
-          });
-        }
-        const result = await notifications.requestPermissionsAsync();
-        return { supported: true, granted: result.granted };
+        await ensureAndroidChannel(notifications);
+        return { supported: true, status: 'ready' };
       } catch {
-        return { supported: false, granted: false };
+        return { supported: true, status: 'channel_unavailable' };
+      }
+    },
+    async getStatus() {
+      if (!supported) return { supported: false, status: 'unsupported' };
+      try {
+        const notifications = await loadNotifications();
+        await ensureAndroidChannel(notifications);
+        const result = await notifications.getPermissionsAsync();
+        return { supported: true, status: result.granted ? 'granted' : 'denied' };
+      } catch {
+        return { supported: true, status: 'unavailable' };
+      }
+    },
+    async request() {
+      if (!supported) return { supported: false, granted: false, status: 'unsupported' };
+      try {
+        const notifications = await loadNotifications();
+        await ensureAndroidChannel(notifications);
+        const current = await notifications.getPermissionsAsync();
+        if (current.granted) return { supported: true, granted: true, status: 'granted' };
+        const result = await notifications.requestPermissionsAsync();
+        return { supported: true, granted: result.granted, status: result.granted ? 'granted' : 'permission_denied' };
+      } catch {
+        return { supported: true, granted: false, status: 'permission_unavailable' };
       }
     },
   };

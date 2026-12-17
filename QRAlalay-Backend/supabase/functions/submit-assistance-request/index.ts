@@ -12,6 +12,7 @@ import {
   serviceRpc,
   sha256Hex,
 } from "../_shared/http.ts";
+import { dispatchNotificationWorkerBestEffort } from "../_shared/notification-dispatch.ts";
 
 export async function handleSubmitAssistanceRequest(request: Request) {
   if (request.method === "OPTIONS") return preflight(request);
@@ -110,6 +111,14 @@ export async function handleSubmitAssistanceRequest(request: Request) {
     );
     const result = Array.isArray(rows) ? rows[0] : rows;
     if (!result?.case_id) throw new Error("missing case result");
+    const edgeRuntime = (globalThis as typeof globalThis & {
+      EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
+    }).EdgeRuntime;
+    dispatchNotificationWorkerBestEffort({
+      supabaseUrl: Deno.env.get("SUPABASE_URL"),
+      secret: Deno.env.get("NOTIFICATION_WORKER_SECRET"),
+      waitUntil: edgeRuntime?.waitUntil?.bind(edgeRuntime),
+    });
     // Confirm what the database actually retained before the client labels
     // the captured GPS point as submitted. Older clients ignore these additive
     // fields; if status lookup is unavailable, they can retry the status call.

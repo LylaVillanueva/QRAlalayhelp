@@ -48,6 +48,9 @@
       "credentialsSource": "remote",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "release-apk"
       }
     }
   }

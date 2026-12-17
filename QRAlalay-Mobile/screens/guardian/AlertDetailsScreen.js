@@ -20,6 +20,7 @@ import {
   computeAge,
 } from "../../components/ActiveEventParts";
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { responderTeamStatus } from '../../utils/responderStatus';
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { useAppData } from "../../contexts/AppDataContext";
@@ -74,14 +75,9 @@ export default function AlertDetails({ route, navigation }) {
           }
           : null;
 
-  const responderAssignmentText = !alert.responderName
-    ? t('barangayAssigning')
-    : alert.assignment_status === 'pending_acceptance'
-      ? t('assignmentPendingAcceptance')
-      : t('assignedChip');
-  const responderAssignmentTone = !alert.responderName
-    ? 'neutral'
-    : alert.assignment_status === 'pending_acceptance' ? 'pending' : 'info';
+  const responderDisplay = responderTeamStatus(alert, t, { unassignedKey: 'barangayAssigning' });
+  const responderAssignmentText = responderDisplay.text;
+  const responderAssignmentTone = responderDisplay.tone;
 
   const openObservation = (decision) => navigation.navigate('ConfirmationScreen', { status: decision, alertId: alert.id });
   const guardianQuestion = alert.residentName
@@ -118,6 +114,7 @@ export default function AlertDetails({ route, navigation }) {
             name={alert.responderName || t('noResponderAssigned')}
             statusText={responderAssignmentText}
             statusTone={responderAssignmentTone}
+            note={responderDisplay.note}
           />
           <TeamMemberRow
             icon="phone-alt"

@@ -22,6 +22,7 @@ import {
   confirmAndCallPhone,
 } from "../../components/ActiveEventParts";
 import { observationLabel, residentTypeLabel, stageLabel } from '../../utils/labels';
+import { responderTeamStatus } from '../../utils/responderStatus';
 import { buildCaseTimeline } from "../../utils/caseTimeline";
 import { useAccessibilitySettings } from '../../contexts/AccessibilitySettingsContext';
 import { useAppData } from "../../contexts/AppDataContext";
@@ -123,14 +124,9 @@ export default function AlertDetails({ route, navigation }) {
           }
           : null;
 
-  const responderAssignmentText = !alert.responderName
-    ? t('waitingForOfficial')
-    : alert.assignment_status === 'pending_acceptance'
-      ? t('assignmentPendingAcceptance')
-      : t('assignmentAccepted');
-  const responderAssignmentTone = !alert.responderName
-    ? 'neutral'
-    : alert.assignment_status === 'pending_acceptance' ? 'pending' : 'success';
+  const responderDisplay = responderTeamStatus(alert, t);
+  const responderAssignmentText = responderDisplay.text;
+  const responderAssignmentTone = responderDisplay.tone;
 
   const guardianParticipationText = alert.guardianUnreachableReason
     ? `${alert.guardianUnreachableBySystem ? t('unreachableAuto') : t('unreachable')}: ${alert.guardianUnreachableReason}`
@@ -191,7 +187,7 @@ export default function AlertDetails({ route, navigation }) {
             name={alert.responderName || t('noResponderAssigned')}
             statusText={responderAssignmentText}
             statusTone={responderAssignmentTone}
-            note={alert.responderUnreachableReason ? t('couldNotReachLocation', { reason: alert.responderUnreachableReason }) : null}
+            note={responderDisplay.note}
             actions={[
               alert.status !== 'closed' && alert.responderName ? {
                 label: t('reassignResponder'),

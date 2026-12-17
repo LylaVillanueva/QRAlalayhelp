@@ -41,6 +41,24 @@ test('events without a valid time are left out, and titles follow the language',
   assert.deepEqual(items.map((item) => item.title), ['fil:timelineCreated', 'fil:timelineWithdrawn']);
 });
 
+test('safety observation outcomes have explicit labels and safe tones; legacy success stays neutral', async () => {
+  const { buildCaseTimeline } = await load();
+  const base = { id: 'case-1', target_type: 'assistance_case', target_id: 'case-1',
+    action: 'safety_observation.recorded', title: 'Safety observation recorded', actor: 'Synthetic observer',
+    created_at: '2026-12-03T01:15:00Z' };
+  const outcome = (result) => buildCaseTimeline({ id: 'case-1' }, [{ ...base, id: result, result }])[0];
+  const notSafe = outcome('not_safe');
+  assert.equal(notSafe.title, 'Not Safe observation recorded');
+  assert.equal(notSafe.tone, 'danger');
+  assert.equal(outcome('safe').title, 'Safe observation recorded');
+  assert.equal(outcome('safe').tone, 'success');
+  assert.equal(outcome('unable_to_verify').tone, 'pending');
+  const legacy = outcome('success');
+  assert.equal(legacy.title, 'Safety observation recorded');
+  assert.equal(legacy.tone, 'info');
+  assert.doesNotMatch(legacy.title.toLowerCase(), /\bsafe\b/);
+});
+
 test('every details screen hides the activity section when nothing was recorded', () => {
   for (const role of ['official', 'responder', 'guardian']) {
     const details = read(`screens/${role}/AlertDetailsScreen.js`);

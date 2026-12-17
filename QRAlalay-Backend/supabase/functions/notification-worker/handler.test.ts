@@ -60,6 +60,7 @@ Deno.test("the worker sends generic push content, records tickets, checks receip
   const pushPayload = JSON.stringify(pushBodies[0]);
   assert(pushPayload.includes("event-1") && pushPayload.includes("event-2"), "the batch keeps each event reference in order");
   assert(!pushPayload.match(/resident|coordinate|medical|requestToken/i), "push payloads contain no private details");
+  assert((pushBodies[0] as Array<Record<string, unknown>>).every((message) => message.channelId === "emergency-alerts"), "every push targets the configured high-importance Android channel");
   assert(calls.some((call) => call.name === "finish_notification_attempt" && call.args.p_provider_ticket_id === "ticket-1"), "provider ticket is persisted");
   assert(calls.some((call) => call.name === "finish_notification_attempt" && call.args.p_error_code === "DeviceNotRegistered" && call.args.p_permanent_failure === true), "invalid device tokens are marked permanently failed");
   assert(calls.some((call) => call.name === "finish_notification_receipt" && call.args.p_receipt_status === "ok"), "delivery receipt is persisted");

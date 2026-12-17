@@ -22,7 +22,7 @@ export default function AuthConfirmPage() {
   }, []);
 
   async function confirmEmail() {
-    if (status !== 'ready' || !tokenHash) return;
+    if (!['ready', 'network', 'rate_limited'].includes(status) || !tokenHash) return;
     setStatus('working');
     const result = await verifyAuthConfirmation({
       supabaseUrl: SUPABASE_URL,
@@ -30,9 +30,9 @@ export default function AuthConfirmPage() {
       tokenHash,
       type: credential.type,
     });
-    setTokenHash(null);
+    if (!['network', 'rate_limited'].includes(result.reason)) setTokenHash(null);
     setActivation(result.activation || null);
-    setStatus(result.ok ? 'confirmed' : result.reason === 'network' ? 'network' : 'invalid');
+    setStatus(result.ok ? 'confirmed' : result.reason === 'network' ? 'network' : result.reason === 'rate_limited' ? 'rate_limited' : 'invalid');
   }
 
   return (
@@ -55,12 +55,11 @@ export default function AuthConfirmPage() {
               : t('authConfirmActivationCheckBody')}</p>
           <a className="button button--primary button--large" href={ANDROID_APK_DOWNLOAD_URL}
             target="_blank" rel="noopener noreferrer">{t('authConfirmDownloadApp')}</a>
+          <p className="helper-text">{t('authConfirmDownloadTip')}</p>
         </Notice>}
-        {status === 'network' && <Notice tone="danger" role="alert">
-          <p>{t('authConfirmNetwork')}</p>
-          <button className="button button--secondary" type="button" onClick={() => {
-            setTokenHash(credential.tokenHash); setStatus('ready');
-          }}>{t('tryAgain')}</button>
+        {(status === 'network' || status === 'rate_limited') && <Notice tone="danger" role="alert">
+          <p>{status === 'rate_limited' ? t('authConfirmRateLimited') : t('authConfirmNetwork')}</p>
+          <button className="button button--secondary" type="button" onClick={confirmEmail}>{t('tryAgain')}</button>
         </Notice>}
         {status === 'invalid' && <Notice tone="warning" role="status">
           <p>{t('authConfirmInvalid')}</p>

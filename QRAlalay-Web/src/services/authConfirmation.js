@@ -12,22 +12,31 @@ export function parseAuthConfirmationSearch(search) {
 
 // Call only after an explicit user action. The raw Auth response (including
 // any returned session tokens) remains in memory and is never persisted/logged.
-export async function verifyAuthConfirmation({ supabaseUrl, anonKey, tokenHash, type, fetchImpl = fetch }) {
+const defaultSleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+export async function verifyAuthConfirmation({ supabaseUrl, anonKey, tokenHash, type, fetchImpl = fetch, sleepImpl = defaultSleep }) {
   const base = String(supabaseUrl || '').replace(/\/$/, '');
   if (!/^https:\/\//.test(base) || !anonKey || !tokenHash || !CONFIRMATION_TYPES.has(type)) {
     return { ok: false, reason: 'invalid' };
   }
-  let response;
-  try {
-    response = await fetchImpl(`${base}/auth/v1/verify`, {
-      method: 'POST',
-      headers: { apikey: anonKey, authorization: `Bearer ${anonKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ token_hash: tokenHash, type }),
-      signal: AbortSignal.timeout(15000),
-    });
-  } catch {
-    return { ok: false, reason: 'network' };
+  let response = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      response = await fetchImpl(`${base}/auth/v1/verify`, {
+        method: 'POST',
+        headers: { apikey: anonKey, authorization: `Bearer ${anonKey}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ token_hash: tokenHash, type }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      response = null;
+    }
+    if (response?.status === 429) return { ok: false, reason: 'rate_limited' };
+    const transient = !response || response.status >= 500;
+    if (!transient) break;
+    if (attempt < 2) await sleepImpl(1000 * (attempt + 1));
   }
+  if (!response || response.status === 429 || response.status >= 500) return { ok: false, reason: 'network' };
   if (!response.ok) return { ok: false, reason: 'invalid' };
   const payload = await response.json().catch(() => null);
   const user = payload?.user;

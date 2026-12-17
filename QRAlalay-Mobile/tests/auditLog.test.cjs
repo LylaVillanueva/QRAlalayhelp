@@ -60,6 +60,15 @@ test('actor roles distinguish staff, public helpers and automatic actions', asyn
   assert.equal(actorRoleFor({ actor_id: null, action: 'public_location.expired' }), 'system');
 });
 
+test('structured safety outcomes use bilingual labels in activity log and exports', async () => {
+  const { entryOutcome } = await load();
+  assert.equal(entryOutcome({ result: 'not_safe', detail: '' }, t), 'Not Safe');
+  assert.equal(entryOutcome({ result: 'safe', detail: '' }, t), 'Safe');
+  assert.equal(entryOutcome({ result: 'unable_to_verify', detail: '' }, t), 'Unable to verify');
+  const fil = (key, params) => translate('fil', key, params);
+  assert.equal(entryOutcome({ result: 'not_safe', detail: '' }, fil), 'Hindi ligtas');
+});
+
 function rows(count, start = Date.parse('2026-12-04T12:00:00Z')) {
   return Array.from({ length: count }, (_, i) => ({
     audit_id: `id-${String(i).padStart(5, '0')}`, created_at: new Date(start - Math.floor(i / 3) * 60000).toISOString(),

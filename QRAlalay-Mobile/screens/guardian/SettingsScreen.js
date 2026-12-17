@@ -10,12 +10,14 @@ import useNotificationPrefs from "../../hooks/useNotificationPrefs";
 import { Section, Divider, ToggleRow, LinkRow, InfoRow } from "../../components/ui";
 import { AccountHeader, AccessibilityGroup, AboutGroup, LogOutButton } from "../../components/SettingsParts";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
+import Text from "../../components/AppText";
+import { pushRegistrationStatusKey } from '../../utils/pushRegistrationStatus';
 
 export default function SettingsScreen({ navigation, setSession }) {
   const { t } = useAccessibilitySettings();
   const { users, residents, account, myPhotoUrl, setAccountPhoto } = useAppData();
   const changeMyPhoto = () => changePhoto({ t, title: t('yourPhoto'), hasPhoto: !!myPhotoUrl, save: (image) => setAccountPhoto(account.id, image) });
-  const { prefs, setPushEnabled, pushSupported } = useNotificationPrefs();
+  const { prefs, setPushEnabled, pushSupported, pushRegistrationStatus } = useNotificationPrefs();
 
   const guardianAccount = useMemo(() => users.find((user) => user.id === account.id), [users, account.id]);
   const wardIds = guardianAccount?.wardIds || [];
@@ -40,7 +42,11 @@ export default function SettingsScreen({ navigation, setSession }) {
         </Section>
 
         <Section compact title={t('notifications')}>
-          {pushSupported ? <><ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} /><Divider /></> : null}
+          {pushSupported ? <>
+            <ToggleRow compact label={t('pushNotifications')} value={prefs.pushEnabled} onChange={setPushEnabled} />
+            {pushRegistrationStatus !== 'idle' ? <Text style={styles.pushStatus}>{t(pushRegistrationStatusKey(pushRegistrationStatus))}</Text> : null}
+            <Divider />
+          </> : null}
           <LinkRow compact icon="inbox" label={t('notificationInbox')} onPress={() => navigation.navigate('NotificationInbox')} />
         </Section>
 
@@ -60,4 +66,5 @@ export default function SettingsScreen({ navigation, setSession }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollContent: { padding: spacing.screen - 4, paddingTop: 4, paddingBottom: 30 },
+  pushStatus: { fontSize: 12, color: colors.textSecondary, marginHorizontal: 8, marginBottom: 6 },
 });

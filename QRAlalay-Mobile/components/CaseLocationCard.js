@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -155,7 +156,13 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   const [mapReady, setMapReady] = useState(false);
   const [mapUnavailable, setMapUnavailable] = useState(false);
   const [mapRetry, setMapRetry] = useState(0);
+  const [expandedMapVisible, setExpandedMapVisible] = useState(false);
+  const [expandedMapReady, setExpandedMapReady] = useState(false);
+  const [expandedMapUnavailable, setExpandedMapUnavailable] = useState(false);
+  const [expandedMapRetry, setExpandedMapRetry] = useState(0);
   const cameraRef = useRef(null);
+  const expandedCameraRef = useRef(null);
+  const expandedMapTimer = useRef(null);
   const mapLoadTimer = useRef(null);
   const lastFitSignature = useRef('');
   const historyRequest = useRef(0);
@@ -495,6 +502,12 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
     if (center) cameraRef.current.easeTo({ center, zoom: 16, duration: 350 });
   }, [selectedPoint, mapReady, point?.latitude, point?.longitude]);
 
+  useEffect(() => {
+    if (!expandedMapVisible || !expandedMapReady || !expandedCameraRef.current || !point) return;
+    const center = coordinatesForMap(point);
+    if (center) expandedCameraRef.current.easeTo({ center, zoom: 16, duration: 350 });
+  }, [expandedMapVisible, expandedMapReady, expandedMapRetry, selectedPoint, point?.latitude, point?.longitude]);
+
   async function directionsFor(targetPoint) {
     const url = directionsUrlForLocation(targetPoint);
     if (!url) return;
@@ -505,12 +518,35 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
   function viewOnMap(targetPoint) {
     if (!targetPoint) return;
     setSelectedPoint(recordKey(targetPoint));
-    if (!hasNativeMap || mapUnavailable) {
-      void directionsFor(targetPoint);
-    }
+    setExpandedMapUnavailable(false);
+    setExpandedMapReady(false);
+    setExpandedMapVisible(true);
+  }
+
+  function closeExpandedMap() {
+    if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+    expandedMapTimer.current = null;
+    setExpandedMapVisible(false);
+    setExpandedMapReady(false);
+    setExpandedMapUnavailable(false);
   }
 
   const hasNativeMap = NativeMap && NativeCamera && NativeMarker;
+  useEffect(() => {
+    if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+    expandedMapTimer.current = null;
+    if (!expandedMapVisible || !hasNativeMap) return undefined;
+    setExpandedMapReady(false);
+    setExpandedMapUnavailable(false);
+    expandedMapTimer.current = setTimeout(() => {
+      expandedMapTimer.current = null;
+      setExpandedMapUnavailable(true);
+    }, MAP_LOAD_TIMEOUT_MS);
+    return () => {
+      if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+      expandedMapTimer.current = null;
+    };
+  }, [expandedMapVisible, expandedMapRetry, hasNativeMap]);
   const kindOf = (item) => markerKind(item, group?.latest);
   const groupState = group ? requesterState(group) : 'unavailable';
   const groupHistoryStatus = group
@@ -595,7 +631,8 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         <Text style={styles.buttonText}>{t('locRetryMap')}</Text>
       </TouchableOpacity>
     </View> : null}
-    {mapPoints.length > 0 && hasNativeMap && !mapUnavailable ? <NativeMap
+    {mapPoints.length > 0 && hasNativeMap && !mapUnavailable && !expandedMapVisible ? <View style={styles.mapFrame}>
+      <NativeMap
       key={`case-location-map-${alert.id}-${mapRetry}`}
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
@@ -621,7 +658,13 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
             </View>}
         </NativeMarker>;
       })}
-    </NativeMap> : null}
+      </NativeMap>
+      <TouchableOpacity style={styles.expandMapButton} accessibilityRole="button"
+        accessibilityLabel={t('locExpandMap')} onPress={() => viewOnMap(point || mapPoints[0])}>
+        <FontAwesome5 name="expand-alt" size={13} color={colors.primary} />
+        <Text style={styles.expandMapText}>{t('locExpandMap')}</Text>
+      </TouchableOpacity>
+    </View> : null}
 
     {!loading && group && !point ? <View style={styles.summary}>
       {group.current?.locationDescription ? <Text style={styles.address}>{group.current.locationDescription}</Text> : null}
@@ -820,6 +863,113 @@ export default function CaseLocationCard({ alert, allowRequesterLocations = fals
         ) : null}
       </View>}
     </View>
+    <Modal visible={expandedMapVisible} animationType="slide" presentationStyle="fullScreen"
+      onRequestClose={closeExpandedMap}>
+      <SafeAreaView style={styles.expandedContainer} edges={['top', 'right', 'bottom', 'left']}>
+        <View style={styles.expandedHeader}>
+          <TouchableOpacity style={styles.expandedClose} accessibilityRole="button"
+            accessibilityLabel={t('locCloseMap')} onPress={closeExpandedMap}>
+            <FontAwesome5 name="arrow-left" size={17} color={colors.primary} />
+            <Text style={styles.expandedCloseText}>{t('locCloseMap')}</Text>
+          </TouchableOpacity>
+          <Text style={styles.expandedTitle} numberOfLines={1}>{t('location')}</Text>
+          <View style={styles.expandedHeaderSpacer} />
+        </View>
+        <View style={styles.expandedMapArea}>
+          {hasNativeMap && !expandedMapUnavailable ? <NativeMap
+            key={`case-location-expanded-${alert.id}-${expandedMapRetry}`}
+            style={styles.expandedMap}
+            mapStyle={MAP_STYLE_URL}
+            attribution
+            attributionPosition={{ bottom: 168, right: 8 }}
+            logo={false}
+            onWillStartLoadingMap={() => {
+              if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+              expandedMapTimer.current = setTimeout(() => {
+                expandedMapTimer.current = null;
+                setExpandedMapUnavailable(true);
+              }, MAP_LOAD_TIMEOUT_MS);
+            }}
+            onDidFinishRenderingMapFully={() => {
+              if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+              expandedMapTimer.current = null;
+              setExpandedMapUnavailable(false);
+              setExpandedMapReady(true);
+            }}
+            onDidFailLoadingMap={() => {
+              if (expandedMapTimer.current) clearTimeout(expandedMapTimer.current);
+              expandedMapTimer.current = null;
+              setExpandedMapReady(false);
+              setExpandedMapUnavailable(true);
+            }}>
+            <NativeCamera ref={expandedCameraRef}
+              initialViewState={{ center: coordinatesForMap(point || mapPoints[0]), zoom: 16 }} />
+            {mapPoints.map((item) => {
+              const kind = kindOf(item);
+              const selected = point && recordKey(item) === recordKey(point);
+              const color = stateColor(item.recordState) === colors.textSecondary ? colors.primary : stateColor(item.recordState);
+              return <NativeMarker key={`expanded-${recordKey(item)}`} id={`expanded-${recordKey(item)}`}
+                lngLat={coordinatesForMap(item)} selected={selected}
+                onPress={() => setSelectedPoint(recordKey(item))}
+                accessibilityRole="button" accessibilityLabel={`${pointTitle(item, kind, t)}, ${pointStateLabel(item, t)}`}>
+                {kind === 'initial'
+                  ? <View style={[styles.ring, { borderColor: color }, selected && styles.markerSelected]} />
+                  : <View style={[styles.pin, { backgroundColor: color }, selected && styles.markerSelected]}>
+                    <Text style={styles.pinText}>{group?.requesterNumber ?? '•'}</Text>
+                  </View>}
+              </NativeMarker>;
+            })}
+          </NativeMap> : <View style={styles.expandedFallback}>
+            <FontAwesome5 name="map-marked-alt" size={28} color={expandedMapUnavailable ? colors.warningInk : colors.primary} />
+            <Text style={styles.expandedFallbackTitle}>{expandedMapUnavailable ? t('locTilesUnavailable') : t('locMapPreviewUnavailable')}</Text>
+            <Text style={styles.meta}>{expandedMapUnavailable ? t('locTilesUnavailableBody') : t('locMapPreviewUnavailableBody')}</Text>
+            {point && <TouchableOpacity style={styles.expandedDirections} accessibilityRole="button"
+              onPress={() => void directionsFor(point)}>
+              <FontAwesome5 name="directions" size={14} color={colors.onPrimary} />
+              <Text style={styles.expandedDirectionsText}>{t('locDirections')}</Text>
+            </TouchableOpacity>}
+            {hasNativeMap && <TouchableOpacity style={styles.expandedRetry} accessibilityRole="button"
+              onPress={() => { setExpandedMapUnavailable(false); setExpandedMapReady(false); setExpandedMapRetry((value) => value + 1); }}>
+              <Text style={styles.buttonText}>{t('locRetryMap')}</Text>
+            </TouchableOpacity>}
+          </View>}
+          {hasNativeMap && !expandedMapUnavailable && <View style={styles.mapControls}>
+            <TouchableOpacity style={styles.mapControl} accessibilityRole="button" accessibilityLabel={t('locZoomIn')}
+              onPress={() => expandedCameraRef.current?.zoomTo(18, { duration: 180 })}>
+              <FontAwesome5 name="search-plus" size={16} color={colors.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.mapControl} accessibilityRole="button" accessibilityLabel={t('locZoomOut')}
+              onPress={() => expandedCameraRef.current?.zoomTo(12, { duration: 180 })}>
+              <FontAwesome5 name="search-minus" size={16} color={colors.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.mapControl} accessibilityRole="button" accessibilityLabel={t('locRecenterMap')}
+              onPress={() => {
+                const center = coordinatesForMap(point);
+                if (center) expandedCameraRef.current?.easeTo({ center, zoom: 16, duration: 250 });
+              }}>
+              <FontAwesome5 name="crosshairs" size={16} color={colors.primary} />
+            </TouchableOpacity>
+          </View>}
+        </View>
+        {point && <View style={styles.expandedPointCard}>
+          <View style={styles.expandedPointHeading}>
+            <Text style={styles.expandedPointTitle}>{pointTitle(point, kindOf(point), t)}</Text>
+            <Text style={styles.expandedPointState}>{pointStateLabel(point, t)}</Text>
+          </View>
+          <Text style={styles.expandedPointAddress}>
+            {resolvedAddressFor(point) || t('locCoordinates', { value: coordinatesText(point.latitude, point.longitude) })}
+          </Text>
+          {locationSummary.landmark ? <Text style={styles.meta}>{t('locLandmark', { landmark: locationSummary.landmark })}</Text> : null}
+          {(point.serverReceivedAt || point.deviceCapturedAt) ? <Text style={styles.meta}>
+            {t('locLastUpdated', { time: when(point.serverReceivedAt || point.deviceCapturedAt) })}
+          </Text> : null}
+          <TouchableOpacity style={styles.expandedDirections} accessibilityRole="button" onPress={() => void directionsFor(point)}>
+            <FontAwesome5 name="directions" size={14} color={colors.onPrimary} />
+            <Text style={styles.expandedDirectionsText}>{t('locDirections')}</Text>
+          </TouchableOpacity>
+        </View>}
+      </SafeAreaView>
+    </Modal>
   </View>;
 }
 
@@ -839,7 +989,35 @@ const styles = StyleSheet.create({
   tabText: { fontSize: typography.caption, color: colors.textPrimary, fontFamily: font.medium },
   tabTextSelected: { color: colors.primary, fontFamily: font.semibold },
   noticeBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: colors.warningSoft, borderRadius: radius.md, padding: 10 },
+  mapFrame: { height: 156, position: 'relative', borderRadius: radius.md, overflow: 'hidden' },
   map: { height: 156, borderRadius: radius.md, overflow: 'hidden' },
+  expandMapButton: { position: 'absolute', right: 8, top: 8, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7,
+    borderRadius: radius.pill, paddingHorizontal: 12, backgroundColor: colors.surface, ...shadow.card },
+  expandMapText: { color: colors.primary, fontSize: typography.caption, fontFamily: font.semibold },
+  expandedContainer: { flex: 1, backgroundColor: colors.background },
+  expandedHeader: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14,
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  expandedClose: { minHeight: 48, minWidth: 72, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  expandedCloseText: { color: colors.primary, fontSize: typography.caption, fontFamily: font.semibold },
+  expandedTitle: { flex: 1, textAlign: 'center', color: colors.textPrimary, fontSize: typography.detail, fontFamily: font.semibold },
+  expandedHeaderSpacer: { width: 72 },
+  expandedMapArea: { flex: 1, position: 'relative', backgroundColor: colors.surfaceSunken },
+  expandedMap: { flex: 1 },
+  mapControls: { position: 'absolute', top: 14, right: 12, gap: 8 },
+  mapControl: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md,
+    backgroundColor: colors.surface, ...shadow.card },
+  expandedFallback: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 12 },
+  expandedFallbackTitle: { color: colors.textPrimary, fontSize: typography.detail, fontFamily: font.semibold, textAlign: 'center' },
+  expandedRetry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  expandedPointCard: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, gap: 6, backgroundColor: colors.surface,
+    borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  expandedPointHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  expandedPointTitle: { flex: 1, color: colors.textPrimary, fontSize: typography.caption + 1, fontFamily: font.semibold },
+  expandedPointState: { color: colors.primary, fontSize: typography.caption - 1, fontFamily: font.semibold },
+  expandedPointAddress: { color: colors.textPrimary, fontSize: typography.caption + 1, lineHeight: 21, fontFamily: font.medium },
+  expandedDirections: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: colors.primary, borderRadius: radius.md, marginTop: 4 },
+  expandedDirectionsText: { color: colors.onPrimary, fontSize: typography.caption + 1, fontFamily: font.semibold },
   mapFallback: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12,
     borderWidth: 1, borderColor: colors.borderSoft, borderRadius: radius.md, backgroundColor: colors.surfaceSunken, flexWrap: 'wrap' },
   mapFallbackCopy: { flex: 1, minWidth: 180, gap: 2 },

@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, applyTokens, getDeviceId } from "../../services/api";
 import { useAccessibilitySettings } from "../../contexts/AccessibilitySettingsContext";
 import { AppAlert } from '../../services/dialog';
+import { safeAuthErrorMessage } from '../../utils/networkErrors';
 
 // Phone OTP needs a configured SMS provider in Supabase Auth. Until one is
 // set up, only email sign-in is offered.
@@ -80,7 +81,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
       );
     } catch (err) {
       setShowEmailForm(true);
-      AppAlert.error(t('unableSendCode'), err?.message || t('checkConnection'));
+      AppAlert.error(t('unableSendCode'), safeAuthErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -148,7 +149,7 @@ export default function LoginPortal({ setSession, onBack, initialEmail = '', aut
           t('notRegisteredBody')
         );
       } else {
-        AppAlert.error(t('verificationFailed'), err?.message || t('networkError'));
+        AppAlert.error(t('verificationFailed'), safeAuthErrorMessage(err, t));
       }
     } finally {
       setLoading(false);

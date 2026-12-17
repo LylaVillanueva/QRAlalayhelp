@@ -69,6 +69,56 @@ test('confirmation failures stay generic and unsupported types are not sent', as
   assert.equal(calls, 1);
 });
 
+test('transient verification 502/503 responses are retried with bounded backoff and never called an invalid link', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  let verifyCalls = 0;
+  const delays = [];
+  const result = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key',
+    tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+    sleepImpl: async (ms) => delays.push(ms),
+    fetchImpl: async (url) => {
+      if (!url.endsWith('/auth/v1/verify')) return new Response('true', { status: 200 });
+      verifyCalls += 1;
+      if (verifyCalls === 1) return new Response('{}', { status: 502 });
+      if (verifyCalls === 2) return new Response('{}', { status: 503 });
+      return new Response(JSON.stringify({ user: { email_confirmed_at: '2026-12-08T00:00:00Z' }, access_token: 'ephemeral' }), { status: 200 });
+    },
+  });
+  assert.deepEqual(result, { ok: true, activation: 'activated' });
+  assert.equal(verifyCalls, 3);
+  assert.deepEqual(delays, [1000, 2000]);
+});
+
+test('exhausted 502/503 failures are retryable network errors and 4xx stays invalid', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  let calls = 0;
+  const result = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key', tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+    sleepImpl: async () => {}, fetchImpl: async () => { calls += 1; return new Response('{}', { status: calls < 3 ? 502 : 503 }); },
+  });
+  assert.deepEqual(result, { ok: false, reason: 'network' });
+  assert.equal(calls, 3);
+});
+
+test('HTTP 429 is not misreported as an invalid link and does not auto-retry', async () => {
+  const { verifyAuthConfirmation } = await import('../src/services/authConfirmation.js');
+  let calls = 0;
+  const result = await verifyAuthConfirmation({
+    supabaseUrl: 'https://supabase.test', anonKey: 'public-key', tokenHash: '0123456789abcdef0123456789abcdef', type: 'invite',
+    fetchImpl: async () => { calls += 1; return new Response('{}', { status: 429 }); },
+  });
+  assert.deepEqual(result, { ok: false, reason: 'rate_limited' });
+  assert.equal(calls, 1);
+});
+
+test('the single Try again action retries directly and keeps one-use tokens on transient errors', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/pages/AuthConfirmPage.jsx'), 'utf8');
+  assert.match(page, /onClick=\{confirmEmail\}/);
+  assert.match(page, /!\['network', 'rate_limited'\]\.includes\(result\.reason\)/);
+  assert.match(page, /status === 'rate_limited' \? t\('authConfirmRateLimited'\)/);
+});
+
 test('confirmation page download link matches the invitation and resend APK metadata', async () => {
   const { ANDROID_APK_DOWNLOAD_URL } = await import('../src/services/appDownload.js');
   const backend = fs.readFileSync(path.resolve(__dirname, '../../QRAlalay-Backend/supabase/functions/_shared/invitation-email.ts'), 'utf8');
