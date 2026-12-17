@@ -1,6 +1,8 @@
-name: Manual QRAlalay notification worker
+name: QRAlalay notification worker
 
 on:
+  schedule:
+    - cron: '3-58/5 * * * *'
   workflow_dispatch:
     inputs:
       confirm_live_batch:
@@ -19,7 +21,7 @@ concurrency:
 
 jobs:
   deliver:
-    if: ${{ inputs.confirm_live_batch }}
+    if: ${{ github.event_name == 'schedule' || github.event.inputs.confirm_live_batch == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
