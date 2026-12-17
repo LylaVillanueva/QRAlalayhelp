@@ -76,6 +76,12 @@ The 2026-12-09 website release verification is recorded below. It did not exerci
 - Physical tests must be recorded in [Physical Device Acceptance Checklist](PHYSICAL_DEVICE_ACCEPTANCE_CHECKLIST.md) with the actual build, device, date, result, and privacy-safe evidence. Do not mark unexecuted items as passed.
 - Never include resident identifiers, real QR credentials, coordinates, OTPs, tokens, private keys, or unrestricted database exports in public thesis materials.
 
+## Android 1.0.2 and notification supplement — 2026-12-17
+
+See [the dated release evidence](../release/release-candidate-2026-12-17.md) for the current APK build, public artifact integrity, Vercel deployment and live confirmation-page verification, deployed Project B invitation function versions, and regression results. The focused results were Mobile 258/258, Website 68/68 plus a successful production build, and Edge Functions 49/49. No database migration changed, so database assertions were not rerun for this artifact-only release.
+
+The manual notification worker completed 50 attempts (3 provider-accepted tickets, 47 awaiting receipt); 74 rows remained pending and no `last_error_code` was recorded. The owner subsequently reported one notification received on a device. Treat that as one user-reported physical delivery, not role-wide FCM acceptance evidence. The physical acceptance checklist remains incomplete; no authentication email was sent.
+
 ## Android release and hosted confirmation verification — 2026-12-09
 
 - Release APK source commit: `b18c2380a312b5826ce41e2f024fe16d54fdc147`; integration source commit: `3a38c16` on `release-candidate/20261203`.

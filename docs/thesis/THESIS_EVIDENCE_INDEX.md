@@ -52,3 +52,15 @@ Use this index to cite the as-built artifact and separate source evidence from d
 ## Document control
 
 These documents preserve earlier CI and recovery evidence and add the 2026-12-09 APK/deployment supplement. Real invitation delivery and physical acceptance remain unverified. Production cleanup has not occurred; the private record-level deletion manifest is intentionally excluded from thesis documentation.
+
+## Current release evidence — 2026-12-17
+
+- Release report: [Android 1.0.2, website, invitation functions, notification run and regression results](../release/release-candidate-2026-12-17.md).
+- EAS build `d2557915-fa88-4d94-b5a9-93fa1fb1c4d8`, version 1.0.2 / Android `versionCode` 3, package `app.qralalay.mobile`, source commit `ad35b97565be99526477cee871043c287371dc6c`.
+- Current release integration commit: `65ded3f286780bf5c4d5b942274017ca143ee073`.
+- Vercel deployment `dpl_9ADrAGYhyevr11Qvy9DD8h8uY6jf` is READY; live confirmation page and its bundle returned HTTP 200 and include the current APK link and Project B host.
+- Project B invitation functions: `invite-account` v9 and `resend-guardian-invitation` v7, both active with `verify_jwt=true`.
+- Automated results: Mobile 258/258; Website 68/68 and production build passed; Edge Functions 49/49. Database assertions were not rerun because this release changed no database schema or migrations.
+- Notification worker run [#1](https://github.com/LylaVillanueva/QRAlalayhelp/actions/runs/50083031418): 50 attempts, 3 provider-accepted, 47 awaiting receipt, 74 pending after the run, no recorded provider error code. The owner reported one notification received on a device. Role-wide physical acceptance remains incomplete.
+- The APK download returned HTTP 200 without an Expo session and passed ZIP integrity validation. Its SHA-256 is recorded in the release report.
+- No authentication email was sent. Physical app installation and the full Official/Guardian/Responder acceptance checklist remain pending.
