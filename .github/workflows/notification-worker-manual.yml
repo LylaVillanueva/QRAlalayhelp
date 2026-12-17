@@ -1,0 +1,64 @@
+name: Manual QRAlalay notification worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_live_batch:
+        description: >-
+          Confirm one live Project B batch may attempt up to 50 queued notifications
+          to registered production devices.
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: qralalay-notification-worker
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: ${{ inputs.confirm_live_batch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require the Project B worker secret
+        env:
+          NOTIFICATION_WORKER_SECRET: ${{ secrets.NOTIFICATION_WORKER_SECRET }}
+        run: |
+          if [ -z "$NOTIFICATION_WORKER_SECRET" ]; then
+            echo 'NOTIFICATION_WORKER_SECRET is not configured.'
+            exit 1
+          fi
+
+      - name: Send one Project B notification batch
+        env:
+          SUPABASE_URL: https://jmzpqfgbjigbxkuofaae.supabase.co
+          NOTIFICATION_WORKER_SECRET: ${{ secrets.NOTIFICATION_WORKER_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const secret = process.env.NOTIFICATION_WORKER_SECRET;
+          const response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/notification-worker`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-worker-secret': secret,
+            },
+            body: '{}',
+            signal: AbortSignal.timeout(60_000),
+          });
+
+          if (!response.ok) {
+            console.error(`Notification worker returned HTTP ${response.status}.`);
+            process.exit(1);
+          }
+
+          const result = await response.json().catch(() => null);
+          if (!result?.data || !Number.isInteger(result.data.sent) || !Number.isInteger(result.data.receipts)) {
+            console.error('Notification worker returned an invalid response.');
+            process.exit(1);
+          }
+
+          console.log(`Worker completed: ${result.data.sent} push attempts, ${result.data.receipts} receipt checks.`);
+          NODE
