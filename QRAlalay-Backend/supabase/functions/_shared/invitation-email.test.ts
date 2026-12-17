@@ -11,7 +11,7 @@ Deno.test("invitation metadata uses the verified APK URL and database profile co
     role: "responder",
     barangay_name: "  Barangay 206  ",
   });
-  assert(QRALALAY_ANDROID_APK_DOWNLOAD_URL === "https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk", "the central APK link points to the new public release artifact");
+  assert(QRALALAY_ANDROID_APK_DOWNLOAD_URL === "https://expo.dev/artifacts/eas/1IVT0kVjPLB6kZnHBFYld3zq7YqAcZIVdXvecXqNBbs.apk", "the central APK link points to the new public release artifact");
   assert(metadata.qralalay_full_name === "Jaja Example", "the name is trimmed before email rendering");
   assert(metadata.qralalay_role_label === "Barangay Responder", "the role label is user-friendly");
   assert(metadata.qralalay_barangay_name === "Barangay 206", "the barangay comes from the authorized database context");

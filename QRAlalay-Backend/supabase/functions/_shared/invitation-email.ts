@@ -1,5 +1,5 @@
 export const QRALALAY_ANDROID_APK_DOWNLOAD_URL =
-  "https://expo.dev/artifacts/eas/OG0TWzP9Qnas2NjqAlNYAWnxaMGPo0ON6IPqfzPQZHc.apk";
+  "https://expo.dev/artifacts/eas/1IVT0kVjPLB6kZnHBFYld3zq7YqAcZIVdXvecXqNBbs.apk";
 
 const ROLE_LABELS: Record<string, { en: string; fil: string }> = {
   official: { en: "Barangay Official", fil: "Opisyal ng Barangay" },
