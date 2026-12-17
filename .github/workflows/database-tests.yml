@@ -85,6 +85,46 @@ jobs:
           mkdir -p "$backend_workdir"
           cp -R QRAlalay-Backend/supabase "$backend_workdir/"
 
+          # GitHub-hosted runner images may have one or more of Supabase's
+          # usual local database ports occupied. Pick two free high ports for
+          # this disposable stack and persist the database port for later
+          # SQL and browser-test steps.
+          read -r local_db_port local_shadow_port < <(python3 - <<'PY'
+          import socket
+          chosen = []
+          for port in range(55000, 61000):
+              sock = socket.socket()
+              try:
+                  sock.bind(("127.0.0.1", port))
+                  chosen.append(port)
+              except OSError:
+                  pass
+              finally:
+                  sock.close()
+              if len(chosen) == 2:
+                  break
+          if len(chosen) != 2:
+              raise SystemExit("Could not find two free local Supabase database ports.")
+          print(*chosen)
+          PY
+          )
+          echo "QRALALAY_LOCAL_DB_PORT=$local_db_port" >> "$GITHUB_ENV"
+          python3 - "$backend_workdir/supabase/config.toml" "$local_db_port" "$local_shadow_port" <<'PY'
+          from pathlib import Path
+          import re, sys
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          db_section = re.search(r"(?ms)^\[db\]\n.*?(?=^\[|\Z)", source)
+          if not db_section:
+              raise SystemExit("Local Supabase config has no [db] section.")
+          section = db_section.group(0)
+          section, db_replacements = re.subn(r"(?m)^port\s*=\s*\d+", f"port = {sys.argv[2]}", section, count=1)
+          section, shadow_replacements = re.subn(r"(?m)^shadow_port\s*=\s*\d+", f"shadow_port = {sys.argv[3]}", section, count=1)
+          if db_replacements != 1 or shadow_replacements != 1:
+              raise SystemExit("Could not configure isolated database ports.")
+          path.write_text(source[:db_section.start()] + section + source[db_section.end():])
+          PY
+
           # The existing location-label migration intentionally requires the
           # previously provisioned Barangay Uno row. Reproduce that required
           # baseline only in this disposable database, without editing the
@@ -112,7 +152,7 @@ jobs:
           fi
           grep -E 'Applying migration|Finished supabase db reset' "$RUNNER_TEMP/supabase-reset.log" || true
 
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p "$local_db_port" -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c "INSERT INTO qralalay.barangays(id,name) VALUES ('e2200000-0000-4000-8000-000000000099','Barangay Uno')"
 
           cp QRAlalay-Backend/supabase/migrations/*.sql "$backend_workdir/supabase/migrations/"
@@ -122,7 +162,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/supabase-migration-up.log"
           migration_count=$(find QRAlalay-Backend/supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')
-          applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          applied=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$local_db_port" -U postgres -d postgres -Atq \
             -c 'SELECT count(*) FROM supabase_migrations.schema_migrations')
           test "$migration_count" -eq 44
           test "$applied" -eq "$migration_count"
@@ -173,7 +213,7 @@ jobs:
           )"
           test -n "$anon_key"
 
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres \
             -v ON_ERROR_STOP=1 -v qr_token_hash="$qr_token_hash" \
             -f "$backend_workdir/supabase/tests/integration/location_browser_fixture.sql"
 
@@ -224,15 +264,15 @@ jobs:
           PLAYWRIGHT_SUPABASE_ANON_KEY="$anon_key" \
             npm --prefix "$web_workdir" run test:e2e -- --reporter=line
 
-          case_count="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          case_count="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres -Atq \
             -c "select count(*) from qralalay.assistance_cases where resident_id='fd400000-0000-4000-8000-000000000001'")"
-          request_count="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          request_count="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres -Atq \
             -c "select count(*) from qralalay.case_request_credentials r join qralalay.assistance_cases c on c.id=r.case_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
-          location_state="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          location_state="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres -Atq \
             -c "select (s.stopped_at is not null)::text||'|'||s.termination_reason||'|'||(s.latitude is null)::text||'|'||(s.longitude is null)::text from qralalay.case_location_shares s join qralalay.assistance_cases c on c.id=s.case_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
-          terminal_state="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          terminal_state="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres -Atq \
             -c "select c.status||'|'||c.outcome||'|'||(r.cancelled_at is not null)::text from qralalay.assistance_cases c join qralalay.case_request_credentials r on r.case_id=c.id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
-          cancellation_audit="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq \
+          cancellation_audit="$(PGPASSWORD=postgres psql -h 127.0.0.1 -p "$QRALALAY_LOCAL_DB_PORT" -U postgres -d postgres -Atq \
             -c "select (count(*) filter(where action='public_location.request_cancelled_stopped')=1 and count(*) filter(where action='public_location.case_closed_stopped')=1)::text from qralalay.audit_logs a join qralalay.assistance_cases c on c.id=a.target_id where c.resident_id='fd400000-0000-4000-8000-000000000001'")"
           test "$case_count" = '1'
           test "$request_count" = '1'
