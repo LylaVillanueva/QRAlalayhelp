@@ -13,11 +13,17 @@ Deno.serve(async (request) => {
     });
     return jsonResponse({ data: { cancelled: cancelled === true } }, 200, corsHeaders(request));
   } catch (error) {
+    if (error instanceof HttpError && error.code === "42501") {
+      return safeError(new HttpError(409, "CANCELLATION_WINDOW_EXPIRED", "The cancellation period has expired. Assistance may already be underway."), request);
+    }
+    if (error instanceof HttpError && error.code === "23514") {
+      return safeError(new HttpError(409, "CANCELLATION_NOT_ALLOWED_PROGRESS", "Assistance has progressed, so this request can no longer be cancelled."), request);
+    }
     return safeError(error, request);
   }
 });
 
-function corsHeaders(request: Request) {
+function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin");
   const allowed = (Deno.env.get("PUBLIC_WEB_ORIGINS") ?? "").split(",").map((item) => item.trim());
   return origin && allowed.includes(origin) ? { "access-control-allow-origin": origin, vary: "Origin" } : {};

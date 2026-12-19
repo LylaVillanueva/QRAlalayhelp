@@ -5,16 +5,20 @@ import { AppDataProvider } from "./contexts/AppDataContext";
 import { AccessibilitySettingsProvider, useAccessibilitySettings } from "./contexts/AccessibilitySettingsContext";
 import useSession from "./hooks/useSession";
 import AppNavigator from "./navigation/AppNavigator";
-import ScreenState from "./components/ScreenState";
+import LoadingScreen from "./components/LoadingScreen";
+import DialogHost from "./components/dialogs/DialogHost";
 
 function Root() {
   const { session, setSession, restoring } = useSession();
   const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
   const { ready: accessibilityReady } = useAccessibilitySettings();
-  return restoring || accessibilityReady === false || (!fontsLoaded && !fontError) ? <ScreenState loading /> : (
-    <AppDataProvider key={session?.user?.id || 'public'} session={session}>
-      <AppNavigator session={session} setSession={setSession} />
-    </AppDataProvider>
+  return restoring || accessibilityReady === false || (!fontsLoaded && !fontError) ? <LoadingScreen /> : (
+    <>
+      <AppDataProvider key={session?.user?.id || 'public'} session={session}>
+        <AppNavigator session={session} setSession={setSession} />
+      </AppDataProvider>
+      <DialogHost />
+    </>
   );
 }
 

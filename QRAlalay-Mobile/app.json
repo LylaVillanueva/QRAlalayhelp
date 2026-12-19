@@ -3,7 +3,7 @@
     "name": "QRAlalay",
     "slug": "QRAlalay",
     "description": "QRAlalay is a Capstone System Prototype for community assistance and resident reunification, developed by the QRAlalay Student Research Team at the Technological University of the Philippines. Study location: Barangay 206, Tondo, Manila, Philippines. Teknolohiya na may malasakit. Public inquiries: qralalayhelp@gmail.com | https://www.qralalay.app",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/qralalay-icon.png",
     "userInterfaceStyle": "light",
@@ -12,12 +12,13 @@
     },
     "android": {
       "package": "app.qralalay.mobile",
-      "versionCode": 1,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/qralalay-adaptive-foreground.png",
         "backgroundColor": "#0C8ECC"
       },
       "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CAMERA"
@@ -35,6 +36,7 @@
       "expo-font",
       "expo-secure-store",
       "expo-notifications",
+      "@maplibre/maplibre-react-native",
       [
         "expo-camera",
         {
@@ -46,7 +48,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "QRAlalay uses your location to record where a QR code was scanned during an emergency."
+          "locationWhenInUsePermission": "QRAlalay uses your location for a request or live sharing. Android may also use this permission to resolve a location shared with you through its native geocoder; QRAlalay does not read a staff member’s current location for that lookup."
         }
       ],
       [

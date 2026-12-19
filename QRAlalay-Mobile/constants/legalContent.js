@@ -29,11 +29,8 @@ export const PRIVACY_POLICY = [
     heading: 'What we collect',
     body:
       'Account holders: full name, phone number or email (used as a login identifier), and role. ' +
-      'Residents (entered by barangay staff): full name, birth date, home address, medical notes, and whether the ' +
-      'resident is a senior citizen or person with disability — this last category is treated as sensitive personal ' +
-      'information under the Data Privacy Act and is only entered by barangay staff, never by the public. Guardian records ' +
-      'also include guardian relationship and contact details. Public scans show only the card status, issuing barangay, and information the barangay has approved for public disclosure, plus confirmed barangay contact numbers. ' +
-      'When someone requests assistance, the request may include a note, landmark, and device location if the scanner chooses to share it. The service also processes technical request data to prevent abuse and keep an audit trail.',
+      'Residents (entered by authorized staff): full name, birth date, phone number, home address, resident category, assistance instructions, public-disclosure settings, and a private photo. Resident category and assistance instructions may reveal sensitive information and require careful handling. Guardian records also include the approved relationship and contact details. Public scans show card status, issuing barangay, confirmed public barangay contact information, and a display name or assistance instructions only when public disclosure has been approved. ' +
+      'When someone requests assistance, the request may include a note and landmark. Location uses three separate, optional choices. (1) One-time GPS: after the requester confirms, one coordinate and accuracy value are captured and sent with the request. A device-provided estimated address may be saved with the same point. The temporary copy expires within 30 minutes, or sooner if removed, cancelled or closed. (2) Live sharing: only after a separate confirmation, the device sends accepted updates at most once every 15 seconds while the app is open. Sharing stops when the requester stops it, the request is cancelled, the case closes, the session expires, or the app is backgrounded; Resume requires a new explicit action. (3) Location Summary retention: a separate, unchecked choice is available only when a versioned, bounded policy is enabled. If chosen, only the initial reported location and the last shared location, with their estimated addresses, may remain available to authorized same-barangay officials, assigned responders and verified linked guardians for the disclosed purpose and period, including after sharing stops, request withdrawal or case closure. Movement history and intermediate GPS updates are not stored. The requester can withdraw this consent to erase the saved Location Summary or contact qralalayhelp@gmail.com to request deletion. Location Summary retention is currently disabled pending documented review; indefinite retention is not configured. A request works without GPS, live sharing or Location Summary retention. Every point is the requester’s reported device location, not a confirmed resident location. Manual landmarks and non-coordinate audit records follow separate case-record controls. The service also processes technical request data to prevent abuse and keep an audit trail.',
   },
   {
     heading: 'How it’s used',
@@ -43,9 +40,14 @@ export const PRIVACY_POLICY = [
       'advertising, and we do not sell it.',
   },
   {
+    heading: 'Private photos',
+    body:
+      'Care Recipient photos are stored in private storage and are not included in public QR results. They can be viewed only by an active account that is allowed to view that Care Recipient: the Care Recipient’s own account where one is linked, a same-barangay official, a verified linked guardian, or a responder assigned to a case they can access. An optional account photo is visible to its account holder and active same-barangay officials. When the photo belongs to an assigned responder, people who are authorized to view that responder’s case may also view it. Photos do not grant access to any account, resident, or case. Photo links are time-limited.',
+  },
+  {
     heading: 'Who we share it with',
     body:
-      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. Opening a map sends the selected coordinates to the external map service.',
+      'The backend uses Supabase authentication, database, private photo storage, and server functions. The current mobile sign-in screen requests an email verification code; delivery depends on the configured Supabase Auth email provider. Phone sign-in is not currently enabled in the mobile interface. Profile photos are stored privately and displayed through time-limited links. The app can register a device for push notifications, but delivery depends on notification configuration, permissions, network access, and the barangay service. QR cards can be issued and securely re-exported when the required backend functions are deployed. The MapLibre case map uses OpenFreeMap tiles; its provider receives the map area and coordinates needed to display tiles, not resident names, QR credentials, or assistance-request credentials. Get Directions opens an external Google Maps URL with the selected coordinates. Reverse geocoding uses the device platform service when available; its provider may use network services under the device settings and provider terms. An estimated address is protected with its matching coordinate and is returned only through authorized assistance-history reads. The estimate is not sent to map tile providers.',
   },
   {
     heading: 'What an anonymous scanner sees',
@@ -68,7 +70,7 @@ export const PRIVACY_POLICY = [
   {
     heading: 'Security',
     body:
-      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization; guardian relationships require verification and responders receive scoped case access.',
+      'The mobile sign-in flow uses Supabase Auth email verification codes and then checks that the account has an active QRAlalay profile. Do not share verification codes. Access to resident data is restricted by account role and barangay authorization. An authorized official approves a guardian relationship when linking it; a guardian must also satisfy email-confirmation and account-activation requirements before resident access is available. Responders receive scoped case access.',
   },
 ];
 

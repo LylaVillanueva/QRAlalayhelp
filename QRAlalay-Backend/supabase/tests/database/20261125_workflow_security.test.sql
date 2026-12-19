@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(52);
 
 -- Synthetic Auth, resident and case fixtures only. The entire test rolls back.
 insert into auth.users (id,email) values
@@ -23,8 +23,15 @@ values ('85000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-00000000
 insert into qralalay.assistance_cases(id,barangay_id,resident_id,status,public_note)
 values ('86000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000001','84000000-0000-4000-8000-000000000001','new','Synthetic case');
 
+insert into storage.objects(bucket_id,name,metadata) values ('profile-photos',
+  'residents/84000000-0000-4000-8000-000000000001/88000000-0000-4000-8000-000000000002.jpg',
+  '{"mimetype":"image/jpeg","size":2048}'::jsonb);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
+select public.record_resident_photo_consent(
+  '84000000-0000-4000-8000-000000000001',
+  'residents/84000000-0000-4000-8000-000000000001/88000000-0000-4000-8000-000000000002.jpg',
+  'resident','in_person_verbal','resident-photo-consent-v1',true,true);
 select is((select profile_id from public.get_my_profile()),'83000000-0000-4000-8000-000000000001'::uuid,'Auth resolves the caller to their linked active profile');
 select ok(set_config('qralalay.test_resident_id', public.create_resident_with_birth_date(
   'Synthetic DOB Resident',null,null,null,null,null,false,null,date '1990-04-03')::text,true) <> '',
@@ -83,14 +90,48 @@ select ok(not public.can_read_profile_photo('profiles/83000000-0000-4000-8000-00
   'an unrelated profile cannot read a responder photo through case membership');
 select throws_ok($test$select * from public.get_assistance_case('86000000-0000-4000-8000-000000000001')$test$,
   '42501','Not authorized for this case','an unrelated profile cannot read a case');
+select throws_ok($test$select * from public.get_case_report_details('86000000-0000-4000-8000-000000000001')$test$,
+  '42501','Not authorized for this case','an unrelated profile cannot read submitted report details');
 
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000002',true);
 select ok(public.respond_to_assignment(current_setting('qralalay.test_assignment_id')::uuid,'accepted',null),
   'the assigned responder can accept the assignment');
 select ok(public.record_safety_observation('86000000-0000-4000-8000-000000000001','safe','in_person','Synthetic observation') is not null,
   'the accepted responder can submit an independent safety observation');
-select ok(public.submit_case_report('86000000-0000-4000-8000-000000000001','Synthetic actions','Stable','assisted_independently',null) is not null,
+select ok(set_config('qralalay.test_report_id',public.submit_case_report(
+  '86000000-0000-4000-8000-000000000001','Synthetic actions','Stable','assisted_independently',null)::text,true) <> '',
   'the accepted responder can submit a report with an explicit outcome');
+select is(public.submit_case_report('86000000-0000-4000-8000-000000000001','Synthetic actions','Stable','assisted_independently',null),
+  current_setting('qralalay.test_report_id')::uuid,'an identical retry returns the existing report instead of inserting a duplicate');
+select is((select count(*)::int from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where assignment_id=current_setting('qralalay.test_assignment_id')::uuid),
+  1,'an identical report retry leaves exactly one persisted submission');
+select set_config('qralalay.test_revision_id',public.submit_case_report(
+  '86000000-0000-4000-8000-000000000001','Synthetic revised actions','Stable','assisted_independently',null)::text,true);
+reset role;
+update qralalay.case_reports set submitted_at=submitted_at+interval '1 second'
+  where id=current_setting('qralalay.test_revision_id')::uuid;
+set local role authenticated;
+select ok(current_setting('qralalay.test_revision_id')::uuid<>current_setting('qralalay.test_report_id')::uuid,
+  'an authorized changed report creates a distinct append-only revision');
+reset role;
+select is((select (select count(*)::text from qralalay.case_events where case_id='86000000-0000-4000-8000-000000000001' and event_type='case_report_submitted')
+  ||'|'||(select count(*)::text from qralalay.audit_logs where target_id='86000000-0000-4000-8000-000000000001' and action='case_report.submitted')),
+  '2|2','only actual report versions produce submission events and audit records');
+set local role authenticated;
+select is((select count(*)::int from public.get_case_report_details('86000000-0000-4000-8000-000000000001')),
+  2,'the assigned responder can retrieve all persisted report revisions from the read-only details RPC');
+select is((select actions_taken||'|'||resident_condition||'|'||outcome
+  from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where report_id=current_setting('qralalay.test_revision_id')::uuid),
+  'Synthetic revised actions|Stable|assisted_independently','the details RPC returns the latest saved report fields');
+select is((select count(*)::int from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where responder_name='Synthetic Responder'),2,'all returned report revisions retain responder attribution');
+select ok((select report_id is not null and assignment_id=current_setting('qralalay.test_assignment_id')::uuid
+  and submitted_by='83000000-0000-4000-8000-000000000002'::uuid and submitted_at is not null and reviewed_at is null
+  from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where report_id=current_setting('qralalay.test_revision_id')::uuid),
+  'the report view includes its case assignment, submitting responder, timestamp, and pending review state');
 
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
 select throws_ok($test$select public.close_assistance_case('86000000-0000-4000-8000-000000000001','Synthetic closure',3)$test$,
@@ -108,10 +149,16 @@ select ok(public.record_safety_observation('86000000-0000-4000-8000-000000000001
 select set_config('request.jwt.claim.sub','81000000-0000-4000-8000-000000000001',true);
 select ok(public.close_assistance_case('86000000-0000-4000-8000-000000000001','Synthetic official closure',3),
   'official closure succeeds only after the required responder report and independent safety observations');
+select is((select reviewed_by::text||'|'||reviewer_name||'|'||(reviewed_at is not null)::text
+  from public.get_case_report_details('86000000-0000-4000-8000-000000000001')
+  where report_id=current_setting('qralalay.test_revision_id')::uuid),
+  '83000000-0000-4000-8000-000000000001|Synthetic Official|true',
+  'an authorized official can see who reviewed the report and when review was recorded');
 
 reset role;
 select is((select reviewed_by::text||'|'||(reviewed_at is not null)::text
-  from qralalay.case_reports where case_id='86000000-0000-4000-8000-000000000001'),
+  from qralalay.case_reports where case_id='86000000-0000-4000-8000-000000000001'
+    and id=current_setting('qralalay.test_revision_id')::uuid),
   '83000000-0000-4000-8000-000000000001|true',
   'official closure records review on the responder report separately');
 select is((select status from qralalay.case_assignments
@@ -135,9 +182,9 @@ select is((select count(*)::int from qralalay.case_request_credentials where ide
 set local role service_role;
 select lives_ok($test$select public.cancel_public_assistance_request(repeat('b',64))$test$,'a requester can withdraw their own capability');
 reset role;
-select is((select c.status from qralalay.assistance_cases c join qralalay.case_request_credentials r on r.case_id=c.id
-  where r.idempotency_key='87000000-0000-4000-8000-000000000001'),'new',
-  'request cancellation does not automatically close an assistance case');
+select is((select c.status||'|'||c.outcome from qralalay.assistance_cases c join qralalay.case_request_credentials r on r.case_id=c.id
+  where r.idempotency_key='87000000-0000-4000-8000-000000000001'),'closed|cancelled',
+  'the final requester cancellation uses the existing closed case status and cancelled outcome');
 
 reset role;
 insert into qralalay.assistance_cases(id,barangay_id,resident_id,status)

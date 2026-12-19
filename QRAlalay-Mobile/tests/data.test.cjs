@@ -3,7 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const asModule = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
-const modelsUrl = asModule(fs.readFileSync(path.join(__dirname, "../utils/models.js"), 'utf8'));
+const themeUrl = asModule(fs.readFileSync(path.join(__dirname, '../constants/theme.js'), 'utf8'));
+const auditTypesUrl = asModule(fs.readFileSync(path.join(__dirname, '../constants/auditTypes.js'), 'utf8')
+  .replace("'./theme'", JSON.stringify(themeUrl)));
+const auditLogUrl = asModule(fs.readFileSync(path.join(__dirname, '../utils/auditLog.js'), 'utf8')
+  .replace("'../constants/auditTypes'", JSON.stringify(auditTypesUrl)));
+const modelsUrl = asModule(fs.readFileSync(path.join(__dirname, "../utils/models.js"), 'utf8')
+  .replace("'./auditLog'", JSON.stringify(auditLogUrl))
+  .replace("'../constants/auditTypes'", JSON.stringify(auditTypesUrl)));
 const models = import(modelsUrl);
 const cacheSource = asModule(fs.readFileSync(path.join(__dirname, '../services/barangayContactCache.js'), 'utf8'));
 const contactCache = import(cacheSource);
@@ -78,22 +85,28 @@ test('verified barangay contact cache stores only public confirmed values and su
     { id: 'contact-2', label: 'Unconfirmed', phone: '+639171111111', isActive: false, verifiedAt: null },
   ], '2026-11-26T00:00:00Z', 'Test Barangay');
   const cached = await readVerifiedContacts(storage, 'barangay-1');
-  assert.deepEqual(cached, [{ id: 'contact-1', label: 'Hotline', phone: '+639171234567', availability: '24 hours', isPrimary: true,
-    isActive: true, verifiedAt: '2026-11-25T00:00:00Z', cachedAt: '2026-11-26T00:00:00Z', isCached: true }]);
+  assert.deepEqual(cached, [{ id: 'contact-1', label: 'Hotline', contactType: 'phone', value: '+639171234567', phone: '+639171234567', availability: '24 hours', isPrimary: true,
+    isActive: true, verifiedAt: '2026-11-25T00:00:00Z', zoneNumber: null, districtNumber: null, locality: null, cachedAt: '2026-11-26T00:00:00Z', isCached: true }]);
   assert.deepEqual(await readLastVerifiedContacts(storage), {
-    contacts: [{ id: 'contact-1', label: 'Hotline', phone: '+639171234567', availability: '24 hours', isPrimary: true, isActive: true, verifiedAt: '2026-11-25T00:00:00Z', isCached: true }],
+    contacts: [{ id: 'contact-1', label: 'Hotline', contactType: 'phone', value: '+639171234567', phone: '+639171234567', availability: '24 hours', isPrimary: true, isActive: true, verifiedAt: '2026-11-25T00:00:00Z', zoneNumber: null, districtNumber: null, locality: null, isCached: true }],
     barangayName: 'Test Barangay', cachedAt: '2026-11-26T00:00:00Z',
   });
 });
 
 test('incident mapping uses scan location and retains the saved report', async () => {
-  const { mapIncident } = await models;
+  const { incidentLocationSummary, mapIncident } = await models;
   const incident = mapIncident({ id: 'i1', status: 'resolved', scan_address: 'Library entrance', home_address: 'Private home', final_action_summary: 'Resident assisted', assigned_responder_id: 'r1' });
   assert.equal(incident.location, 'Library entrance');
   assert.equal(incident.incidentReport, 'Resident assisted');
   assert.equal(incident.responderId, 'r1');
-  assert.equal(mapIncident({ scan_latitude: 0, scan_longitude: 0 }).location, 'Near 0.0000, 0.0000');
-  assert.equal(mapIncident({ home_address: 'Private home' }).location, 'Location unavailable');
+  assert.equal(mapIncident({ scan_latitude: 0, scan_longitude: 0 }).location, null);
+  const coordinateOnly = mapIncident({ scan_latitude: 0, scan_longitude: 0, home_address: 'Private home' });
+  assert.equal(coordinateOnly.locationHasCoordinates, true);
+  assert.equal(mapIncident({ scan_latitude: 999, scan_longitude: 0 }).locationHasCoordinates, false);
+  assert.equal(incidentLocationSummary(coordinateOnly, (key) => key), 'locationAddressInDetails');
+  assert.equal(mapIncident({ home_address: 'Private home' }).location, null);
+  assert.equal(mapIncident({ home_address: 'Private home' }).locationHasCoordinates, false);
+  assert.equal(incidentLocationSummary(incident, (key, params) => `${key}: ${params.address}`), 'locReportedAddressSummary: Library entrance');
 });
 
 test('guardian and responder loads never call official-only account or audit endpoints', async () => {
@@ -134,6 +147,18 @@ test('staff creation uses the account contract without creating a resident', asy
   assert.deepEqual(calls[0], ['createAccount', { fullName: 'Test Responder', phone: '+639171234567', role: 'barangay_responder', position: null, residentIds: [] }]);
 });
 
+test('account forms normalize common Philippine mobile formats and reject malformed values', async () => {
+  const { createAccount } = await service;
+  const { client, calls } = clientFixture();
+  await createAccount(client, { name: 'Email Guardian', email: '  Guardian@Example.Test ', phone: '0918-765-4321', role: 'Guardian' });
+  assert.deepEqual(calls[0], ['createAccount', { fullName: 'Email Guardian', phone: '+639187654321', role: 'guardian',
+    email: 'guardian@example.test', position: null, residentIds: [], relationship: '' }]);
+  assert.throws(() => createAccount(client, { name: 'Invalid Mobile', phone: '123', role: 'Barangay Responder' }),
+    /valid mobile number/i);
+  assert.throws(() => createAccount(client, { name: 'Invalid Email', email: 'no-at-sign', role: 'Barangay Responder' }),
+    /valid email address/i);
+});
+
 test('reports persist via resolve and propagate rejected writes', async () => {
   const { submitIncidentReport } = await service;
   const { client, calls } = clientFixture();
@@ -162,13 +187,14 @@ test('urgent alerts precede newer closed alerts without changing shared data', a
 
 test('no-guardian review stays active and requires the assigned responder report', async () => {
   const { mapIncident } = await models;
-  const row = { status: 'assigned', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
+  const row = { status: 'assigned', assignment_status: 'accepted', guardian_required: false, responder_decision: 'safe', assigned_responder_id: 'r1' };
   assert.equal(mapIncident(row).guardianStatus, 'Not registered');
   assert.equal(mapIncident(row).status, 'pending');
   assert.equal(mapIncident(row).readyForReview, false);
   const reported = { ...row, report_submitted_by: 'r1', report_submitted_at: '2026-09-17', final_action_summary: 'Assessed and safe' };
   assert.equal(mapIncident(reported).readyForReview, true);
   assert.equal(mapIncident({ ...reported, responder_decision: 'not_safe' }).readyForReview, false);
+  assert.equal(mapIncident({ ...reported, assignment_status: 'completed' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, assigned_responder_id: 'r2' }).readyForReview, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true }).officialReviewRequired, false);
   assert.equal(mapIncident({ ...reported, guardian_required: true, guardian_decision: 'safe' }).readyForReview, true);
@@ -194,17 +220,18 @@ test('Supabase audit rows map actor, subject, category and reason', async () => 
   const base = { audit_id: 'a1', actor_id: 'off-1', actor_name: 'Official One', created_at: '2026-11-26T01:00:00Z' };
   const closed = mapAuditLog({ ...base, action: 'assistance_case.closed', target_type: 'assistance_case', target_id: 'case-1', result: 'success' }, users, residents, incidents);
   assert.equal(closed.id, 'a1');
-  assert.equal(closed.category, 'alertClosed');
+  assert.equal(closed.category, 'closure');
+  assert.equal(closed.titleKey, 'actRequestClosed');
   assert.equal(closed.title, 'Assistance case closed');
   assert.equal(closed.subject, 'Fictional Resident');
   assert.equal(closed.actor, 'Official One');
   assert.equal(closed.actorRole, 'Barangay Official');
   assert.equal(closed.detail, '');
   const assigned = mapAuditLog({ ...base, action: 'responder.assigned', target_type: 'assistance_case', target_id: 'case-1', result: 'success' }, users, residents, incidents);
-  assert.equal(assigned.category, 'assignment');
+  assert.equal(assigned.category, 'assignments');
   const unreachable = mapAuditLog({ ...base, action: 'guardian.unreachable_marked', target_type: 'assistance_case', target_id: 'case-1', result: 'Called 3 times' }, users, residents, incidents);
-  assert.equal(unreachable.category, 'alert');
+  assert.equal(unreachable.category, 'observations');
   assert.equal(unreachable.detail, 'Called 3 times');
-  assert.equal(mapAuditLog({ ...base, action: 'profile.activated', target_type: 'profile', target_id: 'off-1' }, users).category, 'user');
-  assert.equal(mapAuditLog({ ...base, action: 'qr_card.issued', target_type: 'resident', target_id: 'res-1' }, users, residents).category, 'resident');
+  assert.equal(mapAuditLog({ ...base, action: 'profile.activated', target_type: 'profile', target_id: 'off-1' }, users).category, 'accounts');
+  assert.equal(mapAuditLog({ ...base, action: 'qr_card.issued', target_type: 'resident', target_id: 'res-1' }, users, residents).category, 'qrCards');
 });

@@ -1,4 +1,4 @@
-import { typography, spacing, colors, shadow, radius, font, field, statusTone } from '../constants/theme';
+import { typography, spacing, colors, shadow, radius, font, field } from '../constants/theme';
 // Shared building blocks pulled out of the three separate, drifting copies
 // each role's screens used to define locally (see Section/ToggleRow/LinkRow/
 // Info in the old admin/guardian/responder SettingsScreen.js and ProfileScreen.js).
@@ -10,10 +10,7 @@ import { View, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import Text from './AppText';
 import TextInput from './AppTextInput';
 import { FontAwesome5 } from '@expo/vector-icons';
-
-export function BackLink({ onPress, label = '‹ Back' }) {
-  return <Text style={styles.back} onPress={onPress} accessibilityRole="button" accessibilityLabel="Go back">{label}</Text>;
-}
+import { useAccessibilitySettings } from '../contexts/AccessibilitySettingsContext';
 
 export function Card({ children, style }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -61,7 +58,7 @@ export function LinkRow({ icon, label, value, onPress, compact = false }) {
   </TouchableOpacity>;
 }
 
-// The labeled-input pattern from EnrollNewResident.js, made reusable —
+// The labeled-input pattern from EnrollNewResidentScreen.js, made reusable —
 // large readable label, filled light-gray input well, generous spacing.
 export function Field({ label, required, value, onChangeText, placeholder, keyboardType, autoCapitalize, autoCorrect, autoComplete, secureTextEntry, multiline, numberOfLines, inputStyle }) {
   return <View style={styles.fieldWrap}>
@@ -84,23 +81,15 @@ export function Field({ label, required, value, onChangeText, placeholder, keybo
 }
 
 export function InfoRow({ label, value }) {
-  return <View style={styles.infoRow} accessible accessibilityLabel={`${label}: ${value || 'Not available'}`}>
+  const { t } = useAccessibilitySettings();
+  return <View style={styles.infoRow} accessible accessibilityLabel={`${label}: ${value || t('notAvailable')}`}>
     <Text style={styles.infoLabel}>{label}</Text>
     <Text style={styles.infoValue}>{value || '—'}</Text>
   </View>;
 }
 
-// One badge for every "alert/incident status" concept across Home,
-// AlertScreen, AlertDetails, and Profile scan history — these all rendered
-// the same three colors independently before (see statusTone in theme.js).
-export function StatusBadge({ status, label }) {
-  const tone = statusTone(status);
-  return <Text style={[styles.badge, { color: tone.ink, backgroundColor: tone.bg }]}>{label}</Text>;
-}
-
 const styles = StyleSheet.create({
-  back: { marginTop: 0, marginBottom: 4, paddingVertical: 4, minHeight: 44, fontSize: typography.body, fontFamily: font.regular, color: colors.primary },
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
+  card: { borderWidth: 0, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.card, ...shadow.card },
   sectionTitle: { fontSize: typography.section, fontFamily: font.semibold, color: colors.ink, marginTop: spacing.section, marginBottom: 12 },
   compactSectionTitle: { marginTop: 14, marginBottom: 6 },
   compactCard: { paddingHorizontal: 8, paddingVertical: 4 },
@@ -117,5 +106,4 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12 },
   infoLabel: { flex: 1, marginRight: 12, fontSize: typography.detail, color: colors.textMuted, fontFamily: font.regular },
   infoValue: { flexShrink: 1, fontSize: typography.detail, fontFamily: font.medium, color: colors.textPrimary, maxWidth: '58%', textAlign: 'right' },
-  badge: { borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 4, fontSize: typography.caption, fontFamily: font.semibold, alignSelf: 'flex-start' },
 });

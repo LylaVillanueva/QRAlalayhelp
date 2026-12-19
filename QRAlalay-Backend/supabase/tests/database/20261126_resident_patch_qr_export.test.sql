@@ -15,13 +15,17 @@ values
 insert into qralalay.residents(
   id,barangay_id,full_name,phone,address,resident_category,display_name,
   assistance_instructions,public_disclosure_approved,disclosure_approved_by,
-  disclosure_approved_at,disclosure_reference,date_of_birth,created_by
+  disclosure_approved_at,disclosure_reference,date_of_birth,created_by,photo_path
 ) values (
   '94000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000001',
   'Patch Test Resident','09170000001','Old address','Senior','Resident name',
   'Keep medicine list with guardian',true,'93000000-0000-4000-8000-000000000001',
-  now(),'Consent form 1','1990-01-02','93000000-0000-4000-8000-000000000001'
+  now(),'Consent form 1','1990-01-02','93000000-0000-4000-8000-000000000001',
+  'residents/94000000-0000-4000-8000-000000000001/97000000-0000-4000-8000-000000000001.jpg'
 );
+insert into storage.objects(bucket_id,name,metadata) values ('profile-photos',
+  'residents/94000000-0000-4000-8000-000000000001/97000000-0000-4000-8000-000000000001.jpg',
+  '{"mimetype":"image/jpeg","size":2048}'::jsonb);
 insert into qralalay.qr_cards(id,barangay_id,resident_id,token_hash,issued_by)
 values ('95000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000001',
   '94000000-0000-4000-8000-000000000001',repeat('a',64),'93000000-0000-4000-8000-000000000001');

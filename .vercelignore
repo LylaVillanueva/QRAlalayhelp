@@ -1,0 +1,30 @@
+# Vercel is linked at the monorepo root; deploy only the website source.
+QRAlalay-Mobile/**
+QRAlalay-Backend/**
+docs/**
+.github/**
+
+# Never upload local environment files, including examples.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Keep local credentials, generated output, backups, and signing material out.
+.vercel/**
+**/.vercel/**
+**/node_modules/**
+**/.expo/**
+**/dist/**
+**/coverage/**
+**/db-backups/**
+**/backups/**
+**/google-services.json
+**/*service-account*.json
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.dump
+**/*.backup
+**/*.apk
+**/*.aab

@@ -35,13 +35,25 @@ export async function loadAppData(client, account) {
 }
 
 export const API_ROLES = { Guardian: 'guardian', 'Barangay Official': 'barangay_official', 'Barangay Responder': 'barangay_responder' };
-export function normalizePhone(phone) { return phone?.replace(/[\s()-]/g, '').replace(/^09/, '+639') || null; }
+export function normalizePhone(phone) {
+  if (!phone?.trim()) return null;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (trimmed.startsWith('+') && digits.length >= 8 && digits.length <= 15 && !digits.startsWith('0')) return `+${digits}`;
+  if (digits.startsWith('63') && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith('09') && digits.length === 11) return `+63${digits.slice(1)}`;
+  if (digits.startsWith('9') && digits.length === 10) return `+63${digits}`;
+  throw new Error('Enter a valid mobile number in international or Philippine format.');
+}
 
 export function createAccount(client, user) {
   const role = API_ROLES[user.role];
   if (!role) throw new Error('Choose a valid account role.');
+  const email = user.email?.trim().toLowerCase() || '';
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
+  if (!email && !user.phone?.trim()) throw new Error('An email address or mobile number is required.');
   return client.createAccount({ fullName: user.name, phone: normalizePhone(user.phone), role,
-    ...(user.email ? { email: user.email.trim() } : {}),
+    ...(email ? { email } : {}),
     position: role === 'barangay_official' ? user.position || null : null,
     residentIds: role === 'guardian' ? user.wardIds || [] : [],
     ...(role === 'guardian' ? { relationship: user.relationship || '' } : {}),

@@ -5,7 +5,7 @@
       "isDefault": true,
       "ref": "jmzpqfgbjigbxkuofaae"
     },
-    "observedAt": "2026-11-24T17:15:18.385Z",
+    "observedAt": "2026-12-03T07:11:41.791Z",
     "project": "jmzpqfgbjigbxkuofaae"
   },
   "lockfileVersion": 1,
@@ -36,29 +36,29 @@
     },
     "auth": {
       "linked": {
-        "raw": "v2.198.0",
-        "version": "v2.198.0"
+        "raw": "v2.199.0",
+        "version": "v2.199.0"
       },
       "resolution": "resolved",
       "resolved": {
-        "image": "ghcr.io/supabase/cli/auth:v2.198.0-r0@sha256:6119529b17c2b335fdeb49673cbb5d602bf5e4368d1f1032ba11bc4bfd24b850",
+        "image": "ghcr.io/supabase/cli/auth:v2.199.0-r0@sha256:ccfe7e1eba5458d32f54d8bd919588e09e47da73b5dfea969461f2de09afdea3",
         "natives": {
           "darwin-arm64": {
-            "archive": "323bb22d7a163702df4ad0f0b4fb49771a9bb08d49763f7fdd495ba4f745710a",
-            "manifest": "e2f17c664c8afeed99713820bddd5ed7e9433b8a4e19e9a4e1c1fd10754604d0"
+            "archive": "ab727decad378e4b91d9e078edf1073189f074ada5c28b95b920172f86ac1cae",
+            "manifest": "079716393d88a02aa7b44562d2a11820c051098d8a680af3836cdf51f7ad4fb6"
           },
           "linux-amd64": {
-            "archive": "4950efb44baf7fd8dda6198f1b866be643832f1096adeb67bb2d864572e4174a",
-            "manifest": "0bc00fc89511098819ce1b05a9b6c30dfe383fe2bae4c527de27b04a462f8667"
+            "archive": "c16c386280fd3d154383265a14573b623c16a1b1727d5370bb216ca26365642e",
+            "manifest": "9a1e39caa864f5a5f3939e5e71fa57c2f3ecc9a78bfa5e9639cdc3fef2ad98ca"
           },
           "linux-arm64": {
-            "archive": "14850783b8a92eccec16f1b193b913c85489abf29345f94acccceb9b93b41c08",
-            "manifest": "6eb8e2abbd275d0633683fbea4e5fc00c183995c3eca8a2c2820c40b5b40dcbd"
+            "archive": "6af0dfa7d6b1480f227f4fe70a9af93c2996a0bb0411fac3f1bf4bf4939b528a",
+            "manifest": "071d69a0ca338902285b28cc8aec3e9dfc0a13fe4b5d507bbdf13a99593faa00"
           }
         },
         "revision": 0,
-        "upstreamImage": "supabase/gotrue:v2.198.0",
-        "upstreamVersion": "v2.198.0"
+        "upstreamImage": "supabase/gotrue:v2.199.0",
+        "upstreamVersion": "v2.199.0"
       },
       "specifier": "linked"
     },
@@ -266,29 +266,29 @@
     },
     "storage": {
       "linked": {
-        "raw": "1.96.4",
-        "version": "v1.96.4"
+        "raw": "1.100.1",
+        "version": "v1.100.1"
       },
       "resolution": "resolved",
       "resolved": {
-        "image": "ghcr.io/supabase/cli/storage:v1.96.4-r0@sha256:9cdeee23f1c3d393aecc02cb7792f741d2d73f26ed37871ddfffe43e3f6d1df8",
+        "image": "ghcr.io/supabase/cli/storage:v1.100.1-r0@sha256:921231b8ad7b69d880aecfc6784ffba408ecabbb3b0135d413fae1a24e5e0cff",
         "natives": {
           "darwin-arm64": {
-            "archive": "b2d354e43b0d81ccc733586e7c5ebc67e3dc12a5d51a924f431cb05ecbb1238e",
-            "manifest": "7735f2342a99b8f6ca01554813bac18b5bda492d4bd486729f4b1fbff83b839e"
+            "archive": "c2f133fb118d28fd8311b3fcb57d9768b99e3ba1acf8aa6af7d698759e25e155",
+            "manifest": "88a0417fb7083a237ac9c6e109236b94edc91eac59db7da06583c7be0bf701e8"
           },
           "linux-amd64": {
-            "archive": "59f8d135647a973c69ce4d1e7308ba26b9f9fae99b9c2e496cb210b0cd3f89d7",
-            "manifest": "f3e64460571eec36fa308b56c515472f693d2a672dae69e3045052a30cc9fc82"
+            "archive": "c64690af19f9e43a84b9231a7870f52baea93ce77e60d379125c676aee679f66",
+            "manifest": "79198c43053066d3d1f88d25692dc27a1df9f8560e05eb9d55251dd1190fab1b"
           },
           "linux-arm64": {
-            "archive": "bd8b1c7735c32cb75345b98ab04908c3f39aa7486885f26642a1859db2cb7347",
-            "manifest": "a8a30d6f764cbc9b736df86067cb4337f39b062dbe98e1d4f62ef90b556b4fdd"
+            "archive": "65b5df284db6e1fa4d32b2f1af38068e0344eaae46c9a91f0636274aaf9035c3",
+            "manifest": "f0c90667aa2cb609c3581e42aceb4d0d3e94b791a557574145b208f25ab8691b"
           }
         },
         "revision": 0,
-        "upstreamImage": "supabase/storage-api:v1.96.4",
-        "upstreamVersion": "v1.96.4"
+        "upstreamImage": "supabase/storage-api:v1.100.1",
+        "upstreamVersion": "v1.100.1"
       },
       "specifier": "linked"
     },

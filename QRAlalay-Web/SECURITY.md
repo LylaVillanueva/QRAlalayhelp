@@ -1,45 +1,35 @@
-# QRAlalay bystander website: security overview
+# QRAlalay Public Website: Security Overview
 
-The bystander website is the page a stranger's phone opens after scanning a
-resident's QRAlalay card. It's public by design: no login, because a bystander
-in an emergency can't be asked to sign up. Security comes from controlling
-what the page can reveal and do, not from who can open it.
+The public website (`www.qralalay.app`) is the page a bystander's browser opens after scanning a Recipient's QRAlalay card. It requires no login by design so a bystander can request help immediately. Security is enforced by strict server-side authorization, high-entropy capability tokens, minimal public disclosure, and browser hardening.
 
 ## How a scan works
 
-1. Each printed card holds one link: `https://<website>/scan/<token>`.
-2. The website reads the token from the link and asks the QRAlalay backend for
-   the resident's public details.
-3. The bystander can send an alert, share their location once, call 911, or
-   cancel a mistaken alert within 5 minutes.
+1. Each printed QR card encodes a URL: `https://www.qralalay.app/scan/<token>`.
+2. The website sends `<token>` to the `public-qr-view` Supabase Edge Function and renders only the minimal approved public card details.
+3. The bystander may call a confirmed Barangay number or 911, submit an assistance request (with optional landmark, note, and optional one-time GPS reading), separately opt in to temporary live location sharing (up to 30 minutes), check status, or cancel a mistaken request before the server deadline.
 
-The website stores nothing itself; every rule below is enforced by the
-backend, so it holds even if someone bypasses the page.
+All access, rate-limit, and lifecycle rules are enforced server-side in Supabase Edge Functions and PostgreSQL `SECURITY DEFINER` RPCs so they hold even if a caller bypasses the web UI.
 
 ## Threats and protections
 
 | Risk | Protection | Where |
 |---|---|---|
-| **Guessing a card's link** to see someone's details | Each token is 24 bytes from a cryptographic random generator (192 bits). Guessing one is not realistically possible, and wrong guesses also hit the rate limit below. | `QRAlalay-Backend/src/utils/crypto.ts` |
-| **A lost or stolen card** | Issuing a new card for a resident revokes the old one immediately; a revoked token returns "not active". | `QRAlalay-Backend/src/services/qr.service.ts` |
-| **Revealing private data** | The public page gets only first name, barangay and medical notes. Never full name, address, ID number, phone numbers, photos or anything else. | `getPublicQrView` in `qr.service.ts` |
-| **Flooding the system with fake alerts** | Public endpoints allow 30 requests per minute per IP address. Repeat scans for the same resident join the one open alert instead of creating new ones. | `QRAlalay-Backend/src/middlewares/rate-limit.ts`, `incident.service.ts` |
-| **Someone cancelling another person's alert, or faking their location** | Cancelling and live location each need a separate secret code that the backend returns only to the phone that raised the alert. Cancel codes expire after 5 minutes and work only once. | `incident.service.ts` |
-| **Eavesdropping on the connection** | HTTPS only: the website build refuses an `http://` backend address, the backend refuses to start in production with an `http://` website address, and HSTS tells browsers to never use plain HTTP. Phones also only share GPS over HTTPS. | `vite.config.js`, `QRAlalay-Backend/src/config/env.ts`, `vercel.json` |
-| **Malicious code injected into the page (XSS)** | A Content-Security-Policy lets the page run only its own scripts and talk only to the QRAlalay backend. React escapes everything it displays. Fonts are bundled with the site, so no third-party code or font server is involved. | `vite.config.js` |
-| **Another site embedding the page to trick users (clickjacking)** | `X-Frame-Options: DENY` and `frame-ancestors 'none'`: browsers refuse to show the page inside another site. | `vercel.json` |
-| **The token leaking to other websites** | `Referrer-Policy: no-referrer`: the page's address (which contains the token) is never sent to other sites. | `index.html`, `vercel.json` |
-| **Emergency pages showing up in Google** | `noindex` on every page and a `robots.txt` that disallows everything. | `index.html`, `public/robots.txt` |
-| **Other websites calling the backend from a visitor's browser** | The backend's CORS rule only accepts browser requests from the QRAlalay website's own address. | `QRAlalay-Backend/src/app.ts` |
-| **Unneeded phone features** | `Permissions-Policy` allows location (sent once with an alert) and blocks camera, microphone, payment and USB. | `vercel.json` |
-| **Publishing a site that points at a developer's computer** | The production build stops with an error if the backend address is missing, `localhost`, or not HTTPS. | `vite.config.js` |
+| **Guessing a card's link** | Cryptographic random QR tokens hashed with SHA-256 server-side; invalid lookups are subject to per-IP quotas. | `QRAlalay-Backend/supabase/functions/issue-qr-card/`, `public-qr-view/`, `_shared/http.ts` |
+| **A lost or stolen card** | Revoking or replacing a card invalidates the previous token hash immediately; inactive cards return `not active`. | `QRAlalay-Backend/supabase/migrations/` (`revoke_qr_card`, `get_public_qr_view`) |
+| **Revealing private data** | `public-qr-view` returns only active card confirmation, barangay name, confirmed contacts, and optional official-approved display name/assistance instructions. Never addresses, phone numbers, medical notes, or private photos. | `QRAlalay-Backend/supabase/functions/public-qr-view/` |
+| **Flooding the system with fake requests** | Public Edge Functions enforce per-IP hashed-bucket quotas, and repeated requests for the same Recipient attach to the open assistance case instead of creating duplicates. | `QRAlalay-Backend/supabase/functions/_shared/http.ts`, `submit-assistance-request/` |
+| **Unauthorized cancellation or spoofed location** | Request status, cancellation, and live location sharing use separate browser-generated high-entropy capability tokens stored as SHA-256 hashes server-side. Cancellation expires automatically; location sessions expire after 30 minutes and stop on cancellation or case closure. | `QRAlalay-Backend/supabase/functions/cancel-assistance-request/`, `location-share/`, `public-assistance-status/` |
+| **Eavesdropping** | HTTPS-only: production builds refuse non-HTTPS or non-`*.supabase.co` URLs; Vercel sends HSTS headers; browsers require HTTPS for Geolocation. | `QRAlalay-Web/vite.config.js`, `QRAlalay-Web/vercel.json` |
+| **Cross-Site Scripting (XSS)** | Strict Content-Security-Policy restricts scripts to `'self'` and network connections to the configured Project B origin. Fonts are self-hosted (`@fontsource/poppins`). | `QRAlalay-Web/vite.config.js` |
+| **Clickjacking** | `X-Frame-Options: DENY` and `frame-ancestors 'none'`. | `QRAlalay-Web/vercel.json` |
+| **Token leakage via Referer** | `Referrer-Policy: no-referrer` prevents the `/scan/<token>` URL from leaking to external sites. | `QRAlalay-Web/index.html`, `QRAlalay-Web/vercel.json` |
+| **Search-engine indexing** | `noindex` meta tag and `Disallow: /` in `robots.txt`. | `QRAlalay-Web/index.html`, `QRAlalay-Web/public/robots.txt` |
+| **Cross-origin abuse** | Public Edge Functions validate the `Origin` header against `PUBLIC_WEB_ORIGINS`. | `QRAlalay-Backend/supabase/functions/_shared/http.ts` |
+| **Unneeded browser permissions** | `Permissions-Policy` permits `geolocation=(self)` and blocks camera, microphone, payment, and USB. | `QRAlalay-Web/vercel.json` |
+| **Misconfigured production deploys** | `vite build` fails if `VITE_SUPABASE_URL` or `VITE_SUPABASE_PUBLISHABLE_KEY` is missing, non-HTTPS, localhost, or a service-role key. | `QRAlalay-Web/vite.config.js` |
 
 ## Known limits
 
-* **Anyone holding the card can open its page.** That's intended, since a
-  stranger must be able to help. It's why the page shows so little.
-* **The token appears in the hosting provider's access logs** because it's
-  part of the address. Only the hosting account owner can see those logs.
-* **A determined person could send a false alert** by scanning a real card.
-  Every alert is reviewed by barangay staff, the guardian and responder must
-  confirm, and the bystander's location and notes are recorded.
+- **Anyone holding a physical card can open its public scan page.** This is intentional so a bystander can help; therefore the public payload is strictly minimized.
+- **QR URLs appear in hosting access logs.** Only the hosting account owner can access those logs.
+- **A person with a real card could submit a false request.** Every request is reviewed by Barangay Officials, requires responder/guardian workflow confirmation, and allows mistaken-request withdrawal within the server cancellation window.

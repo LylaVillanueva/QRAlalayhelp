@@ -28,3 +28,14 @@ export async function getExpoPushToken() {
     return null;
   }
 }
+
+// Keep diagnostics status-only. The Expo token stays internal to registration.
+export async function getExpoPushTokenStatus() {
+  if (!notificationPermissions.supported) return { status: 'unsupported', token: null };
+  const permission = await notificationPermissions.getStatus();
+  if (permission.status !== 'granted') {
+    return { status: permission.status === 'denied' ? 'permission_denied' : 'permission_unavailable', token: null };
+  }
+  const token = await getExpoPushToken();
+  return token ? { status: 'token_ready', token } : { status: 'no_token', token: null };
+}
